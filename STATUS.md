@@ -5,7 +5,11 @@ Kanıtlı: testler 47/47; Series S/X düğmesi → sahte larp'a giden komut (X: 
 shader kartı, Sistem kararı, Grafik ek satırları (kaydırmalı), Gimzzy Grafik + "Gimzzy 2.0.0" ekran görüntüleri;
 larp-v116\bin eski MFG artıkları Rampa'nın kaldır akışıyla silindi, settings.ini aynı (SHA).
 Güncelleme kaynağı: kod reposu ÖZEL olduğu için kullanıcı GitHub API'den sürüm göremez → REPO = lordon1a/rampa-surumler
-(herkese açık, yalnız imzalı exe). O repo henüz YOK: açılması ve v0.3.0'ın yayınlanması Yiğit'in onayını bekliyor.
+(herkese açık, yalnız imzalı exe + README). Yiğit "yayınla" dedi → v0.3.0 YAYINDA:
+https://github.com/lordon1a/rampa-surumler/releases/latest (taslak değil; oturumsuz API'de görünüyor, rampa.exe özeti
+1bbb8220… imzalanan dosyayla aynı). Gerçek güncelleme kanıtı: 0.2.9 kopyası gerçek GitHub'dan 4 sn'de v0.3.0'a güncellendi,
+özet yayındakiyle aynı, 0.3.0 olarak yeniden açıldı, rampa.old.exe silindi.
+Yayın: araclar\yayinla.ps1 -Taslak $false (PowerShell -Command ile; -File ile bool geçmiyor).
 Sonraki güncellemeye kalanlar: aşağıdaki "Sırada" 2-5 (HUD, tuş haritası, kayıtlar/save ekleme, kısayol çipleri).
 
 ## Hedef + sıradaki (06.12 16:40, Yiğit'in Vertex/Discord istekleri — HİÇBİRİ UNUTULMAZ)
