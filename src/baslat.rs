@@ -19,10 +19,24 @@ use std::os::windows::process::CommandExt;
 pub struct Secenekler {
     pub kare_hizi: String,
     pub akis_butcesi: String,
+    // Gimzzy paketinin fazladan seçenekleri (resmi larp'ta yok, okunmaz da yazılmaz da)
+    pub kayit_is: String,
+    pub klavye: String,
+    pub shader_bekle: String,
+    pub isin: String,
+    pub grafik: String,
 }
 
 pub fn secenekler(paket_dir: &Path) -> Secenekler {
-    let mut s = Secenekler { kare_hizi: "60".into(), akis_butcesi: "default".into() };
+    let mut s = Secenekler {
+        kare_hizi: "60".into(),
+        akis_butcesi: "default".into(),
+        kayit_is: "default".into(),
+        klavye: "on".into(),
+        shader_bekle: "full".into(),
+        isin: "full".into(),
+        grafik: "default".into(),
+    };
     if let Ok(m) = fs::read_to_string(paket_dir.join("options.ini")) {
         for l in m.lines() {
             let t = l.split(|c| c == ';' || c == '#').next().unwrap_or("").trim();
@@ -31,6 +45,11 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
             match k.trim().to_ascii_lowercase().as_str() {
                 "frame_rate" if ["30", "40", "60"].contains(&v.as_str()) => s.kare_hizi = v,
                 "stream_budget" if v == "default" || (v.len() <= 7 && v.parse::<u32>().map_or(false, |n| n > 0)) => s.akis_butcesi = v,
+                "recording_threads" if ["default", "5", "6", "7", "8"].contains(&v.as_str()) => s.kayit_is = v,
+                "keyboard" if ["on", "off"].contains(&v.as_str()) => s.klavye = v,
+                "shader_wait" if ["full", "skip"].contains(&v.as_str()) => s.shader_bekle = v,
+                "ray_tracing" if ["full", "reduced", "off"].contains(&v.as_str()) => s.isin = v,
+                "graphics" if ["default", "ultra"].contains(&v.as_str()) => s.grafik = v,
                 _ => {}
             }
         }
@@ -71,8 +90,8 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     let bin = p.dir.join("bin");
     let yol = |q: PathBuf| q.display().to_string();
     let mut v = vec![
-        ("LARP_CACHE_DIR".to_string(), yol(p.dir.join("cache"))),
-        ("LARP_DATA_DIR".into(), yol(p.dir.join("data"))),
+        ("LARP_CACHE_DIR".to_string(), yol(p.cache_dir())),
+        ("LARP_DATA_DIR".into(), yol(p.data_dir())),
         ("LARP_FRAME_RATE".into(), s.kare_hizi.clone()),
         ("LARP_DLSS_PATH".into(), yol(bin.join("dlss"))),
         ("LARP_FSR_PATH".into(), yol(bin.join("fsr"))),
@@ -81,10 +100,78 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         // oyunda hangi tuş simgeleri görünsün: klavye kullanan için klavye tuşları
         ("LARP_PROMPTS".into(), if a.kol { "auto".to_string() } else { a.istem.clone() }),
     ];
+    v.extend(crate::secenek::ortam(a));
+    if p.gimzzy() {
+        return gimzzy_ortam(p, s, v);
+    }
     if !a.kol && a.fare_1e1 {
         v.push(("LARP_MOUSE_CAMERA".into(), "direct".into()));
     }
+    // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
+    // üstünden (mod onu ister)
+    if crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
+        v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
+        v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
+    }
     v
+}
+
+/// Gimzzy'nin launch.ps1'i ne veriyorsa o: klavye/fareyi kendi bindings.ini'si yönetir (1:1 fare kamerası ve
+/// eğitici yok), MFG Unlocker'ı tam yoluyla yükler ve modun Backspace menüsünü F24'e taşır.
+fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
+    let bin = p.dir.join("bin");
+    v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS");
+    if s.kayit_is != "default" {
+        v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
+    }
+    if s.klavye == "on" {
+        v.push(("LARP_MNK_BINDINGS".into(), bin.join("bindings.ini").display().to_string()));
+    }
+    if s.shader_bekle == "skip" {
+        v.push(("LARP_PIPELINE_WAIT".into(), "0".into()));
+    }
+    if s.isin != "full" {
+        v.push(("LARP_RAY_TRACING".into(), s.isin.clone()));
+    }
+    if s.grafik == "ultra" {
+        v.push(("LARP_GRAPHICS".into(), "ultra".into()));
+    }
+    let mfg = crate::mfg::dll_yolu(&bin);
+    if mfg.is_file() {
+        v.push(("LARP_MFG_UNLOCKER".into(), mfg.display().to_string()));
+    }
+    v
+}
+
+/// Gimzzy MFG'li paket: modun kendi menüsü kapalı (ToggleKey=135, F24), kare üretimi F10'dan.
+pub fn gimzzy_mfg_menu(p: &Paket) -> std::io::Result<()> {
+    let bin = p.dir.join("bin");
+    if !p.gimzzy() || !crate::mfg::dll_yolu(&bin).is_file() {
+        return Ok(());
+    }
+    let ui = bin.join("RTX40MFG-UI.ini");
+    let eski = fs::read_to_string(&ui).unwrap_or_default();
+    let mut satir: Vec<String> = eski
+        .lines()
+        .filter(|l| {
+            let k = l.trim_start().split('=').next().unwrap_or("").trim();
+            !(k.eq_ignore_ascii_case("ToggleKey") || k.eq_ignore_ascii_case("FirstLaunchMenuShown"))
+        })
+        .map(str::to_string)
+        .collect();
+    if !satir.iter().any(|l| l == "[Overlay]") {
+        satir.push("[Overlay]".into());
+    }
+    let mut out = String::new();
+    for l in satir {
+        out += &l;
+        out += "\r\n";
+        if l == "[Overlay]" {
+            out += "ToggleKey=135\r\nFirstLaunchMenuShown=1\r\n";
+        }
+    }
+    fs::write(ui, out)
 }
 
 pub fn larp_argumanlar(p: &Paket, a: &Ayar, s: &Secenekler) -> Option<Vec<String>> {
@@ -135,8 +222,11 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     if !p.oyun_var() {
         return Err(t!("Oyun klasöründe game_scarlett_master.exe yok.", "There's no game_scarlett_master.exe in the game folder."));
     }
-    let logs = p.dir.join("logs");
-    for d in [p.dir.join("cache"), p.dir.join("data"), logs.clone()] {
+    let _ = p.gimzzy_hazirla();
+    let _ = gimzzy_mfg_menu(p);
+    crate::secenek::kart_uygula(a, &p.larp_exe());
+    let logs = p.log_dir();
+    for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
         let _ = fs::create_dir_all(d);
     }
     let cikti = fs::File::create(logs.join("play.log")).map_err(|e| t!("Log yazılamadı: {e}", "Could not write the log: {e}"))?;
@@ -236,6 +326,106 @@ pub fn derleniyor(log_dir: &Path) -> Option<u32> {
     l[..i].rsplit('(').next()?.trim().parse().ok()
 }
 
+/// Açılıştaki shader hazırlığının durumu (play.log.err'den).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Derleme {
+    /// önceki oyunların listesinden kuyruğa alınan
+    pub toplam: u32,
+    /// hâlâ yapılan
+    pub kalan: u32,
+    pub isci: u32,
+    /// saniyede biten (son iki ölçümden)
+    pub hiz: u32,
+}
+
+impl Derleme {
+    pub fn yapilan(&self) -> u32 {
+        self.toplam.saturating_sub(self.kalan)
+    }
+    /// kalan süre (sn); hız bilinmiyorsa None
+    pub fn eta(&self) -> Option<u32> {
+        (self.hiz > 0).then(|| self.kalan / self.hiz)
+    }
+}
+
+fn saniye(satir: &str) -> Option<f64> {
+    // 2026-12-06T12:58:29.499251Z
+    let i = satir.find('T')?;
+    let z = satir.get(i + 1..i + 16)?;
+    let mut p = z.split(':');
+    let s: f64 = p.next()?.parse::<f64>().ok()? * 3600.0 + p.next()?.parse::<f64>().ok()? * 60.0;
+    Some(s + p.next()?.trim_end_matches(|c: char| !c.is_ascii_digit()).parse::<f64>().ok()?)
+}
+
+/// ANSI renk kodlarını siler ("workers\x1b[0m\x1b[2m=\x1b[0m15" → "workers=15").
+fn renksiz(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    let mut c = s.chars().peekable();
+    while let Some(x) = c.next() {
+        if x == '\x1b' {
+            for y in c.by_ref() {
+                if y.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            o.push(x);
+        }
+    }
+    o
+}
+
+fn sayi_sonra(satir: &str, anahtar: &str) -> Option<u32> {
+    let s = renksiz(satir);
+    let i = s.find(&format!("{anahtar}="))? + anahtar.len() + 1;
+    s[i..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()
+}
+
+pub fn derleme_metinden(bas: &str, son: &str) -> Option<Derleme> {
+    let mut d = Derleme::default();
+    for l in bas.lines() {
+        if l.contains("host pipeline workers: started") {
+            d.isci = sayi_sonra(l, "workers").unwrap_or(0);
+        }
+        if l.contains("are queued") {
+            d.toplam = sayi_sonra(l, "queued").or_else(|| sayi_sonra(l, "listed")).unwrap_or(0);
+        }
+    }
+    let satirlar: Vec<(Option<f64>, u32)> = son
+        .lines()
+        .filter_map(|l| {
+            let i = l.find(" being made)")?;
+            let n: u32 = l[..i].rsplit('(').next()?.trim().parse().ok()?;
+            Some((saniye(l), n))
+        })
+        .collect();
+    let (t2, n2) = *satirlar.last()?;
+    d.kalan = n2;
+    if d.toplam < d.kalan {
+        d.toplam = d.kalan;
+    }
+    if let (Some((Some(t1), n1)), Some(t2)) = (satirlar.len().checked_sub(2).map(|i| satirlar[i]), t2) {
+        let dt = t2 - t1;
+        if dt > 0.5 && n1 >= n2 {
+            d.hiz = ((n1 - n2) as f64 / dt).round() as u32;
+        }
+    }
+    Some(d)
+}
+
+/// Oyun açıkken: kaç shader kaldı, toplam, işçi, hız.
+pub fn derleme_durumu(log_dir: &Path) -> Option<Derleme> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(log_dir.join("play.log.err")).ok()?;
+    let boy = f.metadata().ok()?.len();
+    let mut bas = vec![0u8; boy.min(256 * 1024) as usize];
+    f.read_exact(&mut bas).ok()?;
+    f.seek(SeekFrom::Start(boy.saturating_sub(64 * 1024))).ok()?;
+    let mut son = Vec::new();
+    f.read_to_end(&mut son).ok()?;
+    derleme_metinden(&String::from_utf8_lossy(&bas), &String::from_utf8_lossy(&son))
+}
+
 /// Kart belleği sınırı → larp'ın akış bütçesi (MB). Bütçe, oyunun akan doku ve modeller için ayırdığı
 /// bellek; kartın geri kalanını görüntü tamponları, gölgeler ve ışın izleme kullanır (~2,5 GB). Oyunun kendi
 /// bütçesi Series X'te 6236, Series S'te 3977 MB: üstündeki bir sayı hiçbir şeyi değiştirmez.
@@ -274,6 +464,81 @@ mod test {
         fs::write(d.join("bin").join("launch.ps1"), b"").unwrap();
         fs::write(d.join("game-dir.txt"), "C:\\Oyun\r\n").unwrap();
         (d.clone(), Paket::ac(&d).unwrap())
+    }
+
+    #[test]
+    fn derleme_ilerlemesi_logdan() {
+        // larp 1.1.6'nın gerçek satırları (renk kodlarıyla)
+        let bas = "\x1b[2m2026-12-06T12:58:23.366712Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mlarp_gpu::pipeline::make\x1b[0m\x1b[2m:\x1b[0m host pipeline workers: started \x1b[3mworkers\x1b[0m\x1b[2m=\x1b[0m15\n\
+                   \x1b[2m2026-12-06T12:58:25.733794Z\x1b[0m \x1b[32m INFO\x1b[0m larp_gpu::pipeline::make: pipelines: those of the title's creations in earlier runs are queued \x1b[3mlisted\x1b[0m\x1b[2m=\x1b[0m88716 \x1b[3mqueued\x1b[0m\x1b[2m=\x1b[0m88716 \x1b[3mquad_mask_variants\x1b[0m\n";
+        let son = "\x1b[2m2026-12-06T12:58:29.499251Z\x1b[0m larp_gpu::host: 60.0 fps, 16.7 ms/frame (...), 1 draws/frame; dropped per frame: 0 without a host pipeline (38022 being made), 0 indirect executions\n\
+                   \x1b[2m2026-12-06T12:58:35.181730Z\x1b[0m larp_gpu::host: 60.0 fps, 16.7 ms/frame (...), 11 draws/frame; dropped per frame: 0 without a host pipeline (36452 being made), 0 indirect executions\n";
+        let d = derleme_metinden(bas, son).unwrap();
+        assert_eq!((d.toplam, d.kalan, d.isci), (88716, 36452, 15));
+        assert_eq!(d.yapilan(), 52264);
+        assert_eq!(d.hiz, 276, "(38022-36452)/5,68 sn");
+        assert_eq!(d.eta(), Some(132));
+        assert!(derleme_metinden(bas, "fps yok").is_none());
+    }
+
+    #[test]
+    fn gimzzy_paketi() {
+        let (d, p) = paket("gimzzy");
+        assert!(!p.gimzzy());
+        assert_eq!(p.data_dir(), d.join("data"));
+        fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "x").unwrap();
+        let ev = d.join("appdata").join("GimzzyLarp");
+        std::env::set_var("RAMPA_GIMZZY_EV", &ev);
+        assert!(p.gimzzy());
+        assert_eq!(p.data_dir(), ev.join("data"));
+        assert_eq!(p.log_dir(), ev.join("logs"));
+        assert_eq!(p.ayar_dosyasi(), ev.join("data").join("7952987A").join("settings.ini"));
+        assert_eq!(p.cache_dir(), d.join("cache"), "cache-dir.txt yoksa paketin cache'i");
+        // eski data\ bir kez kopyalanır, cache-dir.txt 'default' yazılır
+        fs::create_dir_all(d.join("data").join("7952987A").join("saves")).unwrap();
+        fs::write(d.join("data").join("7952987A").join("saves").join("s0"), "kayit").unwrap();
+        p.gimzzy_hazirla().unwrap();
+        assert_eq!(fs::read_to_string(ev.join("data").join("7952987A").join("saves").join("s0")).unwrap(), "kayit");
+        assert_eq!(fs::read_to_string(ev.join("cache-dir.txt")).unwrap().trim(), "default");
+        assert!(d.join("data").exists(), "eski klasör yerinde kalır");
+        fs::write(ev.join("cache-dir.txt"), "C:\\GimzzyLarpCache\r\n").unwrap();
+        assert_eq!(p.cache_dir(), PathBuf::from(r"C:\GimzzyLarpCache"));
+        fs::write(ev.join("cache-dir.txt"), "Q:\\yok\r\n").unwrap();
+        assert_eq!(p.cache_dir(), d.join("cache"), "sürücü yoksa paketin cache'i");
+        // options.ini fazladan anahtarları ve ortam: launch.ps1 ile aynı
+        fs::write(d.join("options.ini"), "frame_rate = 40
+recording_threads = 5
+keyboard = on
+shader_wait = skip
+ray_tracing = reduced
+graphics = ultra
+").unwrap();
+        fs::create_dir_all(d.join("bin").join("mfg")).unwrap();
+        fs::write(d.join("bin").join("mfg").join("MFGUnlocker.dll"), "MZ").unwrap();
+        let s = secenekler(&d);
+        let o = larp_ortam(&p, &Ayar::default(), &s);
+        let bul = |k: &str| o.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+        assert_eq!(bul("LARP_DATA_DIR"), Some(ev.join("data").display().to_string()));
+        assert_eq!(bul("LARP_FRAME_RATE").as_deref(), Some("40"));
+        assert_eq!(bul("LARP_SUBRENDER_WORKERS").as_deref(), Some("5"));
+        assert_eq!(bul("LARP_MNK_BINDINGS"), Some(d.join("bin").join("bindings.ini").display().to_string()));
+        assert_eq!(bul("LARP_PIPELINE_WAIT").as_deref(), Some("0"));
+        assert_eq!(bul("LARP_RAY_TRACING").as_deref(), Some("reduced"));
+        assert_eq!(bul("LARP_GRAPHICS").as_deref(), Some("ultra"));
+        assert_eq!(bul("LARP_MFG_UNLOCKER"), Some(d.join("bin").join("mfg").join("MFGUnlocker.dll").display().to_string()));
+        for k in ["LARP_MOUSE_CAMERA", "LARP_TRAINER", "LARP_MFG_UNLOCKER_DLL", "LARP_FG_BACKEND"] {
+            assert!(bul(k).is_none(), "{k} Gimzzy'de verilmez");
+        }
+        // modun Backspace menüsü F24'e
+        fs::write(d.join("bin").join("RTX40MFG-UI.ini"), "[Overlay]
+ToggleKey=8
+Scale=1
+").unwrap();
+        gimzzy_mfg_menu(&p).unwrap();
+        let ui = fs::read_to_string(d.join("bin").join("RTX40MFG-UI.ini")).unwrap();
+        assert_eq!(ui, "[Overlay]\r\nToggleKey=135\r\nFirstLaunchMenuShown=1\r\nScale=1\r\n");
+        std::env::remove_var("RAMPA_GIMZZY_EV");
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]

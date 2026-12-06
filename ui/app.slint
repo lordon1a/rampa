@@ -63,6 +63,10 @@ export component AppWindow inherits Window {
     in property <[float]> o-kareler;
     in property <string> o-oneri;
     in property <string> bildirim;
+    // Sistem: "oynanır mı" kararı (tahmin::karar)
+    in property <int> karar-seviye: -1;
+    in property <string> karar-baslik;
+    in property <string> karar-metin;
 
     callback oyna();
     callback eylem(string);
@@ -113,6 +117,10 @@ export component AppWindow inherits Window {
     in property <bool> tahmin-olculen;
     in property <string> girdi-ozet: "Klavye + fare";
     in property <string> fare-ozet: "Fare kamerası 1:1";
+    // shader hazırlığı: -1 yok; 0..1 oran (baslat::derleme_durumu)
+    in property <float> derleme-oran: -1;
+    in property <string> derleme-sayi;
+    in property <string> derleme-alt;
     in property <int> derleniyor;                // oyun açıkken hazırlanan shader sayısı
     // Grafik
     in property <[GrafikSatir]> grafik-satirlar;
@@ -519,6 +527,7 @@ export component AppWindow inherits Window {
         Kart {
             x: 40px; yer-y: 570px; width: 580px; height: 186px;
             gorun: yuklendi && sayfa == 0; gecikme: 380ms;
+            visible: derleme-oran < 0;
             baslik: @tr("LARP PAKETİ");
             rozet: surum;
             rozet-renk: T.pembe-acik;
@@ -541,10 +550,65 @@ export component AppWindow inherits Window {
             }
         }
 
+        // ---------- shader hazırlığı (oyun açıkken, alt satırın yerine) ----------
+        if derleme-oran >= 0: Rectangle {
+            x: 40px; y: 570px; width: 1200px; height: 186px;
+            border-radius: 20px; clip: true;
+            background: @linear-gradient(135deg, #0b1630 0%, #0e0a22 60%, #1a0b26 100%);
+            border-width: 1px; border-color: #3fb6ff55;
+            drop-shadow-blur: 30px; drop-shadow-color: #3fb6ff30;
+            TouchArea {}
+            // ağ: düğümler hazırlık ilerledikçe yanar
+            property <float> oran: derleme-oran;
+            Rectangle {
+                x: 24px; y: 34px; width: 440px; height: 120px;
+                for e in [{ a: 0, b: 1, x1: 20, y1: 60, x2: 70, y2: 25 }, { a: 0, b: 2, x1: 20, y1: 60, x2: 95, y2: 88 },
+                          { a: 1, b: 3, x1: 70, y1: 25, x2: 140, y2: 48 }, { a: 2, b: 3, x1: 95, y1: 88, x2: 140, y2: 48 },
+                          { a: 2, b: 4, x1: 95, y1: 88, x2: 185, y2: 100 }, { a: 3, b: 5, x1: 140, y1: 48, x2: 215, y2: 18 },
+                          { a: 3, b: 6, x1: 140, y1: 48, x2: 250, y2: 62 }, { a: 4, b: 6, x1: 185, y1: 100, x2: 250, y2: 62 },
+                          { a: 4, b: 7, x1: 185, y1: 100, x2: 295, y2: 104 }, { a: 5, b: 8, x1: 215, y1: 18, x2: 320, y2: 34 },
+                          { a: 6, b: 8, x1: 250, y1: 62, x2: 320, y2: 34 }, { a: 6, b: 9, x1: 250, y1: 62, x2: 358, y2: 76 },
+                          { a: 7, b: 9, x1: 295, y1: 104, x2: 358, y2: 76 }, { a: 8, b: 10, x1: 320, y1: 34, x2: 400, y2: 14 },
+                          { a: 9, b: 10, x1: 358, y1: 76, x2: 400, y2: 14 }, { a: 9, b: 11, x1: 358, y1: 76, x2: 420, y2: 96 }]: Path {
+                    width: 440px; height: 120px; viewbox-width: 440; viewbox-height: 120;
+                    commands: "M " + e.x1 + " " + e.y1 + " L " + e.x2 + " " + e.y2;
+                    property <bool> yandi: oran * 12 >= max(e.a, e.b) + 1;
+                    stroke: yandi ? #5fd0ff : #ffffff1a; stroke-width: yandi ? 1.4px : 1px; fill: transparent;
+                    animate stroke { duration: 600ms; }
+                }
+                for n[i] in [{ x: 20, y: 60 }, { x: 70, y: 25 }, { x: 95, y: 88 }, { x: 140, y: 48 }, { x: 185, y: 100 }, { x: 215, y: 18 },
+                             { x: 250, y: 62 }, { x: 295, y: 104 }, { x: 320, y: 34 }, { x: 358, y: 76 }, { x: 400, y: 14 }, { x: 420, y: 96 }]: Rectangle {
+                    property <bool> yandi: oran * 12 >= i + 1;
+                    property <bool> siradaki: !yandi && oran * 12 >= i;
+                    x: n.x * 1px - self.width / 2; y: n.y * 1px - self.height / 2;
+                    width: yandi ? 9px : siradaki ? 11px : 6px; height: self.width; border-radius: self.width / 2;
+                    background: yandi ? #8fe3ff : siradaki ? #ff8ab4 : #ffffff2e;
+                    drop-shadow-blur: yandi || siradaki ? 12px : 0; drop-shadow-color: siradaki ? #ff2d75 : #3fb6ff;
+                    animate width, background { duration: 500ms; easing: T.yay; }
+                }
+            }
+            // sayılar
+            Text { x: 500px; y: 22px; text: @tr("SHADER'LAR HAZIRLANIYOR"); color: #8fe3ff; font-size: 12px; font-weight: 600; letter-spacing: 3.2px; }
+            Text { x: 500px; y: 44px; text: derleme-sayi; font-family: T.sayi; font-size: 34px; font-weight: 700; color: white; }
+            Text { x: parent.width - self.width - 28px; y: 44px; text: ingilizce ? round(oran * 100) + "%" : "%" + round(oran * 100); font-family: T.sayi; font-size: 34px;
+                font-weight: 700; color: #8fe3ff; }
+            Rectangle {
+                x: 500px; y: 98px; width: parent.width - 528px; height: 10px; border-radius: 5px; background: #ffffff12;
+                Rectangle { x: 0; width: parent.width * max(0.01, oran); border-radius: 5px;
+                    background: @linear-gradient(90deg, #1e7cff 0%, #5fd0ff 70%, #c4f1ff 100%);
+                    drop-shadow-blur: 14px; drop-shadow-color: #3fb6ff99;
+                    animate width { duration: 900ms; easing: T.yay; } }
+            }
+            Text { x: 500px; y: 120px; text: derleme-alt; color: #b9c8ea; font-size: 13px; }
+            Text { x: 500px; y: 144px; width: parent.width - 528px; overflow: elide; color: T.sonuk; font-size: 11.5px;
+                text: @tr("İlk açılışta bir kez yapılır, sonra önbellekten gelir. Bitince oyun kendiliğinden devam eder."); }
+        }
+
         // ---------- alt sağ: son oturum ----------
         oturum := Kart {
             x: 640px; yer-y: 570px; width: 600px; height: 186px;
             gorun: yuklendi && sayfa == 0; gecikme: 480ms;
+            visible: derleme-oran < 0;
             baslik: @tr("SON OTURUM");
             rozet: oturum-var ? o-sure : "";
             rozet-renk: T.soluk;
@@ -624,6 +688,7 @@ export component AppWindow inherits Window {
         gorun: yuklendi && sayfa == 1;
         donanim: donanim; maddeler: maddeler; kontrol-suruyor: kontrol-suruyor; kontrol-ozet: kontrol-ozet; kontrol-renk: kontrol-renk;
         optimize-suruyor: optimize-suruyor; adimlar: adimlar; larp-port: !port-ozel;
+        karar-seviye: karar-seviye; karar-baslik: karar-baslik; karar-metin: karar-metin;
         ram-yiyenler: ram-yiyenler; ram-eylem: ram-eylem; ram-ozet: ram-ozet;
         ram-kapat(e) => { root.ram-kapat(e); }
         ram-yenile => { root.ram-yenile(); }

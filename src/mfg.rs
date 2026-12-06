@@ -1,10 +1,10 @@
 //! MFG Unlocker (github.com/dashdogy/MFG-Unlocker, MIT): DLSS çoklu kare üretimini (3x, 4x) RTX 20/30/40'ta
 //! açan topluluk modu. Rampa onu taşımaz: yalnız resmi GitHub sürümünden indirir (GitHub'ın SHA-256 özetiyle),
-//! zip'teki tek DLL'i larp'ın bin klasörüne `dxgi.dll` adıyla koyar. Ad seçimi: larp dxgi.dll'yi doğrudan
-//! içe aktarır (erken yüklenir); winmm.dll Türkçe yamanın, version.dll'yi larp hiç yüklemez.
+//! zip'teki tek DLL'i larp'ın bin\mfg klasörüne koyar; larp onu kendi mod yolundan yükler (LARP_MFG_UNLOCKER).
+//! Kare üretimi NVIDIA Streamline üstünden çalışır (LARP_FG_BACKEND=streamline, bin\streamline).
 //!
-//! Rampa'nın koyduğu DLL `rampa-mfg.txt` izinden tanınır (sürüm + SHA-256). Başka bir dxgi.dll (ReShade gibi)
-//! varsa üstüne yazılmaz; kaldırırken yalnız Rampa'nınki silinir.
+//! Rampa'nın koyduğu DLL bin\mfg\rampa.txt izinden tanınır (sürüm + SHA-256). Paketle gelen MFG Unlocker
+//! (Gimzzy gibi) kullanılır ama silinmez.
 
 use crate::indir::{self, Surum, Varlik};
 use std::fs;
@@ -12,32 +12,92 @@ use std::io::Read;
 use std::path::Path;
 
 pub const REPO: &str = "dashdogy/MFG-Unlocker";
-pub const AD: &str = "dxgi.dll";
-const IZ: &str = "rampa-mfg.txt";
+/// MFG Unlocker Streamline ister; larp'ın Streamline yolu (LARP_FG_BACKEND=streamline) NVIDIA'nın DLL'lerini
+/// bin\streamline'da arar. Rampa onları NVIDIA'nın resmi SDK sürümünden alır (larp interposer'ın imzasını da denetler).
+pub const SL_REPO: &str = "NVIDIA-RTX/Streamline";
+pub const SL_DOSYALAR: [&str; 5] = ["sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll"];
+const SL_IZ: &str = "rampa.txt";
+
+pub fn streamline_var(bin: &Path) -> bool {
+    SL_DOSYALAR.iter().all(|d| bin.join("streamline").join(d).is_file())
+}
+
+/// SDK sürümündeki x64 zip: "streamline-sdk-v2.14.16.zip" (aarch64 / arm64ec değil).
+pub fn sl_varlik(s: &Surum) -> Option<&Varlik> {
+    s.assets.iter().find(|v| {
+        let n = v.name.to_ascii_lowercase();
+        n.starts_with("streamline-sdk-v") && n.ends_with(".zip") && !n.contains("aarch64") && !n.contains("arm64")
+    })
+}
+
+/// SDK zip'inden yalnız bin/x64/ altındaki beş DLL'i bin\streamline'a çıkarır.
+pub fn sl_kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
+    let f = fs::File::open(zip).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
+    let gecici = bin.join("streamline.rampa-yeni");
+    let _ = fs::remove_dir_all(&gecici);
+    fs::create_dir_all(&gecici).map_err(|e| e.to_string())?;
+    let mut bulunan = 0;
+    for ad in SL_DOSYALAR {
+        let mut g = z.by_name(&format!("bin/x64/{ad}")).map_err(|_| t!("Streamline zip'inde {} yok.", "No {} in the Streamline zip.", ad))?;
+        let mut b = Vec::new();
+        g.read_to_end(&mut b).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        if b.len() < 2 || &b[..2] != b"MZ" {
+            return Err(t!("{} bir Windows DLL'i değil.", "{} isn't a Windows DLL.", ad));
+        }
+        fs::write(gecici.join(ad), b).map_err(|e| e.to_string())?;
+        bulunan += 1;
+    }
+    fs::write(gecici.join(SL_IZ), format!("Rampa koydu: NVIDIA Streamline {surum}\n")).map_err(|e| e.to_string())?;
+    let hedef = bin.join("streamline");
+    if hedef.exists() {
+        if !hedef.join(SL_IZ).exists() {
+            let _ = fs::remove_dir_all(&gecici);
+            return Err(t!("larp'ın bin\\streamline klasörünü Rampa koymamış; dokunmuyorum.", "Rampa didn't make larp's bin\\streamline folder; leaving it alone."));
+        }
+        fs::remove_dir_all(&hedef).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (the game may be running): {e}"))?;
+    }
+    fs::rename(&gecici, &hedef).map_err(|e| e.to_string())?;
+    debug_assert_eq!(bulunan, SL_DOSYALAR.len());
+    Ok(())
+}
+/// Rampa'nın kurduğu yer: bin\mfg\MFGUnlocker.dll (Gimzzy paketleriyle aynı). larp onu kendisi yükler:
+/// LARP_MFG_UNLOCKER=1 + LARP_MFG_UNLOCKER_DLL=<yol> (larp 1.1.6'dan beri, apps\larp\src\mods.rs).
+pub const KLASOR: &str = "mfg";
+pub const DLL: &str = "MFGUnlocker.dll";
+const IZ: &str = "rampa.txt";
+/// İlk denemenin kalıntısı (bin\dxgi.dll vekili): kurarken ve kaldırırken temizlenir.
+const ESKI_AD: &str = "dxgi.dll";
+const ESKI_IZ: &str = "rampa-mfg.txt";
+
+pub fn dll_yolu(bin: &Path) -> std::path::PathBuf {
+    bin.join(KLASOR).join(DLL)
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Durum {
-    /// Rampa'nın kurduğu MFG Unlocker yerinde
+    /// bin\mfg\MFGUnlocker.dll yerinde (Rampa'nın ya da paketin)
     pub kurulu: bool,
     pub surum: String,
-    /// bin'de Rampa'nın koymadığı bir dxgi.dll var (başka mod)
+    /// Rampa koymadı: paketle geldi (Gimzzy gibi). Rampa kullanır ama silmez.
     pub yabanci: bool,
 }
 
 pub fn durum(bin: &Path) -> Durum {
-    let dll = bin.join(AD);
-    let iz = fs::read_to_string(bin.join(IZ)).ok();
-    match (dll.is_file(), iz) {
-        (true, Some(iz)) => {
+    let dll = dll_yolu(bin);
+    if !dll.is_file() {
+        return Durum::default();
+    }
+    match fs::read_to_string(bin.join(KLASOR).join(IZ)) {
+        Ok(iz) => {
             let mut s = iz.lines();
             let surum = s.next().unwrap_or("").trim().to_string();
             let ozet = s.next().unwrap_or("").trim().to_string();
             // iz var ama DLL değişmiş: başkası yazmış
             let ayni = indir::sha256_dosya(&dll).map(|h| h.eq_ignore_ascii_case(&ozet)).unwrap_or(false);
-            Durum { kurulu: ayni, surum, yabanci: !ayni }
+            Durum { kurulu: true, surum, yabanci: !ayni }
         }
-        (true, None) => Durum { kurulu: false, surum: String::new(), yabanci: true },
-        _ => Durum::default(),
+        Err(_) => Durum { kurulu: true, surum: String::new(), yabanci: true },
     }
 }
 
@@ -49,12 +109,20 @@ pub fn varlik(s: &Surum) -> Option<&Varlik> {
     })
 }
 
-/// İndirilmiş (özeti doğrulanmış) zip'ten MFGUnlocker.dll'yi bin\dxgi.dll olarak kurar.
+/// İlk sürümün bin\dxgi.dll vekilini (yalnız Rampa'nın izi varsa) siler.
+fn eskiyi_temizle(bin: &Path) {
+    if bin.join(ESKI_IZ).is_file() {
+        let _ = sil(&bin.join(ESKI_AD), false);
+        let _ = fs::remove_file(bin.join(ESKI_IZ));
+    }
+}
+
+/// İndirilmiş (özeti doğrulanmış) zip'ten MFGUnlocker.dll'yi bin\mfg'ye kurar.
 pub fn kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
     let d = durum(bin);
-    if d.yabanci {
-        return Err(t!("larp'ın klasöründe başka bir dxgi.dll var (ReShade gibi bir mod). Üstüne yazmıyorum; önce onu kaldır.",
-                      "There's another dxgi.dll in larp's folder (a mod like ReShade). Not overwriting it; remove that one first."));
+    if d.kurulu && d.yabanci {
+        return Err(t!("Bu larp paketi MFG Unlocker'la geliyor; Rampa onu kullanır, yeniden kurmaya gerek yok.",
+                      "This larp package comes with MFG Unlocker; Rampa uses it, no need to install again."));
     }
     let f = fs::File::open(zip).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
@@ -73,27 +141,59 @@ pub fn kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
     if veri.len() < 2 || &veri[..2] != b"MZ" {
         return Err(t!("MFGUnlocker.dll bir Windows DLL'i değil.", "MFGUnlocker.dll isn't a Windows DLL."));
     }
-    let gecici = bin.join("dxgi.dll.rampa-yeni");
+    let klasor = bin.join(KLASOR);
+    fs::create_dir_all(&klasor).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+    let gecici = klasor.join("MFGUnlocker.dll.rampa-yeni");
     fs::write(&gecici, &veri).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
     let ozet = indir::sha256_dosya(&gecici).map_err(|e| e.to_string())?;
-    fs::rename(&gecici, bin.join(AD)).map_err(|e| {
+    let _ = sil(&dll_yolu(bin), false);
+    fs::rename(&gecici, dll_yolu(bin)).map_err(|e| {
         let _ = fs::remove_file(&gecici);
         t!("Yazılamadı (oyun açık olabilir): {e}", "Could not write (the game may be running): {e}")
     })?;
-    fs::write(bin.join(IZ), format!("{surum}\n{ozet}\n")).map_err(|e| e.to_string())?;
+    fs::write(klasor.join(IZ), format!("{surum}\n{ozet}\n")).map_err(|e| e.to_string())?;
+    eskiyi_temizle(bin);
     Ok(())
 }
 
-/// Rampa'nın kurduğu MFG Unlocker'ı kaldırır. Modun kendi ayar dosyası (RTXMFG-*.json) kalır.
+/// Dosyayı siler; kilitliyse (Rampa'nın sistem kontrolü "larp nv-profile" o an DLL'i yüklemiş olabilir) ~5 sn yeniden dener.
+fn sil(yol: &Path, klasor: bool) -> std::io::Result<()> {
+    let mut son = Ok(());
+    for _ in 0..20 {
+        son = if klasor { fs::remove_dir_all(yol) } else { fs::remove_file(yol) };
+        match &son {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(250)),
+        }
+    }
+    son
+}
+
+/// Rampa'nın kurduğu MFG Unlocker'ı kaldırır; modun kendi dosyaları (RTXMFG-*, RTX40MFG-* günlük ve ayarları) da gider.
 pub fn kaldir(bin: &Path) -> Result<(), String> {
     let d = durum(bin);
-    if d.yabanci {
-        return Err(t!("Buradaki dxgi.dll'yi Rampa kurmamış; silmiyorum.", "Rampa didn't install this dxgi.dll; not deleting it."));
+    if d.kurulu && d.yabanci {
+        return Err(t!("Bu MFG Unlocker larp paketinle geldi, Rampa koymadı; silmiyorum.", "This MFG Unlocker came with your larp package, Rampa didn't add it; not deleting it."));
     }
     if d.kurulu {
-        fs::remove_file(bin.join(AD)).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (the game may be running): {e}"))?;
+        sil(&bin.join(KLASOR), true).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (the game may be running): {e}"))?;
     }
-    let _ = fs::remove_file(bin.join(IZ));
+    eskiyi_temizle(bin);
+    // Streamline'ı yalnız Rampa koyduysa sil
+    let sl = bin.join("streamline");
+    if sl.join(SL_IZ).is_file() {
+        sil(&sl, true).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (the game may be running): {e}"))?;
+    }
+    // modun kendi günlük, durum ve ayar dosyaları
+    if let Ok(r) = fs::read_dir(bin) {
+        for e in r.flatten() {
+            let ad = e.file_name().to_string_lossy().to_ascii_uppercase();
+            if (ad.starts_with("RTXMFG-") || ad.starts_with("RTX40MFG-")) && e.path().is_file() {
+                let _ = sil(&e.path(), false);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -124,26 +224,75 @@ mod test {
         let zip = d.join("m.zip");
         zip_yaz(&zip, "MFGUnlocker.dll", b"MZ sahte dll");
         assert_eq!(durum(&bin), Durum::default());
+        // ilk sürümün dxgi.dll vekili kurulumda temizlenir
+        fs::write(bin.join(ESKI_AD), b"MZ eski").unwrap();
+        fs::write(bin.join(ESKI_IZ), b"v1\nx\n").unwrap();
         kur(&zip, &bin, "v1.7.3").unwrap();
         let s = durum(&bin);
         assert!(s.kurulu && !s.yabanci && s.surum == "v1.7.3");
-        assert_eq!(fs::read(bin.join(AD)).unwrap(), b"MZ sahte dll");
+        assert_eq!(fs::read(dll_yolu(&bin)).unwrap(), b"MZ sahte dll");
+        assert!(!bin.join(ESKI_AD).exists() && !bin.join(ESKI_IZ).exists());
         kaldir(&bin).unwrap();
-        assert!(!bin.join(AD).exists() && !bin.join(IZ).exists());
+        assert!(!bin.join(KLASOR).exists());
     }
 
     #[test]
-    fn baska_dxgi_ezilmez_silinmez() {
+    fn paketle_gelen_kullanilir_silinmez() {
+        // Gimzzy gibi: bin\mfg\MFGUnlocker.dll paketle geliyor, Rampa'nın izi yok
         let d = klasor("yabanci");
         let bin = d.join("bin");
-        fs::create_dir_all(&bin).unwrap();
-        fs::write(bin.join(AD), b"MZ reshade").unwrap();
+        fs::create_dir_all(bin.join(KLASOR)).unwrap();
+        fs::write(dll_yolu(&bin), b"MZ paketin").unwrap();
         let zip = d.join("m.zip");
         zip_yaz(&zip, "MFGUnlocker.dll", b"MZ sahte dll");
-        assert!(durum(&bin).yabanci);
+        let s = durum(&bin);
+        assert!(s.kurulu && s.yabanci);
         assert!(kur(&zip, &bin, "v1").is_err());
         assert!(kaldir(&bin).is_err());
-        assert_eq!(fs::read(bin.join(AD)).unwrap(), b"MZ reshade");
+        assert_eq!(fs::read(dll_yolu(&bin)).unwrap(), b"MZ paketin");
+        // başka bir dxgi.dll'e (ReShade) hiç dokunulmaz
+        fs::write(bin.join("dxgi.dll"), b"MZ reshade").unwrap();
+        let _ = kaldir(&bin);
+        assert!(bin.join("dxgi.dll").exists());
+    }
+
+    #[test]
+    fn streamline_yalniz_bes_dll_ve_kaldirinca_gider() {
+        let d = klasor("sl");
+        let bin = d.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let zip = d.join("sl.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zip).unwrap());
+            for ad in SL_DOSYALAR.iter().chain(["sl.nis.dll", "nvngx_dlss.dll"].iter()) {
+                z.start_file(format!("bin/x64/{ad}"), zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(b"MZ x").unwrap();
+            }
+            z.start_file("bin/x64/development/sl.interposer.dll", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"MZ dev").unwrap();
+            z.finish().unwrap();
+        }
+        sl_kur(&zip, &bin, "v2.14.16").unwrap();
+        assert!(streamline_var(&bin));
+        assert!(!bin.join("streamline").join("sl.nis.dll").exists());
+        assert_eq!(fs::read(bin.join("streamline").join("sl.interposer.dll")).unwrap(), b"MZ x");
+        // MFG + Streamline birlikte kaldırılır
+        let mz = d.join("m.zip");
+        zip_yaz(&mz, "MFGUnlocker.dll", b"MZ sahte dll");
+        kur(&mz, &bin, "v1").unwrap();
+        fs::write(bin.join("RTXMFG-larp-1.log"), b"x").unwrap();
+        fs::write(bin.join("RTX40MFG-UI.ini"), b"x").unwrap();
+        fs::write(bin.join("launch.ps1"), b"x").unwrap();
+        kaldir(&bin).unwrap();
+        assert!(!bin.join("RTXMFG-larp-1.log").exists() && !bin.join("RTX40MFG-UI.ini").exists());
+        assert!(bin.join("launch.ps1").exists(), "larp'ın kendi dosyalarına dokunulmaz");
+        assert!(!bin.join("streamline").exists() && !dll_yolu(&bin).exists());
+        // Rampa'nın koymadığı streamline klasörüne dokunulmaz
+        fs::create_dir_all(bin.join("streamline")).unwrap();
+        fs::write(bin.join("streamline").join("sl.interposer.dll"), b"MZ baska").unwrap();
+        assert!(sl_kur(&zip, &bin, "v2").is_err());
+        kaldir(&bin).unwrap();
+        assert!(bin.join("streamline").join("sl.interposer.dll").exists());
     }
 
     #[test]
@@ -154,6 +303,6 @@ mod test {
         let zip = d.join("m.zip");
         zip_yaz(&zip, "MFGUnlocker.dll", b"merhaba");
         assert!(kur(&zip, &bin, "v1").is_err());
-        assert!(!bin.join(AD).exists());
+        assert!(!dll_yolu(&bin).exists());
     }
 }

@@ -1,0 +1,219 @@
+//! Grafik sayfasındaki ek satırlar: larp'ın başlatırken okuduğu değişkenler (ekran modu, çözünürlük, HDR),
+//! Windows'un ekran kartı tercihi ve Gimzzy paketinin options.ini seçenekleri.
+//! Değişkenlerin anlamı larp'ın docs/environment-variables.md'sinden; Gimzzy'ninkiler onun launch.ps1'inden.
+
+use crate::ayar::Ayar;
+use crate::larp::Paket;
+use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Yer {
+    /// Rampa saklar (rampa.ini `ek.<id>`), oyuna ortam değişkeni olarak verir. İlk değer = değişken yok.
+    Ortam(&'static str),
+    /// Windows'un ekran kartı tercihi (HKCU\Software\Microsoft\DirectX\UserGpuPreferences).
+    Kart,
+    /// Gimzzy options.ini anahtarı.
+    Gimzzy(&'static str),
+}
+
+pub struct Ek {
+    pub id: &'static str,
+    pub ad: (&'static str, &'static str),
+    pub ac: (&'static str, &'static str),
+    /// (değer, Türkçe ad, İngilizce ad); ilki varsayılan
+    pub degerler: &'static [(&'static str, &'static str, &'static str)],
+    pub yer: Yer,
+}
+
+pub const EKLER: &[Ek] = &[
+    Ek {
+        id: "ek_kart",
+        ad: ("Ekran kartı", "Graphics card"),
+        ac: ("İki kartlı laptopta oyun güçlü kartta açılsın. Masaüstünde fark etmez.",
+             "On a laptop with two GPUs, run the game on the strong one. No effect on a desktop."),
+        degerler: &[("guclu", "Güçlü kart", "Strong GPU"), ("windows", "Windows seçsin", "Let Windows pick"),
+                    ("tasarruf", "Tasarruflu kart", "Power-saving GPU")],
+        yer: Yer::Kart,
+    },
+    Ek {
+        id: "ek_ekran",
+        ad: ("Ekran modu", "Display mode"),
+        ac: ("Pencere, kenarlıksız tam ekran ya da tam ekran. Oyunda Alt+Enter da çalışır.",
+             "Window, borderless fullscreen or exclusive fullscreen. Alt+Enter works in game too."),
+        degerler: &[("default", "Pencere", "Window"), ("borderless", "Kenarlıksız tam ekran", "Borderless fullscreen"),
+                    ("fullscreen", "Tam ekran", "Fullscreen")],
+        yer: Yer::Ortam("LARP_DISPLAY_MODE"),
+    },
+    Ek {
+        id: "ek_cozunurluk",
+        ad: ("Çözünürlük", "Resolution"),
+        ac: ("Oyunun çıkış boyutu. Geniş ekranlar (3440, 5120) oyunun 1.0.2.1 sürümünde gerçek ultrawide açar.",
+             "The game's output size. Wide sizes (3440, 5120) give real ultrawide on game build 1.0.2.1."),
+        degerler: &[("default", "Otomatik", "Automatic"), ("1280x720", "1280×720", "1280×720"),
+                    ("1920x1080", "1920×1080", "1920×1080"), ("2560x1440", "2560×1440", "2560×1440"),
+                    ("3840x2160", "3840×2160 (4K)", "3840×2160 (4K)"), ("3440x1440", "3440×1440 geniş", "3440×1440 ultrawide"),
+                    ("5120x1440", "5120×1440 çok geniş", "5120×1440 super ultrawide")],
+        yer: Yer::Ortam("LARP_RESOLUTION"),
+    },
+    Ek {
+        id: "ek_hdr",
+        ad: ("HDR", "HDR"),
+        ac: ("Windows'ta HDR açıksa oyun da HDR10 çizer. HDR ekranın yoksa kapalı bırak.",
+             "With Windows HDR on, the game draws HDR10. Leave off without an HDR display."),
+        degerler: &[("default", "Kapalı", "Off"), ("1", "Açık", "On")],
+        yer: Yer::Ortam("LARP_HDR"),
+    },
+    Ek {
+        id: "ek_isin",
+        ad: ("Işın izleme", "Ray tracing"),
+        ac: ("Azaltılmış: ışın izlemeli gölgeler en düşükte, daha çok fps. Kapalı: hepsi kapalı.",
+             "Reduced: ray-traced shadows at their lowest, more fps. Off: all of it off."),
+        degerler: &[("full", "Tam", "Full"), ("reduced", "Azaltılmış", "Reduced"), ("off", "Kapalı", "Off")],
+        yer: Yer::Gimzzy("ray_tracing"),
+    },
+    Ek {
+        id: "ek_ultra",
+        ad: ("Grafik düzeyi", "Graphics level"),
+        ac: ("Ultra: oyunun bütün kalite ayarları en yüksekte. Çok fps götürür; güçlü kart ister.",
+             "Ultra: every quality setting at its highest. Costs a lot of fps; needs a strong card."),
+        degerler: &[("default", "Konsolunki", "Console's"), ("ultra", "Ultra", "Ultra")],
+        yer: Yer::Gimzzy("graphics"),
+    },
+    Ek {
+        id: "ek_shader",
+        ad: ("Açılışta shader bekleme", "Shader wait at start"),
+        ac: ("Atla: oyun hemen açılır ama shader'lar bitene kadar takılır. İlk açılışta tam bırak.",
+             "Skip: the game starts at once but stutters until shaders are done. Leave full on first start."),
+        degerler: &[("full", "Tam", "Full"), ("skip", "Atla", "Skip")],
+        yer: Yer::Gimzzy("shader_wait"),
+    },
+    Ek {
+        id: "ek_kayit",
+        ad: ("Çizim iş parçacığı", "Recording threads"),
+        ac: ("Kalabalık yerlerde saniyelerce donuyorsa 5 dene (oyunun kendi düzeni).",
+             "If busy places freeze for seconds, try 5 (the game's own setup)."),
+        degerler: &[("default", "Otomatik (8)", "Automatic (8)"), ("5", "5", "5"), ("6", "6", "6"), ("7", "7", "7"), ("8", "8", "8")],
+        yer: Yer::Gimzzy("recording_threads"),
+    },
+    Ek {
+        id: "ek_klavye",
+        ad: ("Klavye ve fare", "Mouse and keyboard"),
+        ac: ("Gimzzy'nin klavye düzeni (bin\\bindings.ini). Kolla oynuyorsan kapat.",
+             "Gimzzy's keyboard layout (bin\\bindings.ini). Turn off if you play on a pad."),
+        degerler: &[("on", "Açık", "On"), ("off", "Kapalı", "Off")],
+        yer: Yer::Gimzzy("keyboard"),
+    },
+];
+
+pub fn bul(id: &str) -> Option<&'static Ek> {
+    EKLER.iter().find(|e| e.id == id)
+}
+
+/// Bu pakette görünen satırlar.
+pub fn gorunen(p: &Paket) -> impl Iterator<Item = &'static Ek> {
+    let g = p.gimzzy();
+    EKLER.iter().filter(move |e| g || !matches!(e.yer, Yer::Gimzzy(_)))
+}
+
+pub fn deger(p: &Paket, a: &Ayar, e: &Ek) -> String {
+    let ilk = e.degerler[0].0;
+    let v = match e.yer {
+        Yer::Ortam(_) | Yer::Kart => a.ek.get(e.id).cloned(),
+        Yer::Gimzzy(k) => gimzzy_oku(&p.dir, k),
+    };
+    v.filter(|v| e.degerler.iter().any(|d| d.0 == v)).unwrap_or_else(|| ilk.into())
+}
+
+pub fn deger_adi(e: &Ek, v: &str) -> String {
+    let d = e.degerler.iter().find(|d| d.0 == v).unwrap_or(&e.degerler[0]);
+    if crate::dil::en() { d.2 } else { d.1 }.into()
+}
+
+/// Bir değer yazar: Rampa'nınkiler `a.ek`'e (çağıran kaydeder), Gimzzy'ninkiler options.ini'ye.
+pub fn yaz(p: &Paket, a: &mut Ayar, e: &Ek, v: &str) -> std::io::Result<()> {
+    match e.yer {
+        Yer::Ortam(_) | Yer::Kart => {
+            if v == e.degerler[0].0 {
+                a.ek.remove(e.id);
+            } else {
+                a.ek.insert(e.id.into(), v.into());
+            }
+            Ok(())
+        }
+        Yer::Gimzzy(k) => crate::baslat::secenek_yaz(&p.dir, k, v),
+    }
+}
+
+fn gimzzy_oku(dir: &Path, k: &str) -> Option<String> {
+    let s = crate::baslat::secenekler(dir);
+    Some(match k {
+        "ray_tracing" => s.isin,
+        "graphics" => s.grafik,
+        "shader_wait" => s.shader_bekle,
+        "recording_threads" => s.kayit_is,
+        "keyboard" => s.klavye,
+        _ => return None,
+    })
+}
+
+/// Rampa'nın sakladığı satırlardan larp'a giden değişkenler (yalnız varsayılandan farklı olanlar).
+pub fn ortam(a: &Ayar) -> Vec<(String, String)> {
+    EKLER
+        .iter()
+        .filter_map(|e| match e.yer {
+            Yer::Ortam(ad) => a.ek.get(e.id).filter(|v| e.degerler.iter().skip(1).any(|d| d.0 == v.as_str()))
+                .map(|v| (ad.to_string(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Windows'un larp.exe için ekran kartı tercihi: GpuPreference=2 güçlü, 1 tasarruflu; "windows" kaydı siler.
+pub fn kart_uygula(a: &Ayar, larp_exe: &Path) {
+    let v = a.ek.get("ek_kart").map(String::as_str).unwrap_or("guclu");
+    let anahtar = r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences";
+    let ad = larp_exe.display().to_string();
+    let mut c = std::process::Command::new("reg");
+    match v {
+        "windows" => c.args(["delete", anahtar, "/v", &ad, "/f"]),
+        "tasarruf" => c.args(["add", anahtar, "/v", &ad, "/t", "REG_SZ", "/d", "GpuPreference=1;", "/f"]),
+        _ => c.args(["add", anahtar, "/v", &ad, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"]),
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    }
+    let _ = c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+}
+
+/// Hazır ayarın Gimzzy seçenekleri: (ışın izleme, grafik düzeyi). Sıra grafik::ONAYAR ile aynı.
+pub fn gimzzy_onayar(i: usize, toplam: usize) -> (&'static str, &'static str) {
+    match i {
+        0 => ("off", "default"),
+        1 => ("reduced", "default"),
+        _ if i + 1 == toplam => ("full", "ultra"),
+        _ => ("full", "default"),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn ortam_yalniz_degisenler() {
+        let mut a = Ayar::default();
+        assert!(ortam(&a).is_empty(), "varsayılanda değişken yok");
+        a.ek.insert("ek_ekran".into(), "borderless".into());
+        a.ek.insert("ek_cozunurluk".into(), "3440x1440".into());
+        a.ek.insert("ek_hdr".into(), "bozuk".into());
+        let o = ortam(&a);
+        assert!(o.contains(&("LARP_DISPLAY_MODE".into(), "borderless".into())));
+        assert!(o.contains(&("LARP_RESOLUTION".into(), "3440x1440".into())));
+        assert!(o.iter().all(|(k, _)| k != "LARP_HDR"), "geçersiz değer verilmez");
+        for e in EKLER {
+            assert!(e.degerler.len() >= 2, "{} en az iki değer", e.id);
+        }
+    }
+}

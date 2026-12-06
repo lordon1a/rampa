@@ -283,7 +283,7 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     }
     v.push(guc());
     v.push(ram());
-    let onbellek = p.map(|p| klasor_boyutu(&p.dir.join("cache")).0).unwrap_or(0);
+    let onbellek = p.map(|p| klasor_boyutu(&p.cache_dir()).0).unwrap_or(0);
     let bos = p.and_then(|p| disk_bos(&p.dir));
     if let Some(b) = bos {
         // ilk açılışta shader önbelleği 5 GB'ı geçiyor (ölçüm: 5,4 GB)

@@ -1,4 +1,4 @@
-//! Rampa'nın kendi güncellemesi (github.com/lordon1a/rampa sürümleri).
+//! Rampa'nın kendi güncellemesi (github.com/lordon1a/rampa-surumler sürümleri).
 //!
 //! Sürümde iki dosya: `rampa.exe` ve `rampa.exe.sig` (exe'nin ed25519 imzası, 64 bayt). İndirilen exe hem
 //! GitHub'ın SHA-256 özetiyle hem de exe'ye gömülü açık anahtarla doğrulanır; GitHub hesabı ele geçse bile
@@ -13,7 +13,8 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const REPO: &str = "lordon1a/rampa";
+/// Kod reposu özel; sürümler herkese açık ayrı repoda (yalnız imzalı rampa.exe + .sig).
+pub const REPO: &str = "lordon1a/rampa-surumler";
 pub const EXE: &str = "rampa.exe";
 pub const IMZA: &str = "rampa.exe.sig";
 pub const SURUM: &str = env!("CARGO_PKG_VERSION");

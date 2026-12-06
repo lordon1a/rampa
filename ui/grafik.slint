@@ -135,12 +135,22 @@ export component GrafikSayfa inherits Rectangle {
         }
         // ana
         if sekme == 0: Rectangle {
-            x: 20px; y: kart.bas; width: parent.width - 40px; height: parent.height - kart.bas - 36px;
-            for s[i] in satirlar: AyarSatir {
-                y: i * 54px; width: parent.width;
-                ad: s.ad; aciklama: s.aciklama; sag: 196px;
-                Secici { deger: s.deger; vurgu: s.farkli; etkin: !oyun-acik;
-                    onceki => { degistir(s.anahtar, -1); } sonraki => { degistir(s.anahtar, 1); } }
+            x: 20px; y: kart.bas; width: parent.width - 34px; height: parent.height - kart.bas - 36px;
+            ana := Flickable {
+                width: parent.width; height: parent.height;
+                content-height: satirlar.length * 54px;
+                for s[i] in satirlar: AyarSatir {
+                    y: i * 54px; width: parent.width - 12px;
+                    ad: s.ad; aciklama: s.aciklama; sag: 190px;
+                    Secici { width: 190px; deger: s.deger; vurgu: s.farkli; etkin: !oyun-acik;
+                        onceki => { degistir(s.anahtar, -1); } sonraki => { degistir(s.anahtar, 1); } }
+                }
+            }
+            Rectangle {
+                property <float> oran: min(1, parent.height / max(1px, ana.content-height));
+                x: parent.width + 6px; width: 4px; border-radius: 2px; background: #ffffff0a;
+                visible: oran < 1;
+                Rectangle { y: -ana.content-y * parent.oran; height: parent.height * parent.oran; border-radius: 2px; background: #ffffff30; }
             }
         }
         // hepsi: kaydırılan liste + kaydırma çubuğu

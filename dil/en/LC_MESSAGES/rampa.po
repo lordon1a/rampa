@@ -645,3 +645,21 @@ msgstr "Before a mod goes into Rampa we look inside it to make sure it's safe, s
 
 msgid "larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."
 msgstr "Rampa already manages larp and the Turkish patch."
+
+msgid "SHADER'LAR HAZIRLANIYOR"
+msgstr "PREPARING SHADERS"
+
+msgid "İlk açılışta bir kez yapılır, sonra önbellekten gelir. Bitince oyun kendiliğinden devam eder."
+msgstr "Done once on the first start, then loaded from the cache. The game carries on by itself when it finishes."
+
+msgid "PAKETLE GELDİ"
+msgstr "CAME WITH THE PACKAGE"
+
+msgid "Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar."
+msgstr "Rampa downloads the mod and NVIDIA Streamline from their official pages, verifies them and puts them in larp's folder."
+
+msgid "Bu larp paketi MFG Unlocker'la geliyor. Rampa oyunu onunla başlatır; kaldırmak ya da güncellemek paketin işi."
+msgstr "This larp package comes with MFG Unlocker. Rampa starts the game with it; removing or updating it is up to the package."
+
+msgid "BU BİLGİSAYAR OYUNU KALDIRIR MI?"
+msgstr "CAN THIS PC RUN THE GAME?"

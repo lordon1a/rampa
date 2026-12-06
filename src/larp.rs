@@ -31,6 +31,16 @@ impl Paket {
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
     pub fn surum(&self) -> String {
+        // Gimzzy: CHANGES.txt ilk satırı "GIMZZY larp 2.0.0 - CHANGES (…)" -> "Gimzzy 2.0.0"
+        if self.gimzzy() {
+            if let Some(s) = fs::read_to_string(self.dir.join("CHANGES.txt")).ok().and_then(|m| {
+                let l = m.lines().next()?.to_string();
+                let i = l.find("larp ")? + 5;
+                l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"))
+            }) {
+                return s;
+            }
+        }
         fs::read_to_string(self.dir.join("BUILD.txt"))
             .ok()
             .and_then(|s| s.split_whitespace().nth(1).map(str::to_string))
@@ -53,8 +63,77 @@ impl Paket {
         self.oyun_dir().map_or(false, |d| d.join("game_scarlett_master.exe").is_file())
     }
 
+    /// Gimzzy'nin larp paketi (Gimzzy-Larp): kayıtlar, ayarlar ve log %APPDATA%\GimzzyLarp'ta, önbelleğin
+    /// yeri oradaki cache-dir.txt'de, options.ini'de fazladan seçenekler, tuşlar bin\bindings.ini'de.
+    pub fn gimzzy(&self) -> bool {
+        self.dir.join("COPYRIGHT-GIMZZY.txt").is_file()
+    }
+
+    /// %APPDATA%\GimzzyLarp (testte RAMPA_GIMZZY_EV).
+    pub fn gimzzy_ev() -> Option<PathBuf> {
+        std::env::var_os("RAMPA_GIMZZY_EV")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("GimzzyLarp")))
+    }
+
+    fn ev_alti(&self, ad: &str) -> PathBuf {
+        match Self::gimzzy_ev() {
+            Some(e) if self.gimzzy() => e.join(ad),
+            _ => self.dir.join(ad),
+        }
+    }
+
+    /// Kayıtlar ve ayarlar (LARP_DATA_DIR).
+    pub fn data_dir(&self) -> PathBuf {
+        self.ev_alti("data")
+    }
+
+    /// play.log ve zip-logs çıktısı.
+    pub fn log_dir(&self) -> PathBuf {
+        self.ev_alti("logs")
+    }
+
+    /// Shader önbelleği (LARP_CACHE_DIR). Gimzzy: cache-dir.txt ('default' = paketin cache\'i).
+    pub fn cache_dir(&self) -> PathBuf {
+        let yerel = self.dir.join("cache");
+        if !self.gimzzy() {
+            return yerel;
+        }
+        let Some(s) = Self::gimzzy_ev().and_then(|e| fs::read_to_string(e.join("cache-dir.txt")).ok()) else { return yerel };
+        let s = s.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim().to_string();
+        if s.is_empty() || s.eq_ignore_ascii_case("default") {
+            return yerel;
+        }
+        let q = PathBuf::from(&s);
+        // launch.ps1 gibi: kayıtlı klasörün sürücüsü yoksa paketin cache\'i
+        match q.components().next() {
+            Some(std::path::Component::Prefix(p)) if Path::new(&format!("{}\\", p.as_os_str().to_string_lossy())).exists() => q,
+            _ => yerel,
+        }
+    }
+
+    /// Gimzzy: ilk açılışta launch.ps1'in yaptığı hazırlık. cache-dir.txt yoksa 'default' yazar (yoksa
+    /// paketin kendi başlatıcısı soru sorar), eski data\ klasörünü %APPDATA%'ya bir kez kopyalar.
+    pub fn gimzzy_hazirla(&self) -> std::io::Result<()> {
+        let Some(ev) = Self::gimzzy_ev().filter(|_| self.gimzzy()) else { return Ok(()) };
+        fs::create_dir_all(&ev)?;
+        let secim = ev.join("cache-dir.txt");
+        if !secim.exists() {
+            fs::write(&secim, "default\r\n")?;
+        }
+        let yeni = ev.join("data");
+        let eski = self.dir.join("data");
+        if !yeni.exists() && eski.is_dir() {
+            let ara = ev.join("data.copying");
+            let _ = fs::remove_dir_all(&ara);
+            kopyala(&eski, &ara)?;
+            fs::rename(&ara, &yeni)?;
+        }
+        Ok(())
+    }
+
     pub fn ayar_dosyasi(&self) -> PathBuf {
-        self.dir.join("data").join("7952987A").join("settings.ini")
+        self.data_dir().join("7952987A").join("settings.ini")
     }
 
     pub fn larp_exe(&self) -> PathBuf {
@@ -78,18 +157,37 @@ impl Paket {
     }
 }
 
+fn kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(hedef)?;
+    for e in fs::read_dir(kaynak)? {
+        let e = e?;
+        let h = hedef.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            kopyala(&e.path(), &h)?;
+        } else {
+            fs::copy(e.path(), h)?;
+        }
+    }
+    Ok(())
+}
+
 /// Gezinmeye değmeyen klasörler (oyun ya da larp bunların içinde olmaz, taraması uzun sürer).
 fn atla(ad: &str) -> bool {
     let a = ad.to_ascii_lowercase();
     a.starts_with('.')
         || a.starts_with('$')
-        || ["windows", "node_modules", "programdata", "appdata", "system volume information", "winsxs", "cache", "logs"]
+        || ["windows", "node_modules", "programdata", "appdata", "program files", "program files (x86)", "system volume information", "winsxs", "cache", "logs"]
             .contains(&a.as_str())
 }
 
 /// Katman katman (genişlik öncelikli) arar; ilk uyan klasörü döndürür. En çok `derinlik` alt seviye,
 /// en çok 4000 klasör: yanlışlıkla C:\ seçilse de kısa sürede biter.
 fn ara(kok: &Path, derinlik: usize, uyar: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    ara_sinirli(kok, derinlik, 4000, uyar)
+}
+
+/// `ara`, klasör sınırı verilerek (kendiliğinden kurulumda disk kökleri için).
+pub fn ara_sinirli(kok: &Path, derinlik: usize, sinir: usize, uyar: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let mut katman = vec![kok.to_path_buf()];
     let mut sayac = 0usize;
     for _ in 0..=derinlik {
@@ -99,7 +197,7 @@ fn ara(kok: &Path, derinlik: usize, uyar: impl Fn(&Path) -> bool) -> Option<Path
                 return Some(d.clone());
             }
             sayac += 1;
-            if sayac > 4000 {
+            if sayac > sinir {
                 return None;
             }
             let Ok(rd) = fs::read_dir(d) else { continue };
@@ -121,7 +219,12 @@ pub fn larp_ara(kok: &Path) -> Option<PathBuf> {
 
 /// Seçilen klasörde ya da altında oyun (game_scarlett_master.exe).
 pub fn oyun_ara(kok: &Path) -> Option<PathBuf> {
-    ara(kok, 4, |d| d.join("game_scarlett_master.exe").is_file())
+    ara(kok, 4, oyun_klasoru_mu)
+}
+
+/// Gerçek oyun klasörü: exe'nin yanında oyunun paket dosyaları da var (tek başına indirilmiş bir exe sayılmaz).
+pub fn oyun_klasoru_mu(d: &Path) -> bool {
+    d.join("game_scarlett_master.exe").is_file() && (d.join("common.rpf").is_file() || d.join("MicrosoftGame.Config").is_file())
 }
 
 #[cfg(test)]
@@ -154,6 +257,10 @@ mod test {
         let oyun = k.join("a").join("b").join("oyun");
         fs::create_dir_all(&oyun).unwrap();
         fs::write(oyun.join("game_scarlett_master.exe"), b"").unwrap();
+        // tek başına indirilmiş exe oyun sayılmaz
+        fs::write(k.join("game_scarlett_master.exe"), b"").unwrap();
+        assert_eq!(oyun_ara(&k), None);
+        fs::write(oyun.join("common.rpf"), b"").unwrap();
         assert_eq!(oyun_ara(&k), Some(oyun.clone()));
         // configure.ps1'in yazdığı gibi BOM'lu game-dir.txt
         let p = Paket { dir: k.clone() };

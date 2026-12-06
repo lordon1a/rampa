@@ -1,10 +1,30 @@
 # Rampa — STATUS
 
-## Hedef + sıradaki
-larp için Türkçe başlatıcı (PLAN.md). v0.2.0: tüm sayfalar bağlı, derleniyor, testler geçiyor.
-1. Gerçek larp ile bir Oyna denemesi (oyun kapalıyken; 06.12'de larp açıktı, sahte larp ile denendi).
-2. İlk imzalı sürümü yayınla (`araclar\yayinla.ps1`), sonra kendini güncelleme denemesi.
-3. Mod sayfası: şimdilik "Bakımda".
+## v0.3.0 (06.12 17:00) — Yiğit: "bir yerde dur, hazır hale getirelim; diğerlerini güncellemeyle atarız"
+Kanıtlı: testler 47/47; Series S/X düğmesi → sahte larp'a giden komut (X: --console yok, S: --console series-s);
+shader kartı, Sistem kararı, Grafik ek satırları (kaydırmalı), Gimzzy Grafik + "Gimzzy 2.0.0" ekran görüntüleri;
+larp-v116\bin eski MFG artıkları Rampa'nın kaldır akışıyla silindi, settings.ini aynı (SHA).
+Güncelleme kaynağı: kod reposu ÖZEL olduğu için kullanıcı GitHub API'den sürüm göremez → REPO = lordon1a/rampa-surumler
+(herkese açık, yalnız imzalı exe). O repo henüz YOK: açılması ve v0.3.0'ın yayınlanması Yiğit'in onayını bekliyor.
+Sonraki güncellemeye kalanlar: aşağıdaki "Sırada" 2-5 (HUD, tuş haritası, kayıtlar/save ekleme, kısayol çipleri).
+
+## Hedef + sıradaki (06.12 16:40, Yiğit'in Vertex/Discord istekleri — HİÇBİRİ UNUTULMAZ)
+Yapıldı (kodda, testli, ekranda henüz görülmedi ✓/görüldü 👁):
+- ✓ Gimzzy paketi: tanıma (COPYRIGHT-GIMZZY.txt), %APPDATA%\GimzzyLarp data/logs, cache-dir.txt, eski data kopyası,
+  options.ini 5 fazladan seçenek → ortam (SUBRENDER_WORKERS, MNK_BINDINGS, PIPELINE_WAIT, RAY_TRACING, GRAPHICS),
+  MFG tam yol + RTX40MFG-UI.ini ToggleKey=135, hata paketi logları, hazır ayar → ışın izleme/grafik düzeyi.
+- ✓ Grafik ek satırları (secenek.rs): ekran kartı (UserGpuPreferences), ekran modu, çözünürlük/ultrawide, HDR, Gimzzy 5 satır.
+- ✓👁 Kendiliğinden kurulum (bul.rs): larp klasörü / İndirilenler-Masaüstü zip'i (açar) / oyun (yanında common.rpf şartı).
+  Sanal kullanıcıyla: Gimzzy zip 5 sn'de açıldı, larp bağlandı.
+- ✓ "Oynanır mı" kararı (tahmin::karar): Sistem sayfası başlığı + ayrıntı (ayar, fps, FG ile fps, RAM, VRAM).
+- ✓ Shader ilerlemesi ayrıştırıcı (baslat::derleme_durumu): toplam/kalan/işçi/hız/ETA.
+Sırada:
+1. Shader hazırlık kartı (Oyna, oyun açıkken): çubuk + sayılar + ilerledikçe yanan ağ grafiği (Vertex "compiling").
+2. HUD bölümü: açılışta performans paneli (perf_overlay), radar boyutu (hud_scale), radar yeri (hud_placement), parlaklık.
+3. Tuşlar: klavye + fare haritası, kategoriler, klavyeyle sürüş; Gimzzy bindings.ini.
+4. Kayıtlar: kayıt içe aktar (hapishane sonrası save), otomatik yedek her Oyna'da, geri yükle.
+5. Oyna: F9/F10/F7 kısayol çipleri; Series S/X seçiminin gerçekten argümana geçtiğini doğrula (ekranda + komut).
+6. Çeviriler (eksik.py), eski MFG artıkları (larp-v116\bin), ekran görüntüleri, STATUS, commit/push, receipt.
 
 ## Kanıtlı (06.12 v0.2.0)
 - `cargo test --release` 36/36. Derleme uyarısız değil ama hatasız (ölü alan uyarıları).

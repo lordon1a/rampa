@@ -33,6 +33,8 @@ pub struct Ayar {
     pub kucul: bool,
     /// Oyna'ya basınca RAM azsa RAM yiyen programlar: None sor, Some(true) hep kapat, Some(false) hiç sorma
     pub oto_kapat: Option<bool>,
+    /// Grafik sayfasının ek satırları (secenek.rs): `ek.<id> = değer`
+    pub ek: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Ayar {
@@ -50,6 +52,7 @@ impl Default for Ayar {
             ozel_arg: String::new(),
             kucul: true,
             oto_kapat: None,
+            ek: Default::default(),
         }
     }
 }
@@ -96,7 +99,13 @@ impl Ayar {
                 "ozel_arg" => self.ozel_arg = v.into(),
                 "kucul" => self.kucul = evet(v),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
-                _ => {}
+                k => {
+                    if let Some(id) = k.strip_prefix("ek.") {
+                        if !v.is_empty() {
+                            self.ek.insert(id.into(), v.into());
+                        }
+                    }
+                }
             }
         }
     }
@@ -118,6 +127,9 @@ impl Ayar {
         m += &format!("ozel_arg = {}\n", self.ozel_arg);
         m += &format!("kucul = {}\n", if self.kucul { "1" } else { "0" });
         m += &format!("ram_kapat = {}\n", match self.oto_kapat { Some(true) => "hep", Some(false) => "asla", None => "sor" });
+        for (k, v) in &self.ek {
+            m += &format!("ek.{k} = {v}\n");
+        }
         m
     }
 

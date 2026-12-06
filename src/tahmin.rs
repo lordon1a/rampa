@@ -122,6 +122,64 @@ pub fn oneri(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) ->
     (0..ONAYAR.len()).rev().find(|i| hesapla(d, *i, series_x, kare_siniri, gecmis).fps >= 28.0).unwrap_or(0)
 }
 
+/// "Bu bilgisayar oyunu kaldırır mı?" sorusunun tek cümlelik cevabı.
+pub struct Karar {
+    /// 0 kaldırmaz, 1 zorlanır, 2 oynanır, 3 rahat
+    pub seviye: u8,
+    pub baslik: String,
+    pub metin: String,
+}
+
+/// Kare üretimi (FG) açıkken ekranda görünen fps: her gerçek kareye bir üretilmiş kare, üretmenin kendi
+/// yükü düşülür. Tepki gerçek kare hızında kalır.
+pub fn fg_fps(gercek: f32) -> f32 {
+    gercek * 1.7
+}
+
+pub fn karar(d: &Donanim, kare_siniri: f32, gecmis: &[Kayit]) -> Karar {
+    // en hafif konsol (Series S) ve önerilen ayarla
+    let i = oneri(d, false, kare_siniri, gecmis);
+    let t = hesapla(d, i, false, kare_siniri, gecmis);
+    let gpu = kart_gucu(&d.kart).unwrap_or_else(|| (d.vram_gb * 9.0).clamp(25.0, 120.0));
+    let ayar = if crate::dil::en() { ONAYAR[i].ad_en } else { ONAYAR[i].ad };
+    // seviye: en hafif ayarda ulaşılan fps (ne kadar pay var)
+    let en_cok = hesapla(d, 0, false, kare_siniri, gecmis).fps;
+    let seviye = if d.ram_gb < 11.0 || (d.vram_gb > 0.0 && d.vram_gb < 3.5) || gpu < 22.0 || en_cok < 14.0 {
+        0
+    } else if en_cok < 24.0 {
+        1
+    } else if en_cok < 35.0 {
+        2
+    } else {
+        3
+    };
+    let baslik = match seviye {
+        0 => t!("Kaldırmaz.", "Won't run well."),
+        1 => t!("Zorlanır.", "It will struggle."),
+        2 => t!("Oynanır.", "Playable."),
+        _ => t!("Rahat oynanır.", "Runs well."),
+    };
+    let fps = if t.olculen { t!("{:.0} fps (senin ölçümün)", "{:.0} fps (your measurement)", t.fps) } else { t!("yaklaşık {:.0} fps", "about {:.0} fps", t.fps) };
+    let mut m = t!("Series S + {}: {}.", "Series S + {}: {}.", ayar, fps);
+    if seviye >= 1 && t.fps < 45.0 {
+        let fg = fg_fps(t.fps).min(kare_siniri * 2.0);
+        m += &t!(" Kare üretimi (FG) açınca ekranda ~{:.0} fps görünür; tepki {:.0} fps'te kalır.",
+                 " With frame generation (FG) you see ~{:.0} fps; input still feels like {:.0} fps.", fg, t.fps);
+        if t.fps < 28.0 {
+            m += &t!(" 30'un altında FG gecikme hissettirir.", " Below 30, FG adds noticeable lag.");
+        }
+    }
+    if d.ram_gb < 30.0 {
+        m += &t!(" {:.0} GB RAM: hapishaneden sonra şehirde donma olabilir; oynarken arka plandaki programları kapat.",
+                 " {:.0} GB RAM: expect freezes in the city after the prison; close background apps while playing.", d.ram_gb.round());
+    }
+    if d.vram_gb > 0.0 && d.vram_gb < 7.5 {
+        m += &t!(" Kart belleği {:.0} GB: Grafik'te kart belleği sınırını {:.0} GB yap.", " {:.0} GB of graphics memory: set the graphics memory limit to {:.0} GB in Graphics.",
+                 d.vram_gb.round(), d.vram_gb.round());
+    }
+    Karar { seviye, baslik, metin: m }
+}
+
 /// Donanım seviyesi: 0 Patates, 1 Zayıf, 2 Orta, 3 İyi, 4 Güçlü, 5 Canavar.
 pub fn seviye_adi(s: u8) -> String {
     match s {
@@ -296,6 +354,25 @@ mod test {
         for d in [&r4060, &r3060, &rx6600, &gtx1060, &r4070s] {
             println!("{:32} seviye {} öneri {} fps(Perf) {:.0}", d.kart, seviye_adi(genel_seviye(&gerekce(d))), oneri(d, false, 60.0, &[]), fps(d));
         }
+    }
+
+    #[test]
+    fn karar_discorddaki_sorular() {
+        // "RTX 3050 8 GB, 16 GB RAM, oynanır mı, FG açarak?"
+        let r3050 = Donanim { kart: "NVIDIA GeForce RTX 3050".into(), vram_gb: 8.0, ram_gb: 15.8, is_parcacigi: 12,
+                              islemci: "Intel(R) Core(TM) i5-12400F".into() };
+        let k = karar(&r3050, 60.0, &[]);
+        println!("3050: {} {}", k.baslik, k.metin);
+        assert!(k.seviye <= 2 && k.metin.contains("FG") && k.metin.contains("RAM"));
+        let g = Donanim { kart: "NVIDIA GeForce RTX 4070 SUPER".into(), vram_gb: 12.0, ram_gb: 32.0, is_parcacigi: 16,
+                          islemci: "AMD Ryzen 7 7800X3D 8-Core Processor".into() };
+        let k2 = karar(&g, 60.0, &[]);
+        println!("4070S: {} {}", k2.baslik, k2.metin);
+        assert!(k2.seviye > k.seviye && !k2.metin.contains("RAM"));
+        let z = Donanim { kart: "NVIDIA GeForce GTX 1050".into(), vram_gb: 2.0, ram_gb: 8.0, is_parcacigi: 4, islemci: "Intel(R) Core(TM) i3-7100".into() };
+        assert_eq!(karar(&z, 60.0, &[]).seviye, 0);
+        let b = karar(&bizimki(), 60.0, &[]);
+        println!("bizimki: {} {}", b.baslik, b.metin);
     }
 
     #[test]

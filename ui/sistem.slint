@@ -9,6 +9,9 @@ export struct Adim { durum: int, metin: string }
 export component SistemSayfa inherits Rectangle {
     in property <bool> gorun;
     in property <[Bilgi]> donanim;
+    in property <int> karar-seviye: -1;      // -1 henüz yok, 0 kaldırmaz … 3 rahat
+    in property <string> karar-baslik;
+    in property <string> karar-metin;
     in property <[Madde]> maddeler;
     in property <bool> kontrol-suruyor;
     in property <string> kontrol-ozet;
@@ -42,23 +45,35 @@ export component SistemSayfa inherits Rectangle {
         x: 48px; y: 84px; width: 560px; height: 690px;
         SayfaBaslik {
             width: 540px; gorun: gorun; baslik-boy: 44px;
-            ust: @tr("SİSTEM");
-            baslik: @tr("Tek tıkla hazırla.");
-            metin: @tr("Rampa bilgisayarına bakar, oyunu yavaşlatan ayarları düzeltir ve donanımına uyan grafik ayarını seçer. Hiçbir oyun dosyasına dokunmaz.");
+            ust: karar-seviye < 0 ? @tr("SİSTEM") : @tr("BU BİLGİSAYAR OYUNU KALDIRIR MI?");
+            baslik: karar-seviye < 0 ? @tr("Tek tıkla hazırla.") : karar-baslik;
+            metin: karar-seviye < 0 ? @tr("Rampa bilgisayarına bakar, oyunu yavaşlatan ayarları düzeltir ve donanımına uyan grafik ayarını seçer. Hiçbir oyun dosyasına dokunmaz.") : "";
+        }
+        // karar: renkli şerit + ayrıntı (hangi ayarla kaç fps, FG, RAM)
+        property <length> karar-alt: karar-seviye < 0 ? 196px : km.y + km.preferred-height + 18px;
+        if karar-seviye >= 0: Rectangle {
+            x: 0; y: 78px; width: 4px; height: km.preferred-height; border-radius: 2px;
+            background: karar-seviye == 0 ? T.kirmizi : karar-seviye == 1 ? T.amber : T.yesil;
+            opacity: gorun ? 1 : 0; animate opacity { duration: 450ms; delay: 150ms; }
+        }
+        km := Text {
+            x: 16px; y: 78px; width: 524px; visible: karar-seviye >= 0; text: karar-metin; wrap: word-wrap;
+            color: #d6c9ea; font-size: 13.5px;
+            opacity: gorun ? 1 : 0; animate opacity { duration: 450ms; delay: 150ms; }
         }
         BuyukTus {
-            y: gorun ? 196px : 210px; height: 60px; yazi: 19px;
+            x: 0; y: gorun ? karar-alt : karar-alt + 14px; height: 60px; yazi: 19px;
             opacity: gorun ? 1 : 0; animate y { duration: 800ms; delay: 200ms; easing: T.yay; } animate opacity { duration: 450ms; delay: 200ms; }
             metin: optimize-suruyor ? @tr("HAZIRLANIYOR…") : @tr("TEK TIKLA OPTİMİZE ET");
             etkin: !optimize-suruyor && !kontrol-suruyor && larp-port;
             tik => { optimize(); }
         }
-        Text { x: 0; y: 268px; width: 540px; wrap: word-wrap; color: T.sonuk; font-size: 12px;
+        Text { x: 0; y: karar-alt + 72px; width: 540px; wrap: word-wrap; color: T.sonuk; font-size: 12px;
             text: larp-port ? @tr("Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Windows izin sorar), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür.")
                             : @tr("Tek tık optimize yalnız larp için. Başka bir port seçtin."); }
         // RAM yiyenler
         Kart {
-            x: 0; yer-y: 330px; width: 540px; height: 58px + max(1, ram-yiyenler.length) * 32px + 12px;
+            x: 0; yer-y: karar-alt + 134px; width: 540px; height: 58px + max(1, ram-yiyenler.length) * 32px + 12px;
             gorun: gorun && adimlar.length == 0; gecikme: 250ms;
             visible: adimlar.length == 0;
             baslik: @tr("ARKA PLANDA RAM YİYENLER");
@@ -81,7 +96,7 @@ export component SistemSayfa inherits Rectangle {
         }
         // yapılanlar
         for a[i] in adimlar: Rectangle {
-            x: gorun ? 0 : 12px; y: 330px + i * 34px; width: 540px; height: 30px;
+            x: gorun ? 0 : 12px; y: karar-alt + 134px + i * 34px; width: 540px; height: 30px;
             opacity: gorun ? 1 : 0;
             animate x { duration: 500ms; delay: i * 80ms; easing: T.yay; } animate opacity { duration: 350ms; delay: i * 80ms; }
             Durum-Simge { x: 0; y: 5px; durum: a.durum == 3 ? 0 : a.durum; opacity: a.durum == 3 ? 0.55 : 1; }
