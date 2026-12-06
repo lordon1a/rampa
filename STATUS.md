@@ -1,5 +1,16 @@
 # Rampa — STATUS
 
+## v0.3.5 (06.12 19:40) — Discord: FG bozuk (4060), RX 7700 XT "?", tahmin yanlış
+- Tahmin: oturum ölçümü yalnız dünyada (≥500 çizim/kare, ≥10 fps, derleme yok) pencerelerden; eski kayıtlarda cizim<500 sayılmaz.
+  Ekranda görüldü: Patates ~24 önerilen (önce menüdeki derleme oturumu 60 fps "ölçüm" → Ultra öneriyordu).
+- FG: hazır ayarlar frame_generator=default yazar (adı verilen üretici başarısız olursa larp FG'yi kapalı bırakır);
+  RTX 40/50'de MFG kurulu olsa da yalnız LARP_MFG_UNLOCKER=1 (1.1.10+ yerleşik; dış DLL + Streamline yerleşiği eziyordu);
+  F10 fg_backend=streamline ama sl.interposer.dll yok → açılıştan önce default'a alınır.
+  4060'ta gerçek FG DENENMEDİ (kartım 3070 Ti); Yiğit'in v1.1.11 açılışında FSR FG "on, 2x".
+- AMD: kayıt defteri boşsa Win32_VideoController; RX belleği adından (7700 XT 12 GB). Gerçek AMD'de DENENMEDİ.
+- Güncelleme denetimi 15 dk'da bir.
+Sıradaki: "Klasik" (oyunun kendi ayarı) hazır ayarı, ayrı "Streamline kur" düğmesi, Vertex incelemesi.
+
 ## v0.3.4 (06.12 19:20) — Yiğit: "ayarlar kayıtlı kalsın yeni buildlere geçince", "fg çalışmıyor mu"
 - Yeni larp klasörüne geçince (seçici / Paket değiştir / klasör seç): settings.ini (aynı tür) ve saves eskisinden kopyalanır,
   yenisinde varsa dokunulmaz, eskisi silinmez (test yeni_pakete_ayar_ve_kayit_tasinir).

@@ -719,6 +719,7 @@ fn kontrol_baslat(ui: &AppWindow) {
             ui.set_altyazi(alt.into());
             ui.set_maddeler(model(maddeler));
             ui.set_kontrol_suruyor(false);
+            baslat::YENI_KART.store(grafik::kart_turu(&s.kart) == grafik::Kart::RtxYeni, Ordering::Relaxed);
             let d = durum();
             let mut dd = d.borrow_mut();
             dd.bilgi = Some(SistemBilgi {
@@ -1010,6 +1011,16 @@ fn oyunu_baslat(ui: &AppWindow) {
             if grafik::onayar_yaz(&dosya, i, kart_turu(&dd), vram(&dd)).is_ok() {
                 ui.set_bildirim(t!("İlk açılış: bu bilgisayar için {} ayarı uygulandı (Grafik sekmesinden değişir).",
                                    "First start: applied the {} preset for this PC (change it on the Graphics tab).", onayar_gorunen(i)).into());
+            }
+        }
+        // F10'da kare üretimi taktı "Streamline" seçili ama Streamline'ın DLL'leri yok: larp FG'yi o oturum kapatır
+        let bin = p.dir.join("bin");
+        if grafik::deger(&dosya, "fg_backend") == "streamline" && !mfg::streamline_var(&bin)
+            && !bin.join("dlss").join("sl.interposer.dll").is_file()
+        {
+            if grafik::yaz(&dosya, &[("start", "fg_backend", "default".to_string())]).is_ok() {
+                ui.set_bildirim(t!("Kare üretimi taktı Streamline'dı ama Streamline kurulu değil (FG çalışmazdı): larp'ın kendi taktına alındı.",
+                                   "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
             }
         }
         // uyumsuz grafik ayarlarını oyundan önce düzelt (kare üretimi açık + ölçekleyici kapalı gibi)
@@ -2548,7 +2559,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_onayar_mesaj(SharedString::new());
                 let (bekleyen, eski) = {
                     let dd = d.borrow();
-                    (dd.oto_rampa || dd.oto_larp, dd.son_denetim.elapsed() > Duration::from_secs(3600))
+                    (dd.oto_rampa || dd.oto_larp, dd.son_denetim.elapsed() > Duration::from_secs(900))
                 };
                 if bekleyen {
                     oto_guncelle(&ui);

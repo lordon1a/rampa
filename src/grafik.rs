@@ -96,10 +96,12 @@ pub fn onayar_degerleri(i: usize, kart: Kart, vram_gb: f32) -> Vec<(&'static str
         g if g > 0.0 && g < 7.5 && o.doku == "full" => "1 level down",
         _ => o.doku,
     };
+    // üretici "default": larp DLSS'i dener, olmazsa FSR'a geçer. Açıkça adı verilen üretici başarısız olursa
+    // larp FG'yi o oturum kapalı bırakır (docs/environment-variables.md, LARP_FRAME_GENERATOR)
     let (olcekleyici, uretici, reflex) = match kart {
-        Kart::RtxYeni => ("dlss", "dlss", "on"),
-        Kart::Rtx => ("dlss", "fsr", "on"),
-        Kart::Diger => ("fsr", "fsr", "default"),
+        Kart::RtxYeni => ("dlss", "default", "on"),
+        Kart::Rtx => ("dlss", "default", "on"),
+        Kart::Diger => ("fsr", "default", "default"),
     };
     let dusuk = i <= 1;
     let mut v: Vec<(&str, &str, String)> = vec![
@@ -273,7 +275,9 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
 /// Dosya hangi hazır ayara uyuyor (None = kullanıcının kendi ayarı).
 pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
     let m = fs::read_to_string(dosya).ok()?;
-    (0..ONAYAR.len()).find(|i| onayar_degerleri(*i, kart, vram_gb).iter().all(|(_, k, v)| deger_bul(&m, k).as_deref() == Some(v.as_str())))
+    // üretici karşılaştırılmaz: eski sürümler dlss/fsr yazıyordu, oyuncu F10'dan da değiştirebilir
+    (0..ONAYAR.len()).find(|i| onayar_degerleri(*i, kart, vram_gb).iter().filter(|(_, k, _)| *k != "frame_generator")
+        .all(|(_, k, v)| deger_bul(&m, k).as_deref() == Some(v.as_str())))
 }
 
 pub fn onayar_yaz(dosya: &Path, i: usize, kart: Kart, vram_gb: f32) -> std::io::Result<()> {

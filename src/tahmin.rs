@@ -83,7 +83,9 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     let agirlik = |j: usize| ONAYAR[j].agirlik;
     // 1) kendi ölçümün: bu ayarla ≥3 dk oynanmış oturumların ortalaması
     let olcum = |j: usize| {
-        let o: Vec<&Kayit> = gecmis.iter().filter(|k| k.onayar == ONAYAR[j].ad && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x).collect();
+        let o: Vec<&Kayit> = gecmis.iter().filter(|k| k.onayar == ONAYAR[j].ad && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x
+            // eski kayıtlar: menüde/derlemede geçen oturum (birkaç çizim/kare) ölçüm değil
+            && k.cizim >= 500).collect();
         (!o.is_empty()).then(|| (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32, o.len()))
     };
     let mut not = String::new();
@@ -280,13 +282,13 @@ mod test {
 
     #[test]
     fn olcum_tahminin_yerini_alir_ve_digerlerini_olcekler() {
-        let g = vec![Kayit { onayar: "Performans".into(), dakika: 10, ort_fps: 40.0, ..Default::default() }];
+        let g = vec![Kayit { onayar: "Performans".into(), dakika: 10, ort_fps: 40.0, cizim: 5000, ..Default::default() }];
         let t = hesapla(&bizimki(), 1, false, 60.0, &g);
         assert!(t.olculen && (t.fps - 40.0).abs() < 0.01);
         let k = hesapla(&bizimki(), 3, false, 60.0, &g);
         assert!(!k.olculen && (k.fps - 40.0 / 0.9 * 0.64).abs() < 0.1);
         // kısa oturum sayılmaz
-        let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, ..Default::default() }];
+        let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, cizim: 5000, ..Default::default() }];
         assert!(!hesapla(&bizimki(), 1, false, 60.0, &kisa).olculen);
     }
 

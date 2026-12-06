@@ -147,7 +147,12 @@ fn ekran_karti() -> (Madde, String, Option<u64>, bool) {
     }
     // NVIDIA değil: en çok belleği olan bağdaştırıcı
     let komut = r"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'; Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($p.DriverDesc) { '{0}|{1}' -f $p.DriverDesc, [uint64]$p.'HardwareInformation.qwMemorySize' } }";
-    let satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", komut]).unwrap_or_default();
+    let mut satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", komut]).unwrap_or_default();
+    // kayıt defteri okunamadıysa (izin, bozuk değer): Windows'un listesi. AdapterRAM 4 GB'ta takılır, ad yeter
+    if !satirlar.lines().any(|l| l.contains('|') && !l.contains("Microsoft Basic")) {
+        let k2 = "Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|{1}' -f $_.Name, [uint64]$_.AdapterRAM }";
+        satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", k2]).unwrap_or_default();
+    }
     let en_iyi = satirlar
         .lines()
         .filter_map(|l| l.trim().rsplit_once('|').map(|(a, b)| (a.trim().to_string(), b.trim().parse::<u64>().unwrap_or(0))))
@@ -161,10 +166,27 @@ fn ekran_karti() -> (Madde, String, Option<u64>, bool) {
             } else {
                 m(Durum::Uyari, t!("Ekran kartı", "Graphics card"), t!("{} · larp NVIDIA ya da AMD ister", "{} · larp needs NVIDIA or AMD", ad))
             };
+            // Windows'un AdapterRAM'i 4 GB'ta takılır, kayıt defteri kimi sürücüde boş: bilinen kartın belleği
+            let b = match bilinen_vram(&ad) {
+                Some(gb) if b < (gb << 30) => gb << 30,
+                _ => b,
+            };
             (madde, ad, (b > 0).then_some(b), false)
         }
         None => (m(Durum::Hata, t!("Ekran kartı", "Graphics card"), t!("bulunamadı", "not found")), String::new(), None, false),
     }
+}
+
+/// AMD kartların bellek miktarı (GB), adından. Uzun ad önce ("RX 7600 XT" "RX 7600"dan önce).
+fn bilinen_vram(ad: &str) -> Option<u64> {
+    const T: &[(&str, u64)] = &[
+        ("RX 9070 XT", 16), ("RX 9070", 16), ("RX 9060 XT", 16), ("RX 7900 XTX", 24), ("RX 7900 XT", 20), ("RX 7900 GRE", 16),
+        ("RX 7800 XT", 16), ("RX 7700 XT", 12), ("RX 7600 XT", 16), ("RX 7600", 8), ("RX 6950 XT", 16), ("RX 6900 XT", 16),
+        ("RX 6800 XT", 16), ("RX 6800", 16), ("RX 6750 XT", 12), ("RX 6700 XT", 12), ("RX 6700", 10), ("RX 6650 XT", 8),
+        ("RX 6600 XT", 8), ("RX 6600", 8), ("RX 6500 XT", 4),
+    ];
+    let a = ad.to_ascii_uppercase();
+    T.iter().find(|(k, _)| a.contains(k)).map(|(_, g)| *g)
 }
 
 pub enum Guc {
@@ -427,4 +449,12 @@ mod guc_testi {
         assert!(g.is_some(), "PowerGetEffectiveOverlayScheme okunamadı");
         println!("katman: {:?}, en iyi mi: {}", g, super::katman_en_iyi());
     }
-}
+}    #[test]
+    fn amd_bellegi_adindan() {
+        assert_eq!(bilinen_vram("AMD Radeon RX 7700 XT"), Some(12));
+        assert_eq!(bilinen_vram("AMD Radeon RX 7600 XT"), Some(16));
+        assert_eq!(bilinen_vram("AMD Radeon RX 7600"), Some(8));
+        assert_eq!(bilinen_vram("AMD Radeon(TM) Graphics"), None);
+    }
+
+

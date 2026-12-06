@@ -66,11 +66,12 @@ pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp
         return None;
     }
     let o = crate::rapor::oku_dosya(&log);
-    // menüde kapatılan ya da hiç dünyaya girmeyen oturum sayılmaz
-    if !o.var || o.dakika < 1 || o.ort_fps <= 0.0 {
+    // menüde kapatılan, dünyaya girmeyen ya da yalnız shader hazırlanırken geçen oturum sayılmaz:
+    // ölçüm dünyada, derleme yokken en az 1 dakikadan
+    if !o.var || o.dunya_dk < 1 || o.dunya_fps <= 0.0 {
         return None;
     }
-    let k = Kayit { zaman, dakika: o.dakika, ort_fps: o.ort_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.cizim,
+    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
                     onayar: onayar.into(), series_x, larp: larp.into() };
     if let Some(d) = yol.parent() {
         let _ = fs::create_dir_all(d);
@@ -139,6 +140,11 @@ mod test {
         let logs = d.join("logs");
         fs::create_dir_all(&logs).unwrap();
         let mut log = String::new();
+        // ilk açılış derlemesi: menüde 60 fps, 18 çizim, pipeline hazırlanıyor → ölçüme girmez
+        for _ in 0..120 {
+            log += "x larp_gpu::host: 60.0 fps, 16.7 ms/frame (...), 18 draws/frame; dropped per frame: 0 without a host pipeline (59000 being made), 0 indirect
+";
+        }
         for i in 0..36 {
             log += &format!("x larp_gpu::host: {}.0 fps, 20 ms/frame (...), 5000 draws/frame; y\n", if i < 2 { 3 } else { 30 });
             log += "x larp_gpu::host: times between presents over 150 frames: shortest 1 ms, median 33, longest 40.0; z\n";

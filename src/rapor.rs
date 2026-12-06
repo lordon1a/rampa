@@ -22,6 +22,11 @@ pub struct Oturum {
     pub en_cok_derleme: u32,
     /// "no frame begun" takılmaları (oyun saniyelerce kare başlatmadı)
     pub takilma: u32,
+    /// yalnız oyun dünyasında, shader hazırlanmazken geçen pencereler (≥ 500 çizim/kare, derleme yok):
+    /// tahmin bunlarla yapılır; menü ve ilk açılış derlemesi 60 fps sabit gösterir, ölçüm sayılmaz
+    pub dunya_fps: f32,
+    pub dunya_dk: u32,
+    pub dunya_cizim: u32,
 }
 
 /// "… without a host pipeline (38368 being made), …" → 38368
@@ -98,7 +103,14 @@ pub fn oku_dosya(yol: &Path) -> Oturum {
         .iter()
         .filter(|i| derleme.get(**i).copied().unwrap_or(0) > 0 || (**i > 0 && derleme.get(**i - 1).copied().unwrap_or(0) > 0))
         .count() as u32;
+    let dunya: Vec<usize> = (0..fps.len())
+        .filter(|i| fps[*i] >= 10.0 && cizim.get(*i).copied().unwrap_or(0.0) >= 500.0 && derleme.get(*i).copied().unwrap_or(0) == 0)
+        .collect();
+    let ort_i = |v: &[f32]| if dunya.is_empty() { 0.0 } else { dunya.iter().map(|i| v.get(*i).copied().unwrap_or(0.0)).sum::<f32>() / dunya.len() as f32 };
     Oturum {
+        dunya_fps: ort_i(&fps),
+        dunya_dk: (dunya.len() as u32 * 5).div_ceil(60),
+        dunya_cizim: ort_i(&cizim) as u32,
         var: true,
         dakika: (fps.len() as u32 * 5).div_ceil(60),
         ort_fps: ort,

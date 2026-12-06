@@ -86,6 +86,9 @@ pub fn secenek_yaz(paket_dir: &Path, anahtar: &str, deger: &str) -> std::io::Res
 }
 
 /// Rampa'nın larp'a verdiği ortam değişkenleri (ekranda da gösterilir; testli).
+/// Ekran kartı RTX 40/50 mi (sistem kontrolü bitince main yazar).
+pub static YENI_KART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     let yol = |q: PathBuf| q.display().to_string();
@@ -113,8 +116,11 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.push(("LARP_MOUSE_CAMERA".into(), if a.fare_1e1 { "direct" } else { "stick" }.into()));
     }
     // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
-    // üstünden (mod onu ister)
-    if crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
+    // üstünden (mod onu ister). RTX 40/50'de larp 1.1.10+ kendi kilit açıcısını kullanır: dış DLL ve Streamline
+    // verilirse larp onları seçer ve yerleşik yol devre dışı kalır → yalnız LARP_MFG_UNLOCKER=1
+    if crate::mfg::durum(&bin).kurulu && YENI_KART.load(std::sync::atomic::Ordering::Relaxed) {
+        v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+    } else if crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
