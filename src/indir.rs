@@ -52,6 +52,38 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
     yanit.into_json::<Surum>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))
 }
 
+/// Son sürümler (en yeni önce). larp NVIDIA ve AMD paketlerini ayrı sürümlerde yayınlıyor; doğru olanı
+/// seçmek için liste gerekir.
+pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
+    let url = std::env::var(besleme_env).unwrap_or_else(|_| format!("https://api.github.com/repos/{repo}/releases?per_page=10"));
+    let yanit = ajan()
+        .get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| match e {
+            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly."),
+            ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
+            ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
+        })?;
+    yanit.into_json::<Vec<Surum>>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))
+}
+
+/// "v1.1.7" / "v1.1.7-amd" / "1.10" → karşılaştırılabilir sayılar.
+pub fn surum_sayi(etiket: &str) -> Vec<u32> {
+    etiket
+        .trim_start_matches(['v', 'V'])
+        .split(['-', '+', ' '])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect()
+}
+
+pub fn yeni_mi(aday: &str, mevcut: &str) -> bool {
+    surum_sayi(aday) > surum_sayi(mevcut)
+}
+
 pub fn sha256_dosya(yol: &Path) -> std::io::Result<String> {
     let mut f = File::open(yol)?;
     let mut h = Sha256::new();
@@ -152,6 +184,14 @@ mod test {
 
     fn ozet(b: &[u8]) -> String {
         Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn surum_karsilastirma() {
+        assert!(yeni_mi("v1.1.7", "v1.1.6"));
+        assert!(yeni_mi("v1.10.0", "v1.9.9"));
+        assert!(!yeni_mi("v1.1.7-amd", "v1.1.7"));
+        assert!(!yeni_mi("v0.1.0", "0.1.0"));
     }
 
     #[test]

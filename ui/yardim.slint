@@ -1,0 +1,57 @@
+// Yardım sayfası: en çok sorulan sorunlar. Her biri için Rampa bilgisayara/ayarlara bakar (durum),
+// sade bir cevap yazar ve düzeltebiliyorsa tek tuş verir.
+
+import { T, Kart, Tus, SayfaBaslik, Durum-Simge } from "ortak.slint";
+
+// durum: 0 sorun görünmüyor, 1 dikkat, 2 sorun bulundu
+export struct Soru { soru: string, cevap: string, durum: int, bulgu: string, tus: string, tus-id: string }
+
+export component YardimSayfa inherits Rectangle {
+    in property <bool> gorun;
+    in property <[Soru]> sorular;
+    in-out property <int> acik: -1;
+    callback eylem(string);
+
+    Rectangle {
+        x: 48px; y: 84px; width: 360px; height: 600px;
+        SayfaBaslik {
+            width: 340px; gorun: gorun; baslik-boy: 44px;
+            ust: @tr("YARDIM");
+            baslik: @tr("Sorun mu var?");
+            metin: @tr("En çok sorulanlar burada. Rampa her birinde senin bilgisayarına ve ayarlarına baktı; yeşil olanlarda sorun görmedi.");
+        }
+    }
+    liste := Rectangle {
+        x: 440px; y: 70px; width: 800px; height: 700px;
+        property <length> kapali: 56px;
+        property <length> acik-boy: 172px;
+        for s[i] in sorular: Rectangle {
+            property <bool> bu: acik == i;
+            y: i * (liste.kapali + 8px) + (acik >= 0 && i > acik ? liste.acik-boy - liste.kapali : 0);
+            animate y { duration: 380ms; easing: T.yay; }
+            width: parent.width;
+            height: bu ? liste.acik-boy : liste.kapali;
+            animate height { duration: 380ms; easing: T.yay; }
+            x: gorun ? 0 : 24px; opacity: gorun ? 1 : 0;
+            animate x { duration: 600ms; delay: i * 50ms; easing: T.yay; } animate opacity { duration: 400ms; delay: i * 50ms; }
+            clip: true;
+            border-radius: 14px;
+            background: bu ? #170e24f2 : ta.has-hover ? #ffffff0c : #0d0817e0;
+            border-width: 1px; border-color: bu ? #ff6a9a66 : #ffffff12;
+            animate background, border-color { duration: 200ms; }
+            ta := TouchArea { height: 56px; y: 0; mouse-cursor: pointer; clicked => { acik = bu ? -1 : i; } }
+            Durum-Simge { x: 18px; y: 18px; durum: s.durum; }
+            Text { x: 50px; y: 0; height: 56px; width: parent.width - 260px; text: s.soru; color: white; font-size: 14.5px; font-weight: 600;
+                vertical-alignment: center; overflow: elide; }
+            Text { x: parent.width - 230px; y: 0; height: 56px; width: 180px; horizontal-alignment: right; vertical-alignment: center;
+                text: s.bulgu; color: s.durum == 0 ? T.yesil : s.durum == 1 ? T.amber : #ff9aa4; font-size: 12px; overflow: elide; }
+            Path { x: parent.width - 36px; y: 22px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                commands: bu ? "M5 15 L12 8 L19 15" : "M5 9 L12 16 L19 9";
+                stroke: #b8abcd; stroke-width: 2.4px; stroke-line-cap: round; fill: transparent; }
+            Text { x: 50px; y: 56px; width: parent.width - 80px; text: s.cevap; wrap: word-wrap; color: #d6c9ea; font-size: 13.5px;
+                opacity: bu ? 1 : 0; animate opacity { duration: 250ms; delay: 100ms; } }
+            if s.tus != "": Tus { x: 50px; y: liste.acik-boy - 44px; metin: s.tus; dolu: true; renk: s.durum == 2 ? T.kirmizi : T.pembe-acik;
+                opacity: bu ? 1 : 0; tik => { eylem(s.tus-id); } }
+        }
+    }
+}

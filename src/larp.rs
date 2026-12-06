@@ -61,22 +61,6 @@ impl Paket {
         self.dir.join("bin").join("larp.exe")
     }
 
-    /// Paketin kendi series-s.cmd / series-x.cmd betiğini yeni konsol penceresinde açar.
-    /// Rampa kapanınca oyun kapanmasın diye `start` ile bağımsız başlatılır.
-    pub fn baslat(&self, series_x: bool) -> std::io::Result<()> {
-        let cmd = if series_x { "series-x.cmd" } else { "series-s.cmd" };
-        let mut c = Command::new("cmd");
-        // `start`'ın ilk tırnaklı argümanı pencere başlığıdır; tırnaklar olduğu gibi gitsin diye raw_arg.
-        #[cfg(windows)]
-        c.raw_arg(format!("/c start \"larp\" {cmd}"));
-        #[cfg(not(windows))]
-        c.args(["-c", cmd]);
-        c.current_dir(&self.dir);
-        #[cfg(windows)]
-        c.creation_flags(CREATE_NO_WINDOW);
-        c.spawn().map(|_| ())
-    }
-
     /// NVIDIA shader heap: `larp.exe nv-profile` -> `profile "larp", shader heap 1024 MiB (0x40000000)`
     pub fn shader_heap(&self) -> Option<String> {
         let mut c = Command::new(self.larp_exe());
@@ -92,53 +76,6 @@ impl Paket {
         let mb: u32 = s[i..].split_whitespace().next()?.parse().ok()?;
         Some(if mb % 1024 == 0 { format!("{} GB", mb / 1024) } else { format!("{mb} MB") })
     }
-}
-
-/// Hazır ayarlar: settings.ini [picture] anahtarları. Değerler larp'ın dosyadaki "Values:" listesinden.
-pub const ONAYAR: [(&str, &[(&str, &str)]); 3] = [
-    ("Performans", &[("upscaler", "dlss"), ("upscaler_mode", "performance"), ("frame_generation", "2x"),
-                     ("frame_generator", "fsr"), ("texture_detail", "2 levels down")]),
-    ("Dengeli", &[("upscaler", "dlss"), ("upscaler_mode", "balanced"), ("frame_generation", "2x"),
-                  ("frame_generator", "fsr"), ("texture_detail", "1 level down")]),
-    ("Kalite", &[("upscaler", "dlss"), ("upscaler_mode", "quality"), ("frame_generation", "off"),
-                 ("frame_generator", "default"), ("texture_detail", "full")]),
-];
-
-fn ini_oku(metin: &str, anahtar: &str) -> Option<String> {
-    metin.lines().find_map(|l| {
-        let (k, v) = l.split_once('=')?;
-        (!l.trim_start().starts_with(';') && k.trim() == anahtar).then(|| v.trim().to_string())
-    })
-}
-
-/// settings.ini hangi ön ayara uyuyor (hiçbiri değilse None = "Özel").
-pub fn onayar_bul(dosya: &Path) -> Option<usize> {
-    let m = fs::read_to_string(dosya).ok()?;
-    ONAYAR.iter().position(|(_, kv)| kv.iter().all(|(k, v)| ini_oku(&m, k).as_deref() == Some(*v)))
-}
-
-/// Yalnız `anahtar = değer` satırlarını değiştirir; yorumlar ve sıra korunur. Önce .rampa-yedek alınır.
-pub fn onayar_yaz(dosya: &Path, i: usize) -> std::io::Result<()> {
-    let m = fs::read_to_string(dosya)?;
-    let yedek = dosya.with_extension("ini.rampa-yedek");
-    if !yedek.exists() {
-        fs::write(&yedek, &m)?;
-    }
-    let kv = ONAYAR[i].1;
-    let mut out = String::with_capacity(m.len());
-    for l in m.split_inclusive('\n') {
-        let govde = l.trim_end_matches(['\r', '\n']);
-        let son = &l[govde.len()..];
-        let yeni = govde.split_once('=').and_then(|(k, _)| {
-            if govde.trim_start().starts_with(';') {
-                return None;
-            }
-            kv.iter().find(|(a, _)| *a == k.trim()).map(|(a, v)| format!("{a} = {v}"))
-        });
-        out.push_str(yeni.as_deref().unwrap_or(govde));
-        out.push_str(son);
-    }
-    fs::write(dosya, out)
 }
 
 /// Gezinmeye değmeyen klasörler (oyun ya da larp bunların içinde olmaz, taraması uzun sürer).
@@ -226,21 +163,6 @@ mod test {
         // bizim yazdığımız da okunur
         p.oyun_yaz(&oyun).unwrap();
         assert_eq!(p.oyun_dir(), Some(oyun));
-        let _ = fs::remove_dir_all(&k);
-    }
-
-    #[test]
-    fn onayar_yalniz_degerleri_degistirir() {
-        let k = gecici("ini");
-        let f = k.join("settings.ini");
-        fs::write(&f, "; yorum\r\n[picture]\r\n; upscaler_mode = x\r\nupscaler_mode = default\r\nreflex = on\r\n").unwrap();
-        onayar_yaz(&f, 1).unwrap();
-        let m = fs::read_to_string(&f).unwrap();
-        assert!(m.contains("; upscaler_mode = x\r\n"), "yorum korunmalı");
-        assert!(m.contains("upscaler_mode = balanced\r\n"));
-        assert!(m.contains("reflex = on\r\n"), "ilgisiz anahtar korunmalı");
-        assert_eq!(onayar_bul(&f), None, "eksik anahtarlar varken ön ayar sayılmaz");
-        assert!(f.with_extension("ini.rampa-yedek").exists());
         let _ = fs::remove_dir_all(&k);
     }
 }

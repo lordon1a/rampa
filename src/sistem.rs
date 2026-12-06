@@ -38,25 +38,74 @@ fn calistir(exe: &str, args: &[&str]) -> Option<String> {
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
+/// Güç modunu "Yüksek performans"a alır (Windows'un hazır düzeni). Yoksa (modern bekleme dizüstüleri)
+/// Windows'un güç ayarları sayfasını açar. Döner: değişti mi.
+pub fn guc_yukselt() -> bool {
+    if calistir("powercfg", &["/setactive", "SCHEME_MIN"]).is_some() {
+        return true;
+    }
+    let _ = Command::new("explorer").arg("ms-settings:powersleep").spawn();
+    false
+}
+
 pub fn gb(b: u64) -> String {
     format!("{:.1} GB", b as f64 / 1_073_741_824.0).replace('.', if crate::dil::en() { "." } else { "," })
 }
 
-fn ekran_karti() -> (Madde, Option<u64>) {
-    let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total", "--format=csv,noheader,nounits"])
-    else {
-        return (m(Durum::Hata, t!("NVIDIA ekran kartı", "NVIDIA graphics card"), t!("bulunamadı", "not found")), None);
-    };
-    let p: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(str::trim).collect();
-    let ad = p.get(1).copied().unwrap_or("NVIDIA").replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "");
-    let vram = p.get(2).and_then(|v| v.parse::<u64>().ok()).map(|mb| mb * 1024 * 1024);
-    let madde = if p.first() == Some(&"Enabled") {
-        m(Durum::Tamam, t!("Monitör ekran kartında", "Monitor on the GPU"), ad)
+/// Ekran kartı: (madde, ad, VRAM bayt, NVIDIA mı). NVIDIA'da nvidia-smi; diğerlerinde Windows'un kayıtlı
+/// görüntü bağdaştırıcısı (ad + HardwareInformation.qwMemorySize).
+fn ekran_karti() -> (Madde, String, Option<u64>, bool) {
+    if let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total", "--format=csv,noheader,nounits"]) {
+        let p: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(str::trim).collect();
+        let tam = p.get(1).copied().unwrap_or("NVIDIA").to_string();
+        let ad = tam.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "");
+        let vram = p.get(2).and_then(|v| v.parse::<u64>().ok()).map(|mb| mb * 1024 * 1024);
+        let madde = if p.first() == Some(&"Enabled") {
+            m(Durum::Tamam, t!("Monitör ekran kartında", "Monitor on the GPU"), ad)
+        } else {
+            // Optimus: monitör Intel'e bağlıysa oyun görüntüsü Intel üzerinden kopyalanır.
+            m(Durum::Uyari, t!("Monitör Intel'e bağlı", "Monitor on Intel graphics"), t!("HDMI'ya tak", "use the HDMI port"))
+        };
+        return (madde, tam, vram, true);
+    }
+    // NVIDIA değil: en çok belleği olan bağdaştırıcı
+    let komut = r"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'; Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($p.DriverDesc) { '{0}|{1}' -f $p.DriverDesc, [uint64]$p.'HardwareInformation.qwMemorySize' } }";
+    let satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", komut]).unwrap_or_default();
+    let en_iyi = satirlar
+        .lines()
+        .filter_map(|l| l.trim().rsplit_once('|').map(|(a, b)| (a.trim().to_string(), b.trim().parse::<u64>().unwrap_or(0))))
+        .filter(|(a, _)| !a.is_empty() && !a.contains("Microsoft Basic"))
+        .max_by_key(|(_, b)| *b);
+    match en_iyi {
+        Some((ad, b)) => {
+            let amd = ad.to_ascii_uppercase().contains("RADEON") || ad.to_ascii_uppercase().contains("AMD");
+            let madde = if amd {
+                m(Durum::Tamam, t!("Ekran kartı", "Graphics card"), ad.replace("AMD Radeon ", "Radeon "))
+            } else {
+                m(Durum::Uyari, t!("Ekran kartı", "Graphics card"), t!("{} · larp NVIDIA ya da AMD ister", "{} · larp needs NVIDIA or AMD", ad))
+            };
+            (madde, ad, (b > 0).then_some(b), false)
+        }
+        None => (m(Durum::Hata, t!("Ekran kartı", "Graphics card"), t!("bulunamadı", "not found")), String::new(), None, false),
+    }
+}
+
+pub enum Guc {
+    Iyi,
+    Pilde,
+    Dusuk,
+}
+
+/// Güç modu: yüksek mi, pilde mi, düşük mü.
+pub fn kontrol_guc() -> Guc {
+    let ad = calistir("powercfg", &["/getactivescheme"]).unwrap_or_default();
+    if sarjda() == Some(false) {
+        Guc::Pilde
+    } else if ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k)) {
+        Guc::Iyi
     } else {
-        // Optimus: monitör Intel'e bağlıysa oyun görüntüsü Intel üzerinden kopyalanır.
-        m(Durum::Uyari, t!("Monitör Intel'e bağlı", "Monitor on Intel graphics"), t!("HDMI'ya tak", "use the HDMI port"))
-    };
-    (madde, vram)
+        Guc::Dusuk
+    }
 }
 
 fn guc() -> Madde {
@@ -75,7 +124,12 @@ fn guc() -> Madde {
     } else if yuksek {
         m(Durum::Tamam, t!("Güç modu", "Power mode"), deger)
     } else {
-        m(Durum::Uyari, t!("Güç modu düşük", "Power mode is low"), deger)
+        Madde {
+            durum: Durum::Uyari,
+            ad: t!("Güç modu düşük", "Power mode is low"),
+            deger,
+            eylem: Some((t!("Yükselt", "Raise"), "guc".into())),
+        }
     }
 }
 
@@ -154,6 +208,39 @@ pub struct Sonuc {
     pub maddeler: Vec<Madde>,
     pub vram: Option<u64>,
     pub onbellek: u64,
+    pub kart: String,
+    pub nvidia: bool,
+    pub ram_toplam: u64,
+    pub islemci: String,
+    pub is_parcacigi: usize,
+    /// larp'ın diskinde boş yer
+    pub disk_bos: Option<u64>,
+    /// NVIDIA shader belleği ayarlı mı (NVIDIA değilse ya da larp yoksa None)
+    pub heap: Option<bool>,
+}
+
+#[cfg(windows)]
+fn disk_bos(yol: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(yol: *const u16, bos: *mut u64, top: *mut u64, tum: *mut u64) -> i32;
+    }
+    let w: Vec<u16> = yol.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let (mut a, mut b, mut c) = (0u64, 0u64, 0u64);
+    // SAFETY: sıfırla biten UTF-16 yol, yazılabilir çıktı işaretçileri
+    (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut a, &mut b, &mut c) } != 0).then_some(a)
+}
+#[cfg(not(windows))]
+fn disk_bos(_: &Path) -> Option<u64> {
+    None
+}
+
+fn islemci() -> (String, usize, u64) {
+    let s = System::new_with_specifics(RefreshKind::nothing().with_cpu(sysinfo::CpuRefreshKind::nothing())
+        .with_memory(sysinfo::MemoryRefreshKind::nothing().with_ram()));
+    let ad = s.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+    (ad, s.cpus().len(), s.total_memory())
 }
 
 pub fn kontrol(p: Option<&Paket>) -> Sonuc {
@@ -173,10 +260,13 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
         }),
         Some(_) => v.push(m(Durum::Tamam, t!("Oyun klasörü", "Game folder"), t!("bulundu", "found"))),
     }
-    let (kart, vram) = ekran_karti();
+    let (kart, kart_adi, vram, nvidia) = ekran_karti();
     v.push(kart);
-    if let Some(p) = p {
-        v.push(match p.shader_heap() {
+    let mut heap = None;
+    if let (Some(p), true) = (p, nvidia) {
+        let h = p.shader_heap();
+        heap = Some(h.is_some());
+        v.push(match h {
             Some(h) => m(Durum::Tamam, "NVIDIA shader heap", h),
             None => Madde {
                 durum: Durum::Uyari,
@@ -189,7 +279,15 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     v.push(guc());
     v.push(ram());
     let onbellek = p.map(|p| klasor_boyutu(&p.dir.join("cache")).0).unwrap_or(0);
-    Sonuc { maddeler: v, vram, onbellek }
+    let bos = p.and_then(|p| disk_bos(&p.dir));
+    if let Some(b) = bos {
+        // ilk açılışta shader önbelleği 5 GB'ı geçiyor (ölçüm: 5,4 GB)
+        if b < 8 * 1024 * 1024 * 1024 {
+            v.push(m(Durum::Uyari, t!("Diskte yer az", "Low disk space"), t!("{} boş · 8 GB lazım", "{} free · needs 8 GB", gb(b))));
+        }
+    }
+    let (islemci, is_parcacigi, ram_toplam) = islemci();
+    Sonuc { maddeler: v, vram, onbellek, kart: kart_adi, nvidia, ram_toplam, islemci, is_parcacigi, disk_bos: bos, heap }
 }
 
 /// Süreç açık mı (ada göre, büyük/küçük harf duyarsız). Toolhelp anlık görüntüsü: yalnız ad listesi,

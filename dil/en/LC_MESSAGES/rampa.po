@@ -228,3 +228,342 @@ msgstr "draws / frame"
 
 msgid "İptal"
 msgstr "Cancel"
+
+msgid "Modlar"
+msgstr "Mods"
+
+msgid "Yardım"
+msgstr "Help"
+
+msgid "başka port"
+msgstr "other port"
+
+msgid "Yeniden başlat · Rampa {}"
+msgstr "Restart · Rampa {}"
+
+msgid "Rampa {} çıktı"
+msgstr "Rampa {} is out"
+
+msgid "Oyun açık. Shader'lar hazırlanıyor: {} kaldı. İlk açılışta yavaş olması normal, sonrakilerde hızlanır."
+msgstr "The game is running. Preparing shaders: {} left. A slow first start is normal; later starts are faster."
+
+msgid "Oyun açık. İyi oyunlar! Kapanınca bu oturumun raporu burada ve Rapor sayfasında olur."
+msgstr "The game is running. Have fun! When it closes, this session's report shows here and on the Report page."
+
+msgid "Başka port: yalnız başlatma"
+msgstr "Other port: launch only"
+
+msgid "KAÇ FPS ALIRSIN?"
+msgstr "HOW MANY FPS WILL YOU GET?"
+
+msgid "Başka bir port seçtin. Tahmin ve hazır ayarlar yalnız larp'ta var."
+msgstr "You chose another port. Estimates and presets are only for larp."
+
+msgid "Yeşil çerçeve: önerilen. Ayrıntılar Grafik'te."
+msgstr "Green frame: recommended. Details in Graphics."
+
+msgid "Önbelleği temizle"
+msgstr "Clear cache"
+
+msgid "larp yoksa Rampa onu resmi GitHub sayfasından indirip kurar (yaklaşık 130 MB). Daha önce indirdiysen klasörünü göster; üst klasörü seçsen de içinde ararım."
+msgstr "If you don't have larp, Rampa downloads it from its official GitHub page and installs it (about 130 MB). If you already have it, show its folder; picking a parent folder works too."
+
+msgid "larp'ı indir"
+msgstr "Download larp"
+
+msgid "Klasörünü göster"
+msgstr "Show its folder"
+
+msgid "Oyundan önce RAM'i boşaltalım mı?"
+msgstr "Free up RAM before playing?"
+
+msgid "KAPAT VE OYNA"
+msgstr "CLOSE AND PLAY"
+
+msgid "Böyle oyna"
+msgstr "Play as is"
+
+msgid "Bir daha sorma, seçimimi hatırla"
+msgstr "Don't ask again, remember my choice"
+
+msgid "Programlar normal kapanır: tarayıcı sekmeleri bir dahaki açılışta geri gelir."
+msgstr "Apps close normally: browser tabs come back next time you open them."
+
+msgid "Bu sayfa yalnız larp için"
+msgstr "This page is for larp only"
+
+msgid "Türkçe yama larp'ın içine kurulur. Başka bir port seçtin."
+msgstr "The Turkish patch installs into larp. You chose another port."
+
+msgid "HANGİ PORTLA OYNUYORSUN?"
+msgstr "WHICH PORT DO YOU PLAY WITH?"
+
+msgid "larp"
+msgstr "larp"
+
+msgid "Önerilen. Tam destek: hazır ayarlar, fps tahmini, tuşlar, Türkçe yama, rapor, güncelleme."
+msgstr "Recommended. Full support: presets, fps estimate, controls, Turkish patch, reports, updates."
+
+msgid "Başka bir port"
+msgstr "Another port"
+
+msgid "Elindeki başka bir portun exe'sini seç. Rampa onu yalnız başlatır; ayarlarını portun kendi menüsünden yaparsın."
+msgstr "Pick the exe of another port you have. Rampa only launches it; set it up in that port's own menu."
+
+msgid "Exe"
+msgstr "Exe"
+
+msgid "seçilmedi"
+msgstr "not chosen"
+
+msgid "Seç"
+msgstr "Choose"
+
+msgid "Argüman"
+msgstr "Arguments"
+
+msgid "isteğe bağlı, ör. -windowed"
+msgstr "optional, e.g. -windowed"
+
+msgid "RAMPA {} ÖNERİYOR, ÇÜNKÜ:"
+msgstr "RAMPA RECOMMENDS {} BECAUSE:"
+
+msgid "Bilgisayarın:"
+msgstr "Your PC:"
+
+msgid "ÖNERİLEN"
+msgstr "RECOMMENDED"
+
+msgid "SEÇİLİ"
+msgstr "SELECTED"
+
+msgid "senin ölçümün"
+msgstr "your measurement"
+
+msgid "yaklaşık {}"
+msgstr "about {}"
+
+msgid "Ana ayarlar"
+msgstr "Main settings"
+
+msgid "Tüm ayarlar ({})"
+msgstr "All settings ({})"
+
+msgid "Düzelt"
+msgstr "Fix"
+
+msgid "Oyun açıkken değiştirilemez: oyun kapanınca yazılır. Oyun içinde F10 menüsü de var."
+msgstr "Can't change while the game runs. The in-game F10 menu works too."
+
+msgid "Tekerlekle kaydır. Pembe çerçeve: oyunun kendi değerinden farklı. Değişiklik hemen kaydedilir."
+msgstr "Scroll with the wheel. Pink frame: differs from the game's default. Changes save right away."
+
+msgid "Değişiklikler hemen larp'ın settings.ini'sine yazılır; ilk değişiklikte yedek alınır."
+msgstr "Changes go straight into larp's settings.ini; a backup is made on the first change."
+
+msgid "Başka bir port seçtin. Grafik ayarlarını o portun kendi menüsünden yap."
+msgstr "You chose another port. Set graphics in that port's own menu."
+
+msgid "BAKIMDA"
+msgstr "UNDER MAINTENANCE"
+
+msgid "Modlar yakında."
+msgstr "Mods are coming."
+
+msgid "Mod desteği hazırlanıyor. Bir modu Rampa'ya almadan önce içine bakıp güvenli olduğundan emin olacağız; o yüzden acele etmiyoruz."
+msgstr "Mod support is in the works. Before a mod goes into Rampa we look inside it to make sure it's safe, so we're taking our time."
+
+msgid "Mod listesi"
+msgstr "Mod list"
+
+msgid "denenmiş modlar"
+msgstr "tested mods"
+
+msgid "Tek tık kur"
+msgstr "One-click install"
+
+msgid "ve tek tık kaldır"
+msgstr "and one-click remove"
+
+msgid "Güvenlik"
+msgstr "Safety"
+
+msgid "her mod incelenir"
+msgstr "every mod is reviewed"
+
+msgid "Şimdilik modsuz oyna: larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."
+msgstr "Play without mods for now: Rampa already manages larp and the Turkish patch."
+
+msgid "OTURUMLAR"
+msgstr "SESSIONS"
+
+msgid "Henüz oturum yok. Rampa'dan Oyna'ya basıp oynadığın her oyun burada bir satır olur: ne kadar oynadın, ortalama kaç fps aldın, kaç kez dondu, hangi ayarla."
+msgstr "No sessions yet. Every game you start with Play in Rampa becomes a row here: how long you played, your average fps, how often it froze and with which preset."
+
+msgid "TARİH"
+msgstr "DATE"
+
+msgid "SÜRE"
+msgstr "LENGTH"
+
+msgid "ORT. FPS"
+msgstr "AVG FPS"
+
+msgid "DONMA"
+msgstr "FREEZES"
+
+msgid "AYAR"
+msgstr "PRESET"
+
+msgid "KONSOL"
+msgstr "CONSOLE"
+
+msgid "NEDEN TAKILDI?"
+msgstr "WHY DID IT STUTTER?"
+
+msgid "HATA RAPORU"
+msgstr "BUG REPORT"
+
+msgid "Oyun çöküyorsa larp'ın kayıtlarını tek zip'te toplarız; larp'ın GitHub sayfasındaki hata kaydına eklersin. Zip'te oyun dosyası yok, yalnız larp'ın günlükleri var."
+msgstr "If the game crashes, we pack larp's logs into one zip for you to attach to a bug report on larp's GitHub page. The zip has no game files, only larp's logs."
+
+msgid "HAZIRLANIYOR…"
+msgstr "PREPARING…"
+
+msgid "HATA PAKETİ HAZIRLA"
+msgstr "MAKE BUG REPORT"
+
+msgid "SİSTEM"
+msgstr "SYSTEM"
+
+msgid "Tek tıkla hazırla."
+msgstr "Ready in one click."
+
+msgid "Rampa bilgisayarına bakar, oyunu yavaşlatan ayarları düzeltir ve donanımına uyan grafik ayarını seçer. Hiçbir oyun dosyasına dokunmaz."
+msgstr "Rampa checks your PC, fixes settings that slow the game down and picks graphics that fit your hardware. It touches no game files."
+
+msgid "TEK TIKLA OPTİMİZE ET"
+msgstr "ONE-CLICK OPTIMIZE"
+
+msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Windows izin sorar), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür."
+msgstr "It raises the power mode, sets NVIDIA shader memory (Windows asks once), picks the preset that fits your hardware, fixes clashing graphics settings and lowers the stream budget on low graphics memory."
+
+msgid "Tek tık optimize yalnız larp için. Başka bir port seçtin."
+msgstr "One-click optimize is for larp only. You chose another port."
+
+msgid "ARKA PLANDA RAM YİYENLER"
+msgstr "RAM HOGS IN THE BACKGROUND"
+
+msgid "Oyunla yarışan büyük bir program yok."
+msgstr "No big apps competing with the game."
+
+msgid "Kapat"
+msgstr "Close"
+
+msgid "kendin kapat"
+msgstr "close it yourself"
+
+msgid "DONANIM"
+msgstr "HARDWARE"
+
+msgid "KALKIŞ KONTROLÜ"
+msgstr "PRE-FLIGHT CHECK"
+
+msgid "GÜNCELLEMELER"
+msgstr "UPDATES"
+
+msgid "güncel"
+msgstr "up to date"
+
+msgid "{} çıktı"
+msgstr "{} is out"
+
+msgid "Güncelle"
+msgstr "Update"
+
+msgid "Rampa kendini imzalı sürümle günceller. larp, kendi resmi GitHub sayfasından indirilir; ayarların ve önbelleğin kalır."
+msgstr "Rampa updates itself with signed releases. larp downloads from its official GitHub page; your settings and cache stay."
+
+msgid "TUŞLAR"
+msgstr "CONTROLS"
+
+msgid "Nasıl oynuyorsun?"
+msgstr "How do you play?"
+
+msgid "Rampa'nın düzeni hazır gelir: fare kamerayı doğrudan çevirir, oyunda klavye tuşları görünür. İstersen buradan değiştir."
+msgstr "Rampa's layout comes ready: the mouse turns the camera directly and the game shows keyboard keys. Change anything here."
+
+msgid "önerilen · Rampa'nın düzeni"
+msgstr "recommended · Rampa's layout"
+
+msgid "Oyun kolu"
+msgstr "Controller"
+
+msgid "Xbox · PlayStation"
+msgstr "Xbox · PlayStation"
+
+msgid "Oyunda görünen tuşlar"
+msgstr "Buttons shown in game"
+
+msgid "Görevlerde ekranda hangi tuş resmi çıksın."
+msgstr "Which button pictures missions show."
+
+msgid "Klavye tuşları"
+msgstr "Keyboard keys"
+
+msgid "Fare hassasiyeti"
+msgstr "Mouse sensitivity"
+
+msgid "Kamera ne kadar hızlı dönsün. Oyunda [ ve ] ile de değişir."
+msgstr "How fast the camera turns. [ and ] change it in game too."
+
+msgid "Fare kamerayı doğrudan çevirir. Kapalıysa analog çubuk gibi davranır."
+msgstr "The mouse turns the camera directly. Off, it acts like an analog stick."
+
+msgid "Fareyi ters çevir"
+msgstr "Invert mouse"
+
+msgid "Fareyi ileri itince aşağı bak (uçak gibi)."
+msgstr "Push the mouse forward to look down (like a plane)."
+
+msgid "Tekerleği ters çevir"
+msgstr "Invert wheel"
+
+msgid "Fare tekerleğinin yönünü değiştirir."
+msgstr "Flips the mouse wheel direction."
+
+msgid "Araçta kamera ortalansın"
+msgstr "Center camera in vehicles"
+
+msgid "Sürerken kamera kendiliğinden arkaya döner."
+msgstr "While driving the camera swings back behind you."
+
+msgid "Rampa'nın düzenine dön"
+msgstr "Back to Rampa's layout"
+
+msgid "✓ Rampa'nın düzenindesin"
+msgstr "✓ Using Rampa's layout"
+
+msgid "TUŞ ATAMALARI"
+msgstr "KEY BINDINGS"
+
+msgid "bir tuşa bas…"
+msgstr "press a key…"
+
+msgid "Oyun kolu seçili: kol tuşları oyunun kendi tuşlarıdır, burada değişmez."
+msgstr "Controller selected: controller buttons are the game's own and can't be changed here."
+
+msgid "Değiştirmek için bir satıra tıkla, sonra tuşa bas. Esc vazgeçer. Fare: sol tık ateş, sağ tık nişan."
+msgstr "Click a row, then press a key. Esc cancels. Mouse: left click fires, right click aims."
+
+msgid "Başka bir port seçtin. Tuşları o portun kendi menüsünden ayarla."
+msgstr "You chose another port. Set its controls in that port's own menu."
+
+msgid "YARDIM"
+msgstr "HELP"
+
+msgid "Sorun mu var?"
+msgstr "Having trouble?"
+
+msgid "En çok sorulanlar burada. Rampa her birinde senin bilgisayarına ve ayarlarına baktı; yeşil olanlarda sorun görmedi."
+msgstr "The most common questions. Rampa checked your PC and settings for each one; green means it found no problem."

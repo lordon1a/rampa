@@ -1,0 +1,279 @@
+//! "Kaç fps alırım?" Oynamadan önce donanımdan yaklaşık tahmin, oynadıktan sonra kendi ölçümün.
+//!
+//! Dayanak tek gerçek ölçüm: i7-12700H (20 iş parçacığı) + RTX 3070 Ti Laptop 8 GB + 16 GB RAM, Series S,
+//! "Patates" ayarı → 17 dk oturum, ortalama 24 fps (06.12, Yiğit'in bilgisayarı). Oyun bu porta göre
+//! işlemciye ve RAM'e çok yükleniyor (kare başına 6.000+ çizim, 16 GB'ta 1 sn üstü donmalar), bu yüzden
+//! ekran kartının etkisi kökü alınarak yumuşatılır. Bu bir tahmindir; ekranda hep "yaklaşık" yazar.
+//! Kullanıcı bir hazır ayarla en az 3 dakika oynayınca o ayarın sayısı ölçüme döner, diğer ayarlar da o
+//! ölçüme göre yeniden ölçeklenir.
+
+use crate::gecmis::Kayit;
+use crate::grafik::ONAYAR;
+
+/// Ekran kartı gücü (masaüstü RTX 3070 Ti = 100). Kabaca, bilinen oyun testlerinin ortalaması.
+const KARTLAR: &[(&str, f32)] = &[
+    ("RTX 5090", 290.0), ("RTX 5080", 200.0), ("RTX 5070 TI", 175.0), ("RTX 5070", 140.0), ("RTX 5060 TI", 100.0), ("RTX 5060", 88.0),
+    ("RTX 4090", 235.0), ("RTX 4080 SUPER", 185.0), ("RTX 4080", 180.0), ("RTX 4070 TI SUPER", 155.0), ("RTX 4070 TI", 145.0),
+    ("RTX 4070 SUPER", 130.0), ("RTX 4070", 115.0), ("RTX 4060 TI", 88.0), ("RTX 4060", 72.0), ("RTX 4050", 58.0),
+    ("RTX 3090 TI", 150.0), ("RTX 3090", 138.0), ("RTX 3080 TI", 135.0), ("RTX 3080", 120.0), ("RTX 3070 TI", 100.0),
+    ("RTX 3070", 92.0), ("RTX 3060 TI", 80.0), ("RTX 3060", 63.0), ("RTX 3050", 42.0),
+    ("RTX 2080 TI", 90.0), ("RTX 2080 SUPER", 80.0), ("RTX 2080", 76.0), ("RTX 2070 SUPER", 70.0), ("RTX 2070", 62.0),
+    ("RTX 2060 SUPER", 60.0), ("RTX 2060", 52.0),
+    ("GTX 1660 TI", 44.0), ("GTX 1660 SUPER", 43.0), ("GTX 1660", 39.0), ("GTX 1650", 28.0), ("GTX 1080 TI", 68.0),
+    ("GTX 1080", 54.0), ("GTX 1070 TI", 48.0), ("GTX 1070", 44.0), ("GTX 1060", 31.0),
+    ("RX 9070 XT", 180.0), ("RX 9070", 160.0), ("RX 9060 XT", 100.0),
+    ("RX 7900 XTX", 195.0), ("RX 7900 XT", 170.0), ("RX 7900 GRE", 140.0), ("RX 7800 XT", 130.0), ("RX 7700 XT", 110.0),
+    ("RX 7600 XT", 78.0), ("RX 7600", 74.0),
+    ("RX 6950 XT", 150.0), ("RX 6900 XT", 145.0), ("RX 6800 XT", 135.0), ("RX 6800", 115.0), ("RX 6750 XT", 97.0),
+    ("RX 6700 XT", 92.0), ("RX 6700", 82.0), ("RX 6650 XT", 75.0), ("RX 6600 XT", 72.0), ("RX 6600", 62.0), ("RX 6500 XT", 30.0),
+    ("ARC B580", 82.0), ("ARC B570", 72.0), ("ARC A770", 72.0), ("ARC A750", 65.0), ("ARC A580", 55.0),
+];
+
+pub struct Donanim {
+    pub kart: String,
+    pub vram_gb: f32,
+    pub ram_gb: f32,
+    pub is_parcacigi: usize,
+    pub islemci: String,
+}
+
+pub fn kart_gucu(ad: &str) -> Option<f32> {
+    let a = ad.to_ascii_uppercase().replace("GEFORCE ", "").replace("RADEON ", "").replace("  ", " ");
+    let dizustu = a.contains("LAPTOP") || a.contains("MOBILE") || a.contains("MAX-Q");
+    let g = KARTLAR.iter().find(|(k, _)| a.contains(k))?.1;
+    Some(if dizustu { g * 0.78 } else { g })
+}
+
+/// İşlemci: iş parçacığı sayısı ve tür (U = düşük güç dizüstü, H/HX = oyun dizüstü, eki yoksa masaüstü).
+fn islemci_carpani(d: &Donanim) -> f32 {
+    let n = d.is_parcacigi.clamp(4, 32) as f32;
+    let mut c = (n / 20.0).powf(0.45);
+    let ad = d.islemci.to_ascii_uppercase();
+    let ek = ad.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit()) && w.len() >= 5).unwrap_or("");
+    if ek.ends_with('U') {
+        c *= 0.72;
+    } else if !(ek.ends_with('H') || ek.ends_with("HS") || ek.ends_with("HX")) && (ad.contains("INTEL") || ad.contains("RYZEN")) {
+        c *= 1.15; // masaüstü
+    }
+    c
+}
+
+fn ram_carpani(gb: f32) -> f32 {
+    match gb {
+        g if g >= 30.0 => 1.18,
+        g if g >= 15.0 => 1.0,
+        g if g >= 11.0 => 0.62,
+        _ => 0.4,
+    }
+}
+
+pub struct Tahmin {
+    pub fps: f32,
+    pub alt: f32,
+    pub ust: f32,
+    /// true: bu ayarla kendi ölçümün var
+    pub olculen: bool,
+    pub oturum_sayisi: usize,
+    /// kısa, sade uyarı (RAM az, VRAM az…)
+    pub not: String,
+}
+
+/// Bir hazır ayar için (i < ONAYAR.len()) fps.
+pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) -> Tahmin {
+    let agirlik = |j: usize| ONAYAR[j].agirlik;
+    // 1) kendi ölçümün: bu ayarla ≥3 dk oynanmış oturumların ortalaması
+    let olcum = |j: usize| {
+        let o: Vec<&Kayit> = gecmis.iter().filter(|k| k.onayar == ONAYAR[j].ad && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x).collect();
+        (!o.is_empty()).then(|| (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32, o.len()))
+    };
+    let mut not = String::new();
+    if d.ram_gb < 30.0 {
+        not = t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", d.ram_gb.round());
+    }
+    if d.vram_gb > 0.0 && d.vram_gb < 7.5 && i >= 2 {
+        not = t!("Ekran kartı belleği {:.0} GB: bu ayar takılabilir, Performans daha iyi.", "{:.0} GB of graphics memory: this preset may stutter, Performance is better.", d.vram_gb.round());
+    }
+    if let Some((f, n)) = olcum(i) {
+        let f = f.min(kare_siniri);
+        return Tahmin { fps: f, alt: f, ust: f, olculen: true, oturum_sayisi: n, not };
+    }
+    // 2) başka bir ayarla ölçüm varsa ona göre ölçekle (aynı bilgisayar)
+    let baz = (0..ONAYAR.len()).find_map(|j| olcum(j).map(|(f, _)| f / agirlik(j)));
+    let ham = match baz {
+        Some(b) => b * agirlik(i),
+        None => {
+            let gpu = kart_gucu(&d.kart).unwrap_or_else(|| (d.vram_gb * 9.0).clamp(25.0, 120.0));
+            let mut f = 24.0 * (gpu / 78.0).sqrt() * islemci_carpani(d) * ram_carpani(d.ram_gb) * agirlik(i);
+            if series_x {
+                f *= 0.85;
+            }
+            if d.vram_gb > 0.0 && d.vram_gb < 7.5 && i >= 2 {
+                f *= 0.75;
+            }
+            f
+        }
+    };
+    let (alt, ust) = if baz.is_some() { (ham * 0.9, ham * 1.1) } else { (ham * 0.8, ham * 1.2) };
+    Tahmin { fps: ham.min(kare_siniri), alt: alt.min(kare_siniri), ust: ust.min(kare_siniri), olculen: false, oturum_sayisi: 0, not }
+}
+
+/// En iyi görüntüyü verip yine de akıcı kalan ayar: tahmini ≥ 28 fps olan en yüksek ayar (yoksa Patates).
+pub fn oneri(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) -> usize {
+    (0..ONAYAR.len()).rev().find(|i| hesapla(d, *i, series_x, kare_siniri, gecmis).fps >= 28.0).unwrap_or(0)
+}
+
+/// Donanım seviyesi: 0 Patates, 1 Zayıf, 2 Orta, 3 İyi, 4 Güçlü, 5 Canavar.
+pub fn seviye_adi(s: u8) -> String {
+    match s {
+        0 => t!("Patates", "Potato"),
+        1 => t!("Zayıf", "Weak"),
+        2 => t!("Orta", "Mid"),
+        3 => t!("İyi", "Good"),
+        4 => t!("Güçlü", "Strong"),
+        _ => t!("Canavar", "Beast"),
+    }
+}
+
+fn basamak(x: f32, sinirlar: [f32; 5]) -> u8 {
+    sinirlar.iter().position(|s| x < *s).unwrap_or(5) as u8
+}
+
+/// Önerinin gerekçesi: her donanım parçası için ad, değer, seviye (0 Patates … 5 Canavar) ve öneriye etkisi.
+pub struct Gerekce {
+    pub ad: String,
+    pub deger: String,
+    pub seviye: u8,
+    pub etki: String,
+}
+
+pub fn gerekce(d: &Donanim) -> Vec<Gerekce> {
+    let mut v = Vec::new();
+    let kisa = d.kart.replace("NVIDIA GeForce ", "").replace("AMD Radeon ", "Radeon ").replace(" Laptop GPU", " Laptop");
+    let g = kart_gucu(&d.kart).unwrap_or_else(|| (d.vram_gb * 9.0).clamp(25.0, 120.0));
+    let s = basamak(g, [35.0, 55.0, 80.0, 120.0, 180.0]);
+    let etki = match s {
+        0 => t!("çok zayıf: Patates ayarı, düşük fps", "very weak: Potato preset, low fps"),
+        1 => t!("zayıf: Patates ya da Performans", "weak: Potato or Performance"),
+        2 => t!("orta: Performans ya da Dengeli", "mid-range: Performance or Balanced"),
+        3 => t!("iyi: Dengeli ya da Kalite", "good: Balanced or Quality"),
+        4 => t!("güçlü: Kalite rahat", "strong: Quality runs fine"),
+        _ => t!("canavar: Ultra bile rahat", "beast: even Ultra runs fine"),
+    };
+    let etki = if kart_gucu(&d.kart).is_none() { t!("tanınmadı, belleğine göre: {}", "not recognized, judged by memory: {}", etki) } else { etki };
+    v.push(Gerekce { ad: t!("Ekran kartı", "Graphics card"), deger: if kisa.is_empty() { "?".into() } else { kisa }, seviye: s, etki });
+    if d.vram_gb > 0.0 {
+        let s = basamak(d.vram_gb, [3.5, 5.5, 9.5, 11.5, 15.5]);
+        let etki = match s {
+            0 => t!("çok az: dokular 2 seviye düşük, takılma olur", "very low: textures two levels down, stutters likely"),
+            1 => t!("az: dokular düşürülür", "low: textures are lowered"),
+            2 => t!("sınırda: Dengeli üstünde takılabilir", "borderline: may stutter above Balanced"),
+            3 => t!("yeterli: Kalite'ye kadar tam doku", "enough: full textures up to Quality"),
+            _ => t!("bol: her ayarda tam doku", "plenty: full textures on any preset"),
+        };
+        v.push(Gerekce { ad: t!("Kart belleği", "Graphics memory"), deger: format!("{:.0} GB", d.vram_gb), seviye: s, etki });
+    }
+    let s = basamak(d.ram_gb, [11.0, 15.0, 30.0, 47.0, 63.0]);
+    let etki = match s {
+        0 => t!("çok az: sık donma, oyun açılmayabilir", "very low: frequent freezes, may not start"),
+        1 => t!("az: sık donma, en hafif ayar", "low: frequent freezes, lightest preset"),
+        2 => t!("az: ara ara 1-2 sn donma, arka planı kapat", "low: occasional 1-2 s freezes, close background apps"),
+        _ => t!("yeterli: donma beklenmez", "enough: no freezes expected"),
+    };
+    v.push(Gerekce { ad: "RAM".into(), deger: format!("{:.0} GB", d.ram_gb.round()), seviye: s, etki });
+    let s = basamak(islemci_carpani(d), [0.55, 0.7, 0.85, 1.05, 1.25]);
+    let etki = match s {
+        0 | 1 => t!("zayıf: fps'i en çok işlemci sınırlar", "weak: the CPU limits fps most"),
+        2 => t!("orta: kalabalık yerlerde fps düşer", "mid: fps drops in busy areas"),
+        _ => t!("iyi: bu oyun işlemciye yüklenir, seninki yetiyor", "good: this game leans on the CPU, yours keeps up"),
+    };
+    let ad = d.islemci.replace("(R)", "").replace("(TM)", "").replace("  ", " ");
+    let ad = ad.split(" CPU").next().unwrap_or(&ad).replace("12th Gen ", "").replace("13th Gen ", "").replace("14th Gen ", "").trim().to_string();
+    v.push(Gerekce { ad: t!("İşlemci", "CPU"), deger: format!("{ad} · {}", t!("{} iş parçacığı", "{} threads", d.is_parcacigi)), seviye: s, etki });
+    v
+}
+
+/// Bilgisayarın genel seviyesi: ekran kartı, RAM ve işlemcinin ortalaması; ama en zayıf parçanın bir
+/// üstünü geçmez (oyun en zayıf parçanın hızında akar).
+pub fn genel_seviye(g: &[Gerekce]) -> u8 {
+    if g.is_empty() {
+        return 2;
+    }
+    let ort = g.iter().map(|x| x.seviye as f32).sum::<f32>() / g.len() as f32;
+    let en_zayif = g.iter().map(|x| x.seviye).min().unwrap_or(2);
+    (ort.round() as u8).min(en_zayif + 1)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn bizimki() -> Donanim {
+        Donanim { kart: "NVIDIA GeForce RTX 3070 Ti Laptop GPU".into(), vram_gb: 8.0, ram_gb: 15.7, is_parcacigi: 20,
+                  islemci: "12th Gen Intel(R) Core(TM) i7-12700H".into() }
+    }
+
+    #[test]
+    fn dayanak_olcumu_tutar() {
+        let t = hesapla(&bizimki(), 0, false, 60.0, &[]);
+        assert!((t.fps - 24.0).abs() < 1.5, "Patates, bizim bilgisayar ≈ 24 fps: {}", t.fps);
+        assert!(!t.olculen);
+        assert!(t.not.contains("32 GB"));
+    }
+
+    #[test]
+    fn olcum_tahminin_yerini_alir_ve_digerlerini_olcekler() {
+        let g = vec![Kayit { onayar: "Performans".into(), dakika: 10, ort_fps: 40.0, ..Default::default() }];
+        let t = hesapla(&bizimki(), 1, false, 60.0, &g);
+        assert!(t.olculen && (t.fps - 40.0).abs() < 0.01);
+        let k = hesapla(&bizimki(), 3, false, 60.0, &g);
+        assert!(!k.olculen && (k.fps - 40.0 / 0.9 * 0.64).abs() < 0.1);
+        // kısa oturum sayılmaz
+        let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, ..Default::default() }];
+        assert!(!hesapla(&bizimki(), 1, false, 60.0, &kisa).olculen);
+    }
+
+    #[test]
+    fn guclu_bilgisayar_daha_yuksek_ve_sinirli() {
+        let g = Donanim { kart: "NVIDIA GeForce RTX 4090".into(), vram_gb: 24.0, ram_gb: 64.0, is_parcacigi: 32,
+                          islemci: "AMD Ryzen 9 7950X3D 16-Core Processor".into() };
+        let t = hesapla(&g, 0, false, 60.0, &[]);
+        assert!(t.fps > 40.0 && t.fps <= 60.0 && t.ust <= 60.0);
+        assert!(t.not.is_empty());
+        assert!(oneri(&g, false, 60.0, &[]) >= 2);
+        // zayıf: GTX 1650, 8 GB RAM
+        let z = Donanim { kart: "NVIDIA GeForce GTX 1650".into(), vram_gb: 4.0, ram_gb: 8.0, is_parcacigi: 8,
+                          islemci: "Intel(R) Core(TM) i5-10300H".into() };
+        assert!(hesapla(&z, 0, false, 60.0, &[]).fps < 12.0);
+        assert_eq!(oneri(&z, false, 60.0, &[]), 0);
+    }
+
+    #[test]
+    fn gerekce_bizim_bilgisayar() {
+        let g = gerekce(&bizimki());
+        assert_eq!(g.len(), 4);
+        assert_eq!(g[0].seviye, 2, "3070 Ti Laptop orta");
+        assert_eq!(g[1].seviye, 2, "8 GB orta");
+        assert_eq!(g[2].seviye, 2, "16 GB orta");
+        assert_eq!(g[3].seviye, 3, "i7-12700H iyi");
+        assert_eq!(genel_seviye(&g), 2);
+        // 4090 + 64 GB + 32 iş parçacığı masaüstü: canavar
+        let c = Donanim { kart: "NVIDIA GeForce RTX 4090".into(), vram_gb: 24.0, ram_gb: 64.0, is_parcacigi: 32,
+                          islemci: "AMD Ryzen 9 7950X3D 16-Core Processor".into() };
+        assert_eq!(genel_seviye(&gerekce(&c)), 5);
+        // GTX 1650 4 GB + 8 GB RAM: patates
+        let p = Donanim { kart: "NVIDIA GeForce GTX 1650".into(), vram_gb: 4.0, ram_gb: 8.0, is_parcacigi: 8,
+                          islemci: "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz".into() };
+        let gp = gerekce(&p);
+        assert_eq!(gp[2].seviye, 0, "8 GB RAM patates");
+        assert!(genel_seviye(&gp) <= 1);
+    }
+
+    #[test]
+    fn kart_tanima() {
+        assert_eq!(kart_gucu("NVIDIA GeForce RTX 4060 Ti"), Some(88.0));
+        assert_eq!(kart_gucu("NVIDIA GeForce RTX 4060"), Some(72.0));
+        assert!((kart_gucu("NVIDIA GeForce RTX 3070 Ti Laptop GPU").unwrap() - 78.0).abs() < 0.01);
+        assert_eq!(kart_gucu("AMD Radeon RX 7800 XT"), Some(130.0));
+        assert_eq!(kart_gucu("Bilinmeyen Kart"), None);
+    }
+}

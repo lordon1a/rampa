@@ -107,3 +107,136 @@ export component Anahtar inherits Rectangle {
         clicked => { if etkin { acik = !acik; degisti(acik); } }
     }
 }
+
+// ---------------------------------------------------------------- sayfa parçaları
+
+export struct Madde { durum: int, ad: string, deger: string, eylem: string, eylem-id: string }
+
+// Kontrol satırı: durum simgesi, ad, değer, varsa eylem tuşu
+export component Satir inherits Rectangle {
+    in property <Madde> m;
+    in property <bool> gorun;
+    in property <int> sira;
+    callback eylem(string);
+    height: 34px;
+    opacity: gorun ? 1 : 0;
+    animate opacity { duration: 420ms; delay: sira * 70ms; }
+    Rectangle { // satır üstüne gelince hafif zemin
+        x: -8px; width: parent.width + 16px; border-radius: 9px;
+        background: ta.has-hover ? #ffffff08 : transparent;
+        animate background { duration: 150ms; }
+    }
+    ta := TouchArea {}
+    ic := Rectangle {
+        x: gorun ? 0 : 12px;
+        animate x { duration: 600ms; delay: sira * 70ms; easing: T.yay; }
+        Durum-Simge { x: 0; durum: m.durum; }
+        Text {
+            x: 30px; width: 150px;
+            text: m.ad; overflow: elide;
+            color: m.durum == 0 ? #e6dcf5 : white; font-size: 13.5px; font-weight: m.durum == 0 ? 400 : 600;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            x: 184px; width: parent.width - 184px; height: parent.height;
+            alignment: end; spacing: 8px;
+            Text {
+                text: m.deger; overflow: elide; horizontal-stretch: 1;
+                horizontal-alignment: right; vertical-alignment: center;
+                color: m.durum == 0 ? T.sonuk : m.durum == 1 ? #ffcf8a : #ff9aa4; font-size: 12px;
+            }
+            if m.eylem != "": VerticalLayout { alignment: center;
+                Tus { height: 24px; metin: m.eylem; dolu: true; renk: m.durum == 2 ? T.kirmizi : T.amber; tik => { eylem(m.eylem-id); } }
+            }
+        }
+    }
+}
+
+// Sayfanın sol üst anlatımı: küçük üst başlık, büyük başlık, sade açıklama
+export component SayfaBaslik inherits Rectangle {
+    in property <string> ust;
+    in property <string> baslik;
+    in property <string> metin;
+    in property <bool> gorun;
+    in property <length> baslik-boy: 52px;
+    height: 120px + (metin != "" ? 70px : 0);
+    y: 0;
+    x: gorun ? 0 : -18px;
+    opacity: gorun ? 1 : 0;
+    animate x { duration: 800ms; easing: T.yay; }
+    animate opacity { duration: 450ms; }
+    Text { x: 0; y: 0; text: ust; color: #ff8ab4; font-size: 12px; font-weight: 600; letter-spacing: 3.6px; }
+    bt := Text { x: 0; y: 22px; width: parent.width; text: baslik; wrap: word-wrap;
+        font-family: T.sayi; font-size: baslik-boy; font-weight: 700; color: white; }
+    if metin != "": Text { x: 0; y: bt.y + bt.preferred-height + 10px; width: parent.width; text: metin; wrap: word-wrap;
+        color: #d6c9ea; font-size: 14.5px; }
+}
+
+// Büyük renkli tuş (Oyna ile aynı dil)
+export component BuyukTus inherits Rectangle {
+    in property <string> metin;
+    in property <bool> etkin: true;
+    in property <length> yazi: 17px;
+    callback tik;
+    height: 54px;
+    width: bt.preferred-width + 52px;
+    border-radius: self.height / 2;
+    background: !etkin ? #241b30
+        : ta.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
+        : ta.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
+        : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
+    drop-shadow-blur: etkin ? (ta.has-hover ? 34px : 20px) : 0;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-color: etkin ? #ff2d75a0 : transparent;
+    animate drop-shadow-blur { duration: 220ms; }
+    Rectangle { x: 24px; y: 1px; width: parent.width - 48px; height: 1px;
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff80 50%, #ffffff00 100%); opacity: etkin ? 1 : 0.2; }
+    bt := Text { text: metin; color: etkin ? white : #8d80a6; font-family: T.sayi; font-size: yazi; font-weight: 700; letter-spacing: 2px; }
+    ta := TouchArea { mouse-cursor: etkin ? pointer : default; clicked => { if etkin { tik(); } } }
+}
+
+// ‹ değer › seçici: oklarla değerler arasında gezer
+export component Secici inherits Rectangle {
+    in property <string> deger;
+    in property <bool> etkin: true;
+    in property <bool> vurgu;            // varsayılandan farklı / dikkat
+    callback onceki;
+    callback sonraki;
+    width: 196px; height: 32px; border-radius: 10px;
+    background: #ffffff08; border-width: 1px; border-color: vurgu ? #ff6a9a66 : #ffffff14;
+    opacity: etkin ? 1 : 0.45;
+    for y[i] in ["M15 5 L8 12 L15 19", "M9 5 L16 12 L9 19"]: Rectangle {
+        x: i == 0 ? 2px : parent.width - 30px; y: 2px; width: 28px; height: 28px; border-radius: 8px;
+        background: ok.pressed ? #ffffff22 : ok.has-hover && etkin ? #ffffff12 : transparent;
+        animate background { duration: 120ms; }
+        Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; commands: y;
+            stroke: ok.has-hover && etkin ? white : #b8abcd; stroke-width: 2.4px; stroke-line-cap: round; fill: transparent; }
+        ok := TouchArea { mouse-cursor: etkin ? pointer : default; clicked => { if etkin { if i == 0 { onceki(); } else { sonraki(); } } } }
+    }
+    Text { x: 32px; width: parent.width - 64px; text: deger; horizontal-alignment: center; vertical-alignment: center;
+        overflow: elide; color: white; font-size: 12.5px; font-weight: 600; }
+}
+
+// Ayar satırı: ad + sade açıklama solda, denetim sağda
+export component AyarSatir inherits Rectangle {
+    in property <string> ad;
+    in property <string> aciklama;
+    in property <length> sag: 200px;
+    height: 52px;
+    Text { x: 0; y: 7px; width: parent.width - sag - 16px; text: ad; color: white; font-size: 13.5px; font-weight: 600; overflow: elide; }
+    Text { x: 0; y: 26px; width: parent.width - sag - 16px; text: aciklama; color: T.sonuk; font-size: 11.5px; overflow: elide; }
+    Rectangle { x: parent.width - sag; width: sag; @children }
+}
+
+// Bilgi kutusu: uyarı (amber), hata (kırmızı) ya da bilgi (yeşil)
+export component Kutu inherits Rectangle {
+    in property <string> metin;
+    in property <int> tur: 1;   // 0 bilgi, 1 uyarı, 2 hata
+    property <color> c: tur == 0 ? T.yesil : tur == 1 ? T.amber : T.kirmizi;
+    height: max(40px, mt.preferred-height + 20px);
+    border-radius: 12px;
+    background: c.with-alpha(0.08); border-width: 1px; border-color: c.with-alpha(0.3);
+    mt := Text { x: 14px; width: parent.width - 28px - (sg.width > 0 ? sg.width + 10px : 0); text: metin; wrap: word-wrap;
+        vertical-alignment: center; color: tur == 0 ? #bff5d6 : tur == 1 ? #ffdca8 : #ffb3ba; font-size: 12.5px; }
+    sg := HorizontalLayout { width: self.preferred-width; x: parent.width - self.width - 10px; height: parent.height; alignment: center; @children }
+}

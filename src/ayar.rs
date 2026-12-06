@@ -1,36 +1,124 @@
-//! Rampa'nın kendi ayarı: %APPDATA%\Rampa\rampa.ini  (larp = <klasör>, konsol = s|x, dil = tr|en)
+//! Rampa'nın kendi ayarı: %APPDATA%\Rampa\rampa.ini (`anahtar = değer` satırları).
+//! larp'ın dosyalarına değil, Rampa'nın kendi tercihlerine aittir.
 
 use std::fs;
 use std::path::PathBuf;
 
-#[derive(Default, Clone)]
+/// Hangi port: larp (tam destek) ya da kullanıcının seçtiği başka bir port (yalnız başlatma).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Port {
+    #[default]
+    Larp,
+    Ozel,
+}
+
+#[derive(Clone, Debug)]
 pub struct Ayar {
     pub larp: Option<PathBuf>,
     pub series_x: bool,
     /// None: henüz seçilmedi, sistem diline göre
     pub ingilizce: Option<bool>,
+    /// Klavye + fare (varsayılan) ya da oyun kolu
+    pub kol: bool,
+    /// Oyunda gösterilen tuş simgeleri: keys (klavye tuşları), auto, xbox, playstation
+    pub istem: String,
+    /// Fare kamerayı 1:1 çevirsin (LARP_MOUSE_CAMERA=direct)
+    pub fare_1e1: bool,
+    /// Açılış videosu (launch.ps1 -Intro)
+    pub intro: bool,
+    pub port: Port,
+    pub ozel_exe: Option<PathBuf>,
+    pub ozel_arg: String,
+    /// Oyun açılınca Rampa simge durumuna küçülsün
+    pub kucul: bool,
+    /// Oyna'ya basınca RAM azsa RAM yiyen programlar: None sor, Some(true) hep kapat, Some(false) hiç sorma
+    pub oto_kapat: Option<bool>,
+}
+
+impl Default for Ayar {
+    fn default() -> Self {
+        Ayar {
+            larp: None,
+            series_x: false,
+            ingilizce: None,
+            kol: false,
+            istem: "keys".into(),
+            fare_1e1: true,
+            intro: false,
+            port: Port::Larp,
+            ozel_exe: None,
+            ozel_arg: String::new(),
+            kucul: true,
+            oto_kapat: None,
+        }
+    }
 }
 
 fn yol() -> Option<PathBuf> {
+    if let Some(t) = std::env::var_os("RAMPA_AYAR_DIR") {
+        return Some(PathBuf::from(t).join("rampa.ini"));
+    }
     std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Rampa").join("rampa.ini"))
+}
+
+/// Rampa'nın kendi veri klasörü (%APPDATA%\Rampa): ayar, oturum geçmişi.
+pub fn veri_dir() -> Option<PathBuf> {
+    yol().and_then(|y| y.parent().map(|p| p.to_path_buf()))
+}
+
+fn evet(v: &str) -> bool {
+    matches!(v, "1" | "evet" | "yes" | "true" | "on")
 }
 
 impl Ayar {
     pub fn oku() -> Ayar {
         let mut a = Ayar::default();
         if let Some(m) = yol().and_then(|y| fs::read_to_string(y).ok()) {
-            for l in m.lines() {
-                if let Some((k, v)) = l.split_once('=') {
-                    match k.trim() {
-                        "larp" if !v.trim().is_empty() => a.larp = Some(PathBuf::from(v.trim())),
-                        "konsol" => a.series_x = v.trim() == "x",
-                        "dil" => a.ingilizce = Some(v.trim() == "en"),
-                        _ => {}
-                    }
-                }
-            }
+            a.ayristir(&m);
         }
         a
+    }
+
+    fn ayristir(&mut self, m: &str) {
+        for l in m.lines() {
+            let Some((k, v)) = l.split_once('=') else { continue };
+            let v = v.trim();
+            match k.trim() {
+                "larp" if !v.is_empty() => self.larp = Some(PathBuf::from(v)),
+                "konsol" => self.series_x = v == "x",
+                "dil" => self.ingilizce = Some(v == "en"),
+                "giris" => self.kol = v == "kol",
+                "istem" if ["keys", "auto", "xbox", "playstation"].contains(&v) => self.istem = v.into(),
+                "fare" => self.fare_1e1 = v != "cubuk",
+                "intro" => self.intro = evet(v),
+                "port" => self.port = if v == "ozel" { Port::Ozel } else { Port::Larp },
+                "ozel_exe" if !v.is_empty() => self.ozel_exe = Some(PathBuf::from(v)),
+                "ozel_arg" => self.ozel_arg = v.into(),
+                "kucul" => self.kucul = evet(v),
+                "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
+                _ => {}
+            }
+        }
+    }
+
+    fn metin(&self) -> String {
+        let yolu = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+        let mut m = String::from("; Rampa ayarları. Rampa içinden değiştirmen yeter; elle düzenlersen Rampa kapalıyken yap.\n");
+        m += &format!("larp = {}\n", yolu(&self.larp));
+        m += &format!("konsol = {}\n", if self.series_x { "x" } else { "s" });
+        if let Some(en) = self.ingilizce {
+            m += if en { "dil = en\n" } else { "dil = tr\n" };
+        }
+        m += &format!("giris = {}\n", if self.kol { "kol" } else { "klavye" });
+        m += &format!("istem = {}\n", self.istem);
+        m += &format!("fare = {}\n", if self.fare_1e1 { "1e1" } else { "cubuk" });
+        m += &format!("intro = {}\n", if self.intro { "1" } else { "0" });
+        m += &format!("port = {}\n", if self.port == Port::Ozel { "ozel" } else { "larp" });
+        m += &format!("ozel_exe = {}\n", yolu(&self.ozel_exe));
+        m += &format!("ozel_arg = {}\n", self.ozel_arg);
+        m += &format!("kucul = {}\n", if self.kucul { "1" } else { "0" });
+        m += &format!("ram_kapat = {}\n", match self.oto_kapat { Some(true) => "hep", Some(false) => "asla", None => "sor" });
+        m
     }
 
     pub fn yaz(&self) {
@@ -38,11 +126,45 @@ impl Ayar {
         if let Some(d) = y.parent() {
             let _ = fs::create_dir_all(d);
         }
-        let larp = self.larp.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-        let mut m = format!("larp = {larp}\nkonsol = {}\n", if self.series_x { "x" } else { "s" });
-        if let Some(en) = self.ingilizce {
-            m += if en { "dil = en\n" } else { "dil = tr\n" };
-        }
-        let _ = fs::write(y, m);
+        let _ = fs::write(y, self.metin());
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn yaz_oku_ayni() {
+        let mut a = Ayar::default();
+        a.larp = Some(PathBuf::from(r"C:\oyun\Larp"));
+        a.series_x = true;
+        a.ingilizce = Some(true);
+        a.kol = true;
+        a.istem = "playstation".into();
+        a.fare_1e1 = false;
+        a.port = Port::Ozel;
+        a.ozel_exe = Some(PathBuf::from(r"D:\port\oyun.exe"));
+        a.ozel_arg = "--x 1".into();
+        a.kucul = false;
+        a.oto_kapat = Some(true);
+        let mut b = Ayar::default();
+        b.ayristir(&a.metin());
+        assert_eq!(b.larp, a.larp);
+        assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul);
+        assert_eq!(b.ingilizce, Some(true));
+        assert_eq!(b.istem, "playstation");
+        assert_eq!(b.port, Port::Ozel);
+        assert_eq!(b.ozel_exe, a.ozel_exe);
+        assert_eq!(b.ozel_arg, "--x 1");
+        assert_eq!(b.oto_kapat, Some(true));
+    }
+
+    #[test]
+    fn eski_dosya_varsayilanla_okunur() {
+        // ilk sürümün yazdığı dosya: yeni anahtarlar yok → bizim klavye/fare düzenimiz varsayılan
+        let mut a = Ayar::default();
+        a.ayristir("larp = \nkonsol = s\n");
+        assert!(!a.kol && a.fare_1e1 && a.istem == "keys" && a.port == Port::Larp && a.kucul);
     }
 }

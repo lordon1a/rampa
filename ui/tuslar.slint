@@ -1,0 +1,140 @@
+// Tuşlar sayfası: klavye + fare (varsayılan) ya da oyun kolu, oyunda görünen tuş simgeleri, fare ayarları,
+// tuş atamaları. Rampa varsayılanı: hassasiyet 3, 1:1 fare kamerası, oyunda klavye tuşları.
+
+import { T, Kart, Tus, SayfaBaslik, Secici, AyarSatir, Anahtar, Kutu } from "ortak.slint";
+
+export struct TusSatir { ad: string, tus: string, cakisma: bool }
+
+export component TuslarSayfa inherits Rectangle {
+    in property <bool> gorun;
+    in property <bool> yalniz-larp;
+    in property <bool> kol;
+    in property <string> istem;              // ekranda okunuşu
+    in property <bool> fare-1e1;
+    in property <string> hassasiyet;
+    in property <bool> y-ters;
+    in property <bool> tekerlek-ters;
+    in property <bool> arac-ortala;
+    in property <[TusSatir]> tuslar;
+    in property <int> dinle: -1;             // tuşa basılması beklenen satır
+    in property <string> mesaj;
+    in property <bool> mesaj-hata;
+    in property <bool> oyun-acik;
+    in property <bool> varsayilan;           // her şey Rampa varsayılanında mı
+    callback giris-sec(bool);                // true: kol
+    callback istem-degistir(int);
+    callback anahtar(string, bool);          // "fare" | "y" | "tekerlek" | "arac"
+    callback hassas(int);
+    callback tus-sec(int);
+    callback sifirla();
+
+    // ---------- sol ----------
+    Rectangle {
+        x: 48px; y: 84px; width: 540px; height: 690px;
+        SayfaBaslik {
+            width: 520px; gorun: gorun; baslik-boy: 44px;
+            ust: @tr("TUŞLAR");
+            baslik: @tr("Nasıl oynuyorsun?");
+            metin: @tr("Rampa'nın düzeni hazır gelir: fare kamerayı doğrudan çevirir, oyunda klavye tuşları görünür. İstersen buradan değiştir.");
+        }
+        // klavye / kol seçimi
+        Rectangle {
+            y: 182px; width: 520px; height: 76px;
+            opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 150ms; }
+            border-radius: 18px; background: #0c0714cc; border-width: 1px; border-color: T.cizgi;
+            Rectangle {
+                x: kol ? 262px : 4px; y: 4px; width: 254px; height: 68px; border-radius: 14px;
+                background: @linear-gradient(180deg, #ffffff1c 0%, #ffffff0c 100%); border-width: 1px; border-color: #ff8ab455;
+                animate x { duration: 420ms; easing: T.yay; }
+            }
+            for g[i] in [{ ad: @tr("Klavye + fare"), alt: @tr("önerilen · Rampa'nın düzeni"),
+                           yol: "M3 7 L21 7 L21 17 L3 17 Z M6 10 L7 10 M9 10 L10 10 M12 10 L13 10 M15 10 L16 10 M18 10 L18 10 M7 14 L17 14" },
+                         { ad: @tr("Oyun kolu"), alt: @tr("Xbox · PlayStation"),
+                           yol: "M7 8 L17 8 C20 8 22 13 21 17 C20 19 18 19 16 16 L8 16 C6 19 4 19 3 17 C2 13 4 8 7 8 Z M7 11 L7 13 M6 12 L8 12 M16 11.5 L16 11.5 M18 12.5 L18 12.5" }]: Rectangle {
+                x: 4px + i * 258px; y: 4px; width: 254px; height: 68px;
+                property <bool> secili: (i == 1) == kol;
+                Path { x: 20px; y: 22px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24; commands: g.yol;
+                    stroke: secili ? T.pembe-acik : #8d80a6; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
+                Text { x: 58px; y: 14px; text: g.ad; font-size: 15px; font-weight: 700; color: secili ? white : #c4b7dc; }
+                Text { x: 58px; y: 36px; text: g.alt; font-size: 11.5px; color: secili ? T.pembe-acik : #6c6086; }
+                TouchArea { mouse-cursor: pointer; clicked => { if !secili { giris-sec(i == 1); } } }
+            }
+        }
+        // ayarlar
+        Rectangle {
+            y: 276px; width: 520px; height: 380px;
+            opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 250ms; }
+            AyarSatir { y: 0; width: parent.width; sag: 196px;
+                ad: @tr("Oyunda görünen tuşlar");
+                aciklama: @tr("Görevlerde ekranda hangi tuş resmi çıksın.");
+                Secici { deger: istem; vurgu: istem != @tr("Klavye tuşları") && !kol; etkin: !kol && !oyun-acik;
+                    onceki => { istem-degistir(-1); } sonraki => { istem-degistir(1); } } }
+            AyarSatir { y: 58px; width: parent.width; sag: 196px;
+                ad: @tr("Fare hassasiyeti");
+                aciklama: @tr("Kamera ne kadar hızlı dönsün. Oyunda [ ve ] ile de değişir.");
+                Secici { deger: hassasiyet; etkin: !oyun-acik; onceki => { hassas(-1); } sonraki => { hassas(1); } } }
+            for a[i] in [{ id: "fare", ad: @tr("Fare kamerası 1:1"), ac: @tr("Fare kamerayı doğrudan çevirir. Kapalıysa analog çubuk gibi davranır."), deger: fare-1e1 },
+                         { id: "y", ad: @tr("Fareyi ters çevir"), ac: @tr("Fareyi ileri itince aşağı bak (uçak gibi)."), deger: y-ters },
+                         { id: "tekerlek", ad: @tr("Tekerleği ters çevir"), ac: @tr("Fare tekerleğinin yönünü değiştirir."), deger: tekerlek-ters },
+                         { id: "arac", ad: @tr("Araçta kamera ortalansın"), ac: @tr("Sürerken kamera kendiliğinden arkaya döner."), deger: arac-ortala }]: AyarSatir {
+                y: 116px + i * 58px; width: parent.width; sag: 44px;
+                ad: a.ad; aciklama: a.ac;
+                Anahtar { y: 14px; acik: a.deger; etkin: !oyun-acik && !(kol && i == 0); degisti(v) => { anahtar(a.id, v); } }
+            }
+            HorizontalLayout { y: 356px; height: 30px; spacing: 10px; alignment: start;
+                Tus { metin: @tr("Rampa'nın düzenine dön"); simge: "M4 12 A8 8 0 1 0 7 6 M4 4 L4 9 L9 9"; renk: varsayilan ? #8d80a6 : T.pembe-acik;
+                    dolu: !varsayilan; tik => { sifirla(); } }
+                if varsayilan: VerticalLayout { alignment: center;
+                    Text { text: @tr("✓ Rampa'nın düzenindesin"); color: T.yesil; font-size: 12px; } }
+            }
+        }
+    }
+
+    // ---------- sağ: tuş atamaları ----------
+    Kart {
+        x: 612px; yer-y: 70px; width: 628px; height: 690px;
+        gorun: gorun; gecikme: 150ms;
+        baslik: @tr("TUŞ ATAMALARI");
+        rozet: dinle >= 0 ? @tr("bir tuşa bas…") : "";
+        rozet-renk: T.amber;
+        opacity: kol ? 0.5 : 1;
+        animate opacity { duration: 300ms; }
+        property <length> bas: mesaj != "" ? 112px : 60px;
+        if mesaj != "": Kutu { x: 20px; y: 58px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj; }
+        for t[i] in tuslar: Rectangle {
+            property <int> sut: i < 13 ? 0 : 1;
+            property <int> sira: i < 13 ? i : i - 13;
+            property <bool> bekliyor: dinle == i;
+            x: 20px + sut * 300px; y: parent.bas + sira * 38px; width: 284px; height: 34px;
+            border-radius: 9px;
+            background: bekliyor ? #ffb84d1f : ta.has-hover && !kol ? #ffffff0a : transparent;
+            animate background { duration: 150ms; }
+            Text { x: 10px; width: 160px; text: t.ad; color: t.cakisma ? #ff9aa4 : #e6dcf5; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            // tuş başlığı (keycap)
+            Rectangle {
+                property <length> w: max(38px, kt.preferred-width + 20px);
+                x: parent.width - self.width - 8px; y: 4px; width: w; height: 26px;
+                border-radius: 7px;
+                background: bekliyor ? #ffb84d33 : @linear-gradient(180deg, #ffffff1f 0%, #ffffff0a 100%);
+                border-width: 1px; border-color: bekliyor ? T.amber : t.cakisma ? T.kirmizi : #ffffff2a;
+                drop-shadow-offset-y: 2px; drop-shadow-color: #00000080; drop-shadow-blur: 0;
+                kt := Text { text: bekliyor ? "…" : t.tus; color: bekliyor ? T.amber : white; font-size: 12px; font-weight: 700; }
+            }
+            ta := TouchArea { mouse-cursor: kol || oyun-acik ? default : pointer; clicked => { if !kol && !oyun-acik { tus-sec(i); } } }
+        }
+        Text { x: 20px; y: parent.height - 30px; width: parent.width - 40px;
+            text: kol ? @tr("Oyun kolu seçili: kol tuşları oyunun kendi tuşlarıdır, burada değişmez.")
+                      : @tr("Değiştirmek için bir satıra tıkla, sonra tuşa bas. Esc vazgeçer. Fare: sol tık ateş, sağ tık nişan.");
+            color: T.sonuk; font-size: 11px; overflow: elide; }
+    }
+
+    if yalniz-larp: Rectangle {
+        background: #07040cd8;
+        TouchArea {}
+        VerticalLayout { alignment: center; spacing: 10px;
+            Text { text: @tr("Bu sayfa yalnız larp için"); horizontal-alignment: center; color: white; font-size: 24px; font-weight: 700; }
+            Text { text: @tr("Başka bir port seçtin. Tuşları o portun kendi menüsünden ayarla."); horizontal-alignment: center;
+                color: T.soluk; font-size: 14px; }
+        }
+    }
+}

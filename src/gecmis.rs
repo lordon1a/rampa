@@ -1,0 +1,167 @@
+//! Oturum geçmişi: %APPDATA%\Rampa\oturumlar.tsv. Her oyun oturumu bir satır: ne zaman, kaç dakika, ortalama
+//! fps, donma, hangi hazır ayar ve konsol. FPS tahmini ve Rapor sayfası bunu kullanır.
+//! Oturum, larp'ın logs\play.log'undan okunur; aynı log iki kez sayılmaz (log'un değişme zamanı kimliktir).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kayit {
+    /// play.log'un değişme zamanı (unix sn): kimlik ve tarih
+    pub zaman: u64,
+    pub dakika: u32,
+    pub ort_fps: f32,
+    pub donma: u32,
+    pub en_uzun_ms: f32,
+    pub cizim: u32,
+    pub onayar: String,
+    pub series_x: bool,
+    pub larp: String,
+}
+
+fn dosya() -> Option<PathBuf> {
+    crate::ayar::veri_dir().map(|d| d.join("oturumlar.tsv"))
+}
+
+fn satir(k: &Kayit) -> String {
+    let temiz = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    format!("{}\t{}\t{:.1}\t{}\t{:.0}\t{}\t{}\t{}\t{}\n", k.zaman, k.dakika, k.ort_fps, k.donma, k.en_uzun_ms, k.cizim,
+            temiz(&k.onayar), if k.series_x { "x" } else { "s" }, temiz(&k.larp))
+}
+
+fn ayristir(l: &str) -> Option<Kayit> {
+    let p: Vec<&str> = l.split('\t').collect();
+    if p.len() < 9 {
+        return None;
+    }
+    Some(Kayit {
+        zaman: p[0].parse().ok()?,
+        dakika: p[1].parse().ok()?,
+        ort_fps: p[2].parse().ok()?,
+        donma: p[3].parse().ok()?,
+        en_uzun_ms: p[4].parse().ok()?,
+        cizim: p[5].parse().ok()?,
+        onayar: p[6].into(),
+        series_x: p[7] == "x",
+        larp: p[8].trim().into(),
+    })
+}
+
+pub fn oku_yol(yol: &Path) -> Vec<Kayit> {
+    fs::read_to_string(yol).map(|m| m.lines().filter_map(ayristir).collect()).unwrap_or_default()
+}
+
+/// Eskiden yeniye.
+pub fn oku() -> Vec<Kayit> {
+    dosya().map(|d| oku_yol(&d)).unwrap_or_default()
+}
+
+/// play.log'daki oturum geçmişte yoksa ekler. Döner: eklenen kayıt.
+pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp: &str) -> Option<Kayit> {
+    let log = log_dir.join("play.log");
+    let zaman = fs::metadata(&log).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let mevcut = oku_yol(yol);
+    if mevcut.iter().any(|k| k.zaman == zaman) {
+        return None;
+    }
+    let o = crate::rapor::oku_dosya(&log);
+    // menüde kapatılan ya da hiç dünyaya girmeyen oturum sayılmaz
+    if !o.var || o.dakika < 1 || o.ort_fps <= 0.0 {
+        return None;
+    }
+    let k = Kayit { zaman, dakika: o.dakika, ort_fps: o.ort_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.cizim,
+                    onayar: onayar.into(), series_x, larp: larp.into() };
+    if let Some(d) = yol.parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    use std::io::Write;
+    let mut f = fs::OpenOptions::new().create(true).append(true).open(yol).ok()?;
+    f.write_all(satir(&k).as_bytes()).ok()?;
+    Some(k)
+}
+
+pub fn kaydet(log_dir: &Path, onayar: &str, series_x: bool, larp: &str) -> Option<Kayit> {
+    kaydet_yol(&dosya()?, log_dir, onayar, series_x, larp)
+}
+
+/// Unix zamanı → "06.12 14:05" (yerel saat; Windows'un saat dilimiyle).
+pub fn tarih(zaman: u64) -> String {
+    let yerel = zaman as i64 + yerel_fark_sn();
+    let gun = yerel.div_euclid(86_400);
+    let sn = yerel.rem_euclid(86_400);
+    // 1970-01-01'den gün → yıl/ay/gün (Howard Hinnant'ın algoritması)
+    let z = gun + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    if crate::dil::en() {
+        format!("{m:02}/{d:02} {:02}:{:02}", sn / 3600, sn % 3600 / 60)
+    } else {
+        format!("{d:02}.{m:02} {:02}:{:02}", sn / 3600, sn % 3600 / 60)
+    }
+}
+
+#[cfg(windows)]
+fn yerel_fark_sn() -> i64 {
+    #[repr(C)]
+    struct Tzi {
+        bias: i32,
+        _geri: [u8; 168],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTimeZoneInformation(t: *mut Tzi) -> u32;
+    }
+    let mut t = Tzi { bias: 0, _geri: [0; 168] };
+    // SAFETY: TIME_ZONE_INFORMATION 172 bayt; Bias ilk alan (dakika, UTC = yerel + Bias)
+    let r = unsafe { GetTimeZoneInformation(&mut t) };
+    let yaz = if r == 2 { -60 } else { 0 }; // TIME_ZONE_ID_DAYLIGHT: DaylightBias çoğunlukla -60
+    -(t.bias as i64 + yaz) * 60
+}
+#[cfg(not(windows))]
+fn yerel_fark_sn() -> i64 {
+    0
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn oturum_bir_kez_kaydedilir() {
+        let d = std::env::temp_dir().join(format!("rampa-gecmis-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let logs = d.join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let mut log = String::new();
+        for i in 0..36 {
+            log += &format!("x larp_gpu::host: {}.0 fps, 20 ms/frame (...), 5000 draws/frame; y\n", if i < 2 { 3 } else { 30 });
+            log += "x larp_gpu::host: times between presents over 150 frames: shortest 1 ms, median 33, longest 40.0; z\n";
+        }
+        fs::write(logs.join("play.log"), log).unwrap();
+        let yol = d.join("oturumlar.tsv");
+        let k = kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6").expect("ilk kayıt");
+        assert_eq!(k.dakika, 3);
+        assert!((k.ort_fps - 30.0).abs() < 0.01);
+        assert!(kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6").is_none(), "aynı log ikinci kez sayılmaz");
+        let g = oku_yol(&yol);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].onayar, "Patates");
+        assert_eq!(g[0].cizim, 5000);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn tarih_bicimi() {
+        // 2026-12-06 10:00 UTC; yerel fark ne olursa olsun gün.ay ve saat:dakika biçimi
+        let s = tarih(1_796_551_200);
+        assert_eq!(s.len(), 11);
+        assert_eq!(&s[2..3], ".");
+        assert_eq!(&s[5..6], " ");
+    }
+}

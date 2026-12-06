@@ -1,0 +1,120 @@
+// Rapor sayfası: oturum geçmişi (her oyun bir satır), fps grafiği, son çıkışın nedeni, hata paketi.
+
+import { T, Kart, Tus, SayfaBaslik, BuyukTus, Kutu, Durum-Simge } from "ortak.slint";
+
+// önem: 2 büyük etken, 1 olası etken, 0 bilgi
+export struct NedenSatir { onem: int, baslik: string, aciklama: string, tus: string, tus-id: string }
+
+export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string }
+
+export component RaporSayfa inherits Rectangle {
+    in property <bool> gorun;
+    in property <[OturumSatir]> oturumlar;   // yeniden eskiye
+    in property <string> ozet;               // "12 oturum · 4 sa 10 dk · ort. 27 fps"
+    in property <string> son-cikis;          // son oyun neden kapandı ("" = temiz)
+    in property <string> paket-mesaj;
+    in property <bool> paket-hazirlaniyor;
+    in property <bool> larp-port: true;
+    in property <[NedenSatir]> teshis;
+    callback paket-hazirla();
+    callback eylem(string);
+    callback log-ac();
+
+    // ---------- sol: geçmiş ----------
+    Kart {
+        x: 40px; yer-y: 70px; width: 780px; height: 690px;
+        gorun: gorun; gecikme: 0ms;
+        baslik: @tr("OTURUMLAR");
+        rozet: ozet; rozet-renk: T.soluk;
+        property <float> en-yuksek: 60;
+        if oturumlar.length == 0: Text {
+            x: 20px; y: 80px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 14px;
+            text: @tr("Henüz oturum yok. Rampa'dan Oyna'ya basıp oynadığın her oyun burada bir satır olur: ne kadar oynadın, ortalama kaç fps aldın, kaç kez dondu, hangi ayarla.");
+        }
+        // grafik: son 24 oturumun ortalama fps'i (soldan eskiye → sağda en yeni)
+        if oturumlar.length > 0: g := Rectangle {
+            x: 20px; y: 66px; width: parent.width - 40px; height: 150px;
+            property <int> n: min(24, oturumlar.length);
+            property <length> w: self.width / 24;
+            for c in [60, 30]: Rectangle { y: g.height - g.height * c / 60; height: 1px; background: #ffffff10;
+                Text { x: 0; y: -14px; text: c + " fps"; color: #6f6388; font-size: 10px; } }
+            for o[i] in oturumlar: Rectangle {
+                property <int> sira: g.n - 1 - i;      // en yeni en sağda
+                visible: i < g.n;
+                x: g.width - (i + 1) * g.w + 3px; width: g.w - 6px;
+                height: gorun ? max(3px, g.height * min(1, o.fps / 60)) : 0;
+                animate height { duration: 700ms; delay: 200ms + sira * 25ms; easing: T.yay; }
+                y: g.height - self.height;
+                border-radius: 4px;
+                background: o.donma > 0 ? @linear-gradient(180deg, #ffd25e 0%, #ff7a3d 100%) : @linear-gradient(180deg, #a77cf0 0%, #5d34b8 100%);
+                Text { y: -16px; width: parent.width; horizontal-alignment: center; text: round(o.fps); color: #cdbfe2; font-size: 10px;
+                    visible: g.w > 22px; }
+            }
+        }
+        if oturumlar.length > 0: Rectangle { x: 20px; y: 232px; width: parent.width - 40px; height: 1px; background: #ffffff0c; }
+        // tablo başlığı
+        if oturumlar.length > 0: Rectangle {
+            x: 20px; y: 244px; width: parent.width - 40px; height: 24px;
+            for h[i] in [@tr("TARİH"), @tr("SÜRE"), @tr("ORT. FPS"), @tr("DONMA"), @tr("AYAR"), @tr("KONSOL")]: Text {
+                x: [0, 150, 250, 370, 470, 640][i] * 1px; text: h; color: #6f6388; font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px;
+                vertical-alignment: center; }
+        }
+        for o[i] in oturumlar: Rectangle {
+            visible: i < 13;
+            x: 20px; y: 272px + i * 30px; width: parent.width - 40px; height: 28px;
+            opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 300ms + i * 40ms; }
+            border-radius: 7px; background: Math.mod(i, 2) == 0 ? #ffffff05 : transparent;
+            Text { x: 8px; text: o.tarih; color: #e6dcf5; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 150px; text: o.sure; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 250px; text: round(o.fps); color: white; font-family: T.sayi; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+            Text { x: 370px; text: o.donma; color: o.donma > 0 ? T.amber : T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 470px; text: o.ayar; color: T.pembe-acik; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 640px; text: o.konsol; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+        }
+    }
+
+    // ---------- sağ: takılma teşhisi + hata paketi ----------
+    Kart {
+        x: 840px; yer-y: 70px; width: 400px; height: 448px;
+        gorun: gorun; gecikme: 120ms;
+        baslik: @tr("NEDEN TAKILDI?");
+        nokta: teshis.length > 0 && teshis[0].onem == 2 ? T.amber : T.yesil;
+        property <length> ust: son-cikis != "" ? 64px + sc.preferred-height + 12px : 58px;
+        sc := Text { x: 20px; y: 58px; width: parent.width - 40px; wrap: word-wrap; font-size: 12.5px; color: #ffb3ba;
+            text: son-cikis; visible: son-cikis != ""; }
+        Flickable {
+            x: 14px; y: parent.ust; width: parent.width - 28px; height: parent.height - parent.ust - 10px;
+            content-height: teshis.length * 124px;
+            for n[i] in teshis: Rectangle {
+                y: i * 124px; width: parent.width; height: 116px;
+                opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 200ms + i * 80ms; }
+                border-radius: 12px; background: n.onem == 2 ? #ffb84d0e : #ffffff05;
+                border-width: 1px; border-color: n.onem == 2 ? #ffb84d40 : #ffffff10;
+                Durum-Simge { x: 12px; y: 12px; durum: n.onem >= 1 ? 1 : 0; opacity: n.onem == 0 ? 0.6 : 1; }
+                Text { x: 42px; y: 12px; width: parent.width - 54px; text: n.baslik; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+                Text { x: 42px; y: 34px; width: parent.width - 54px; height: n.tus != "" ? 46px : 72px; text: n.aciklama; wrap: word-wrap;
+                    color: #cdbfe2; font-size: 11.5px; overflow: elide; }
+                if n.tus != "": Tus { x: 42px; y: 82px; height: 26px; metin: n.tus; dolu: true; renk: n.onem == 2 ? T.amber : T.pembe-acik;
+                    tik => { eylem(n.tus-id); } }
+            }
+        }
+    }
+    Kart {
+        x: 840px; yer-y: 534px; width: 400px; height: 226px;
+        gorun: gorun; gecikme: 220ms;
+        baslik: @tr("HATA RAPORU");
+        Text { x: 20px; y: 58px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
+            text: @tr("Oyun çöküyorsa larp'ın kayıtlarını tek zip'te toplarız; larp'ın GitHub sayfasındaki hata kaydına eklersin. Zip'te oyun dosyası yok, yalnız larp'ın günlükleri var."); }
+        HorizontalLayout { x: 20px; y: 136px; height: 44px; spacing: 10px; alignment: start;
+            BuyukTus {
+                height: 44px; yazi: 13.5px;
+                metin: paket-hazirlaniyor ? @tr("HAZIRLANIYOR…") : @tr("HATA PAKETİ HAZIRLA");
+                etkin: !paket-hazirlaniyor && larp-port;
+                tik => { paket-hazirla(); }
+            }
+            VerticalLayout { alignment: center;
+                Tus { metin: @tr("Loglar"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { log-ac(); } } }
+        }
+        if paket-mesaj != "": Text { x: 20px; y: 188px; width: parent.width - 40px; text: paket-mesaj; color: #bff5d6; font-size: 11.5px; overflow: elide; }
+    }
+}

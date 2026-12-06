@@ -1,0 +1,55 @@
+// Modlar sayfası: şimdilik bakımda. Mod desteği güvenlik kontrolüyle birlikte gelecek.
+
+import { T, SayfaBaslik } from "ortak.slint";
+
+export component ModlarSayfa inherits Rectangle {
+    in property <bool> gorun;
+    in property <float> saat-ms;
+
+    Rectangle {
+        x: (parent.width - 620px) / 2; y: gorun ? 150px : 176px; width: 620px; height: 470px;
+        opacity: gorun ? 1 : 0;
+        animate y { duration: 800ms; easing: T.yay; } animate opacity { duration: 450ms; }
+        border-radius: 26px;
+        background: @linear-gradient(180deg, #1a1029f0 0%, #0d0817f0 100%);
+        border-width: 1px; border-color: T.cizgi;
+        drop-shadow-blur: 40px; drop-shadow-offset-y: 18px; drop-shadow-color: #00000080;
+        // şerit: inşaat bandı (yavaşça kayar)
+        Rectangle {
+            y: 0; height: 10px; clip: true; border-radius: 0;
+            property <length> kay: Math.mod(saat-ms, 2000) / 2000 * 40px;
+            for k in 22: Rectangle {
+                x: k * 40px - 40px + parent.kay; width: 20px; height: 10px;
+                background: #ffb84d; opacity: 0.55;
+            }
+        }
+        // anahtar simgesi
+        Rectangle {
+            x: (parent.width - 88px) / 2; y: 56px; width: 88px; height: 88px; border-radius: 24px;
+            background: #ffb84d1a; border-width: 1px; border-color: #ffb84d55;
+            Path { width: 42px; height: 42px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M14.5 5.5 A4 4 0 0 0 19 11 L12 18 A2.1 2.1 0 0 1 9 15 L16 8 A4 4 0 0 0 14.5 5.5 Z M5 19 L3 21";
+                stroke: T.amber; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
+        }
+        Text { y: 168px; width: parent.width; horizontal-alignment: center; text: @tr("BAKIMDA");
+            color: T.amber; font-size: 12px; font-weight: 700; letter-spacing: 4px; }
+        Text { y: 192px; width: parent.width; horizontal-alignment: center; text: @tr("Modlar yakında.");
+            font-family: T.sayi; font-size: 40px; font-weight: 700; color: white; }
+        Text { x: 60px; y: 252px; width: parent.width - 120px; horizontal-alignment: center; wrap: word-wrap;
+            color: #d6c9ea; font-size: 14px;
+            text: @tr("Mod desteği hazırlanıyor. Bir modu Rampa'ya almadan önce içine bakıp güvenli olduğundan emin olacağız; o yüzden acele etmiyoruz."); }
+        HorizontalLayout {
+            x: 60px; y: 340px; width: parent.width - 120px; height: 64px; spacing: 12px;
+            for o in [{ a: @tr("Mod listesi"), b: @tr("denenmiş modlar") }, { a: @tr("Tek tık kur"), b: @tr("ve tek tık kaldır") },
+                      { a: @tr("Güvenlik"), b: @tr("her mod incelenir") }]: Rectangle {
+                border-radius: 14px; background: #ffffff07; border-width: 1px; border-color: #ffffff12;
+                VerticalLayout { alignment: center; spacing: 3px;
+                    Text { text: o.a; horizontal-alignment: center; color: white; font-size: 13.5px; font-weight: 700; }
+                    Text { text: o.b; horizontal-alignment: center; color: T.sonuk; font-size: 11.5px; }
+                }
+            }
+        }
+        Text { y: 428px; width: parent.width; horizontal-alignment: center; color: T.sonuk; font-size: 11.5px;
+            text: @tr("Şimdilik modsuz oyna: larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."); }
+    }
+}

@@ -1,12 +1,31 @@
 # Rampa — STATUS
 
 ## Hedef + sıradaki
-larp için Türkçe başlatıcı (PLAN.md). Yayın yok; önce tüm özellikler hazır olacak.
-1. F0'ı ekran görüntüsüyle doğrula (oyun başlatılmadan).
-2. F1: kendi başlatıcımız (launch.ps1 ile birebir aynı çağrı), derleme ilerlemesi, çökme yakalama.
-3. F2: kurulum sihirbazı + larp indir/güncelle.
+larp için Türkçe başlatıcı (PLAN.md). v0.2.0: tüm sayfalar bağlı, derleniyor, testler geçiyor.
+1. Gerçek larp ile bir Oyna denemesi (oyun kapalıyken; 06.12'de larp açıktı, sahte larp ile denendi).
+2. İlk imzalı sürümü yayınla (`araclar\yayinla.ps1`), sonra kendini güncelleme denemesi.
+3. Mod sayfası: şimdilik "Bakımda".
 
-## Kanıtlı
+## Kanıtlı (06.12 v0.2.0)
+- `cargo test --release` 36/36. Derleme uyarısız değil ama hatasız (ölü alan uyarıları).
+- Ekran görüntüleri TR + EN, gerçek larp 1.1.6 paketiyle: Oyna, Sistem, Grafik (hazır ayarlar + gerekçe + ana/tüm
+  ayarlar 105), Tuşlar, Rapor, Modlar (Bakımda). Taşma düzeltildi: sayfa başlığı dikey ortaya kayıyordu (y: 0).
+- Uçtan uca (sahte larp.exe + ayrı RAMPA_AYAR_DIR): Rampa'nın kendi başlatıcısı launch.ps1 ile aynı argümanları
+  verdi (`run <oyun> --execute --console series-s -- -skipToIIS`), LARP_PROMPTS=keys, LARP_MOUSE_CAMERA=direct,
+  LARP_FRAME_RATE=60, cache/data/dlss/fsr yolları. controls.ini yoksa Rampa düzeni yazıldı (hassasiyet 3).
+  Oyun kapanınca oturum kaydedildi (7 dk, 31 fps, 5 donma) ve "Neden takıldı?" teşhisi çıktı.
+- AMD kartta hazır ayar ölçekleyiciyi FSR yazar (test düzeltildi).
+- Yeni: 6 seviyeli donanım notu (Patates…Canavar) + gerekçe, 5 hazır ayar (Patates dahil) fps tahminiyle,
+  tüm ayarları uygulamadan değiştirme (bağlı ayarlar otomatik: kare üretimi ↔ ölçekleyici), Tuşlar sayfası,
+  takılma teşhisi + RAM yiyenler + Oyna öncesi RAM sorusu, tek tık optimize, önbellek silme (onaylı),
+  başka port seçimi, larp kur/güncelle (resmi GitHub, SHA-256), imzalı Rampa güncellemesi, Yardım (9 soru).
+
+## Kanıtlanmamış
+- Gerçek larp ile Rampa'dan başlatma ve shader sayacı (yalnız sahte larp ile).
+- Rampa kendini güncelleme ve larp UPDATE indirme canlı akışı (birim testleri var, yayın yok).
+- fps tahmini yalnız bu PC'nin ölçümüne dayanıyor; başka donanımda sapabilir (ölçüm geldikçe kendini düzeltir).
+
+## Kanıtlı (önceki)
 - 06.12 tasarım: mockup a4 "Gece" (Yiğit: "bunun üstünden"). Notu: kartlarda yazılar oturmuyordu → Slint'te
   sabit sütun + elide.
 - 06.12 F0 derlendi (Rust 1.100, Slint 1.19 software, uyarısız).
