@@ -244,13 +244,17 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
     // tam kurulum: mod + NVIDIA Streamline; biri eksikse "Kur" yeniden tamamlar
     // 1 Rampa kurdu (mod + Streamline), 3 paketle geldi; biri eksikse 0: "Kur" tamamlar
     let sl = mfg::streamline_var(&bin);
-    ui.set_mfg_durum(if m.kurulu && m.yabanci { 3 } else if m.kurulu && sl { 1 } else { 0 });
+    // RTX 40/50: larp'ın yerleşik açıcısı; Rampa'nın eski DLL'i de "açık" sayılır (oyun açılırken yerleşiğe geçer)
+    let yerlesik = baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy();
+    ui.set_mfg_yerlesik(yerlesik);
+    let acik = if yerlesik { mfg::yerlesik(&bin) || (m.kurulu && !m.yabanci) } else { m.kurulu && sl };
+    ui.set_mfg_durum(if m.kurulu && m.yabanci { 3 } else if acik { 1 } else { 0 });
     ui.set_mfg_surum(m.surum.into());
     let f = p.ayar_dosyasi();
     let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "3x" | "4x")
         && grafik::deger(&f, "frame_generator") == "dlss"
         && grafik::deger(&f, "upscaler") == "dlss";
-    ui.set_mfg_3x_hazir(m.kurulu && hazir);
+    ui.set_mfg_3x_hazir((m.kurulu || acik) && hazir);
 }
 
 /// HelixSR FG için kart: 0 RTX 20/30, 1 RTX 40/50 (larp'ın kendi DLSS kare üretimi var), 2 NVIDIA RTX değil.
@@ -727,7 +731,12 @@ fn kontrol_baslat(ui: &AppWindow) {
     let z = ui.as_weak();
     std::thread::spawn(move || {
         let paket = dir.as_deref().and_then(Paket::ac);
-        let s = sistem::kontrol(paket.as_ref());
+        #[allow(unused_mut)]
+        let mut s = sistem::kontrol(paket.as_ref());
+        // ekran denemesi: başka bir kartın görünümü (RAMPA_TEST_KART="NVIDIA GeForce RTX 4070")
+        if let Ok(k) = std::env::var("RAMPA_TEST_KART") {
+            s.kart = k;
+        }
         ana(&z, move |ui| {
             let maddeler: Vec<Madde> = s
                 .maddeler
@@ -1064,6 +1073,15 @@ fn oyunu_baslat(ui: &AppWindow) {
             if grafik::yaz(&dosya, &[("start", "fg_backend", "default".to_string())]).is_ok() {
                 ui.set_bildirim(t!("Kare üretimi taktı Streamline'dı ama Streamline kurulu değil (FG çalışmazdı): larp'ın kendi taktına alındı.",
                                    "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
+            }
+        }
+        // RTX 40/50: Rampa'nın eskiden kurduğu dış MFG Unlocker larp'ın yerleşik açıcısını kapatır (larp bin\mfg'deki
+        // DLL'i görünce onu yükler; Discord: "MFG kullanılamıyor"): kaldır, yerleşik açıcıyı aç
+        if baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy() {
+            let m = mfg::durum(&bin);
+            if m.kurulu && !m.yabanci && mfg::yerlesik_ac(&bin).is_ok() {
+                ui.set_bildirim(t!("RTX 40/50: çoklu kare üretimi artık larp'ın kendi kilit açıcısıyla; eski mod kaldırıldı (F10 → Kare üretimi'nden 2x-6x).",
+                                   "RTX 40/50: multi frame generation now uses larp's own unlocker; the old mod was removed (F10 → Frame generation for 2x-6x).").into());
             }
         }
         // uyumsuz grafik ayarlarını oyundan önce düzelt (kare üretimi açık + ölçekleyici kapalı gibi)
@@ -1950,6 +1968,29 @@ fn mfg_kur(ui: &AppWindow) {
         kurulum_ac(ui, 1);
         return;
     };
+    // RTX 40/50: indirme yok, larp'ın yerleşik açıcısı + DLSS 3x
+    if baslat::YENI_KART.load(Ordering::Relaxed) && !dd.paket.as_ref().map_or(false, |p| p.gimzzy()) {
+        let sonuc = mfg::yerlesik_ac(&bin);
+        if let (Ok(()), Some(p)) = (&sonuc, dd.paket.as_ref()) {
+            let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
+                      ("picture", "frame_generator", "dlss".to_string())];
+            let _ = grafik::yaz(&p.ayar_dosyasi(), &kv);
+        }
+        match sonuc {
+            Ok(()) => {
+                ui.set_mfg_mesaj(t!("Açıldı: larp'ın kendi kilit açıcısı, kare üretimi DLSS 3x. Oyunda F10 → Kare üretimi'nden 2x-6x seç.",
+                                    "On: larp's own unlocker, frame generation DLSS 3x. In game, pick 2x-6x in F10 → Frame generation.").into());
+                ui.set_mfg_mesaj_hata(false);
+            }
+            Err(e) => {
+                ui.set_mfg_mesaj(e.into());
+                ui.set_mfg_mesaj_hata(true);
+            }
+        }
+        mfg_yaz(ui, &dd);
+        grafik_yaz(ui, &dd);
+        return;
+    }
     let onceki = dd.mfg_son.clone();
     let iptal = dd.indir_iptal.clone();
     drop(dd);
@@ -2581,6 +2622,7 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         }
         let Some(p) = &dd.paket else { return };
+        mfg::yerlesik_kapat(&p.dir.join("bin"));
         match mfg::kaldir(&p.dir.join("bin")) {
             Ok(()) => {
                 // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: uyumlu hale getir

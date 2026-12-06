@@ -118,9 +118,10 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
     // üstünden (mod onu ister). RTX 40/50'de larp 1.1.10+ kendi kilit açıcısını kullanır: dış DLL ve Streamline
     // verilirse larp onları seçer ve yerleşik yol devre dışı kalır → yalnız LARP_MFG_UNLOCKER=1
-    if crate::mfg::durum(&bin).kurulu && YENI_KART.load(std::sync::atomic::Ordering::Relaxed) {
+    let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
+    if yeni && (crate::mfg::yerlesik(&bin) || crate::mfg::durum(&bin).kurulu) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
-    } else if crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
+    } else if !yeni && crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));

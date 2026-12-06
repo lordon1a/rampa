@@ -244,6 +244,7 @@ export component AppWindow inherits Window {
     in property <string> mfg-mesaj;
     in property <bool> mfg-mesaj-hata;
     in property <bool> mfg-3x-hazir;
+    in property <bool> mfg-yerlesik;
     callback mfg-kur();
     callback mfg-kaldir();
     callback mfg-3x();
@@ -771,7 +772,7 @@ export component AppWindow inherits Window {
         yalniz-larp: !port-ozel; oyun-acik: oyun-acik;
         mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
-        mfg-3x-hazir: mfg-3x-hazir;
+        mfg-3x-hazir: mfg-3x-hazir; mfg-yerlesik: mfg-yerlesik;
         mfg-kur => { root.mfg-kur(); } mfg-kaldir => { root.mfg-kaldir(); } mfg-3x => { root.mfg-3x(); }
         helix-durum: helix-durum; helix-surum: helix-surum; helix-son: helix-son; helix-uygun: helix-uygun;
         helix-suruyor: helix-suruyor; helix-ilerleme: helix-ilerleme; helix-mesaj: helix-mesaj; helix-mesaj-hata: helix-mesaj-hata;

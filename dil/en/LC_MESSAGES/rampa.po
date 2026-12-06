@@ -730,3 +730,21 @@ msgstr "✓ DLSS frame generation on"
 
 msgid "HelixSR: lonewolf0622'nin ücretsiz modu. Rampa onu resmi sayfasından indirir."
 msgstr "HelixSR: a free mod by lonewolf0622. Rampa downloads it from its official page."
+
+msgid "AÇIK · LARP'IN KENDİSİ"
+msgstr "ON · LARP'S OWN"
+
+msgid "KAPALI"
+msgstr "OFF"
+
+msgid "RTX 40/50'de indirme yok: Rampa larp'ın kendi kilit açıcısını açar."
+msgstr "Nothing to download on RTX 40/50: Rampa turns on larp's own unlocker."
+
+msgid "RTX 40/50: larp'ın kendi kilit açıcısı, dış mod gerekmez. Kapatınca kare üretimi larp'ın normal hâline döner."
+msgstr "RTX 40/50: larp's own unlocker, no outside mod needed. Turning it off puts frame generation back to larp's normal."
+
+msgid "KAPAT"
+msgstr "TURN OFF"
+
+msgid "TEK TIKLA AÇ"
+msgstr "TURN ON"

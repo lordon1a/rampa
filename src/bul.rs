@@ -128,7 +128,7 @@ fn zip_surumu(zip: &Path) -> String {
             let i = l.find("larp ")? + 5;
             return l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"));
         }
-        ilk_satir(&mut z, "build.txt")?.split_whitespace().nth(1).map(str::to_string)
+        crate::larp::build_surumu(&ilk_satir(&mut z, "build.txt")?)
     };
     oku().unwrap_or_else(|| "?".into())
 }

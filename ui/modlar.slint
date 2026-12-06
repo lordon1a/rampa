@@ -18,6 +18,7 @@ export component ModlarSayfa inherits Rectangle {
     in property <string> mfg-mesaj;
     in property <bool> mfg-mesaj-hata;
     in property <bool> mfg-3x-hazir;           // kurulu ve kare üretimi zaten DLSS 3x/4x
+    in property <bool> mfg-yerlesik;           // RTX 40/50: indirme yok, larp'ın kendi kilit açıcısı açılır/kapanır
     callback mfg-kur();
     callback mfg-kaldir();
     callback mfg-3x();
@@ -61,10 +62,11 @@ export component ModlarSayfa inherits Rectangle {
         Text { x: 106px; y: 26px; text: "MFG Unlocker"; font-family: T.sayi; font-size: 28px; font-weight: 700; color: white; }
         HorizontalLayout { x: 106px; y: 62px; height: 22px; spacing: 8px; alignment: start;
             for r in [
-                { m: mfg-durum == 1 ? @tr("KURULU · {}", mfg-surum) : mfg-durum == 3 ? @tr("PAKETLE GELDİ") : @tr("KURULU DEĞİL"),
+                { m: mfg-yerlesik && mfg-durum != 3 ? (mfg-durum == 1 ? @tr("AÇIK · LARP'IN KENDİSİ") : @tr("KAPALI"))
+                   : mfg-durum == 1 ? @tr("KURULU · {}", mfg-surum) : mfg-durum == 3 ? @tr("PAKETLE GELDİ") : @tr("KURULU DEĞİL"),
                   c: mfg-durum == 1 || mfg-durum == 3 ? T.yesil : T.sonuk },
                 { m: @tr("DENEYSEL"), c: T.amber },
-                { m: mfg-son != "" ? @tr("SON SÜRÜM {}", mfg-son) : "", c: T.sonuk }]: Rectangle {
+                { m: mfg-son != "" && !mfg-yerlesik ? @tr("SON SÜRÜM {}", mfg-son) : "", c: T.sonuk }]: Rectangle {
                 visible: r.m != "";
                 width: r.m == "" ? 0 : rt.preferred-width + 16px; border-radius: 11px; background: r.c.with-alpha(0.12);
                 border-width: 1px; border-color: r.c.with-alpha(0.35);
@@ -75,7 +77,8 @@ export component ModlarSayfa inherits Rectangle {
             text: @tr("NVIDIA'nın 3x ve 4x kare üretimi normalde yalnız RTX 50'de açık. Bu topluluk modu onu RTX 20, 30 ve 40'ta da açmayı dener: aynı kartla ekranda daha akıcı görüntü."); }
         // nasıl çalışır: üç adım
         for a[i] in [
-            { n: "1", m: @tr("Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar.") },
+            { n: "1", m: mfg-yerlesik ? @tr("RTX 40/50'de indirme yok: Rampa larp'ın kendi kilit açıcısını açar.")
+                                      : @tr("Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar.") },
             { n: "2", m: @tr("\"DLSS 3x'e geç\" kare üretimini DLSS 3x yapar (ölçekleyici de DLSS olur).") },
             { n: "3", m: @tr("RTX 20/30: oyunda Backspace modun menüsünü açar. RTX 40/50: larp'ın kendisi açar, F10 → Kare üretimi'nden 2x-6x seç.") }]: Rectangle {
             x: 26px; y: 178px + i * 40px; width: parent.width - 52px; height: 34px;
@@ -93,6 +96,7 @@ export component ModlarSayfa inherits Rectangle {
                  : mfg-uygun == 2 ? @tr("Ekran kartın NVIDIA RTX değil ({}). Bu mod yalnız RTX 20-40 için; senin kartında FSR kare üretimi kullan.", mfg-kart)
                  : mfg-uygun == 1 ? @tr("Kartın RTX 50 ({}): 3x ve 4x zaten açık, bu moda gerek yok. Grafik'ten kare üretimini 3x ya da 4x yapman yeterli.", mfg-kart)
                  : mfg-durum == 3 ? @tr("Bu larp paketi MFG Unlocker'la geliyor. Rampa oyunu onunla başlatır; kaldırmak ya da güncellemek paketin işi.")
+                 : mfg-yerlesik ? @tr("RTX 40/50: larp'ın kendi kilit açıcısı, dış mod gerekmez. Kapatınca kare üretimi larp'ın normal hâline döner.")
                  : @tr("Deneysel: larp DLSS'i kendi yoluyla çalıştırıyor, mod her sürümde tutmayabilir. Görüntü bozulur ya da oyun çökerse buradan kaldır, her şey eski haline döner.");
         }
         // tuşlar
@@ -101,13 +105,14 @@ export component ModlarSayfa inherits Rectangle {
             BuyukTus {
                 height: 50px; yazi: 14px;
                 metin: mfg-suruyor ? @tr("İNDİRİLİYOR · %{}", round(mfg-ilerleme * 100))
+                     : mfg-yerlesik ? (mfg-durum == 1 ? @tr("KAPAT") : @tr("TEK TIKLA AÇ"))
                      : mfg-durum == 1 ? (mfg-son != "" && mfg-son != mfg-surum ? @tr("GÜNCELLE") : @tr("KALDIR"))
                      : @tr("TEK TIKLA KUR");
                 visible: mfg-durum != 3;
                 etkin: !mfg-suruyor && !oyun-acik && yalniz-larp && (mfg-uygun == 0 || mfg-durum == 1);
-                tik => { if mfg-durum == 1 && !(mfg-son != "" && mfg-son != mfg-surum) { mfg-kaldir(); } else { mfg-kur(); } }
+                tik => { if mfg-durum == 1 && (mfg-yerlesik || !(mfg-son != "" && mfg-son != mfg-surum)) { mfg-kaldir(); } else { mfg-kur(); } }
             }
-            if mfg-durum == 1 && mfg-son != "" && mfg-son != mfg-surum: VerticalLayout { alignment: center;
+            if mfg-durum == 1 && !mfg-yerlesik && mfg-son != "" && mfg-son != mfg-surum: VerticalLayout { alignment: center;
                 Tus { metin: @tr("Kaldır"); tik => { mfg-kaldir(); } } }
             if mfg-durum == 1 || mfg-durum == 3: VerticalLayout { alignment: center;
                 Tus { metin: mfg-3x-hazir ? @tr("✓ DLSS 3x açık") : @tr("DLSS 3x'e geç"); dolu: !mfg-3x-hazir; renk: T.pembe-acik;

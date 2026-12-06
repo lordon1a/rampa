@@ -70,6 +70,28 @@ const IZ: &str = "rampa.txt";
 const ESKI_AD: &str = "dxgi.dll";
 const ESKI_IZ: &str = "rampa-mfg.txt";
 
+/// RTX 40/50: larp'ın yerleşik kilit açıcısı (LARP_MFG_UNLOCKER=1) açık mı. İndirme yok, yalnız bu iz.
+/// larp bin\mfg'de bir DLL görürse yerleşik yolu bırakıp dış modu yükler (apps\larp\src\mods.rs
+/// should_use_builtin_unlocker): o yüzden RTX 40/50'de Rampa DLL koymaz, eskiden koyduğunu kaldırır.
+const YERLESIK_IZ: &str = "rampa-mfg-yerlesik.txt";
+
+pub fn yerlesik(bin: &Path) -> bool {
+    bin.join(YERLESIK_IZ).is_file()
+}
+
+/// Yerleşik kilit açıcıyı açar; Rampa'nın eskiden kurduğu dış DLL'i (larp'ın yerleşik yolunu kapatır) kaldırır.
+pub fn yerlesik_ac(bin: &Path) -> Result<(), String> {
+    let d = durum(bin);
+    if d.kurulu && !d.yabanci {
+        kaldir(bin)?;
+    }
+    fs::write(bin.join(YERLESIK_IZ), "larp LARP_MFG_UNLOCKER=1\r\n").map_err(|e| e.to_string())
+}
+
+pub fn yerlesik_kapat(bin: &Path) {
+    let _ = fs::remove_file(bin.join(YERLESIK_IZ));
+}
+
 pub fn dll_yolu(bin: &Path) -> std::path::PathBuf {
     bin.join(KLASOR).join(DLL)
 }
@@ -238,6 +260,27 @@ mod test {
         assert!(!bin.join(ESKI_AD).exists() && !bin.join(ESKI_IZ).exists());
         kaldir(&bin).unwrap();
         assert!(!bin.join(KLASOR).exists());
+    }
+
+    #[test]
+    fn rtx40_yerlesik_eski_dllyi_kaldirir() {
+        // RTX 40/50: Rampa'nın eskiden kurduğu DLL larp'ın yerleşik açıcısını kapatıyordu → kaldırılır, iz kalır
+        let d = klasor("yerlesik");
+        let bin = d.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let zip = d.join("m.zip");
+        zip_yaz(&zip, "MFGUnlocker.dll", b"MZ sahte dll");
+        kur(&zip, &bin, "v1.7.3").unwrap();
+        assert!(!yerlesik(&bin));
+        yerlesik_ac(&bin).unwrap();
+        assert!(yerlesik(&bin) && !dll_yolu(&bin).exists() && !bin.join(KLASOR).exists());
+        yerlesik_kapat(&bin);
+        assert!(!yerlesik(&bin));
+        // paketle gelen DLL'e dokunulmaz
+        fs::create_dir_all(bin.join(KLASOR)).unwrap();
+        fs::write(dll_yolu(&bin), b"MZ paketin").unwrap();
+        yerlesik_ac(&bin).unwrap();
+        assert_eq!(fs::read(dll_yolu(&bin)).unwrap(), b"MZ paketin");
     }
 
     #[test]

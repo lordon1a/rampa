@@ -22,6 +22,14 @@ pub struct Paket {
     pub dir: PathBuf,
 }
 
+/// BUILD.txt ilk satırındaki sürüm: "larp v1.1.6 [Windows NVIDIA / Stable] …" ve 1.1.12'den beri
+/// "Larp Community Enhanced Fork v1.1.12 (Windows NVIDIA)" → "v1.1.12" (rakamla başlayan ilk v…).
+pub fn build_surumu(ilk: &str) -> Option<String> {
+    ilk.split_whitespace()
+        .find(|t| (t.starts_with('v') || t.starts_with('V')) && t[1..].starts_with(|c: char| c.is_ascii_digit()))
+        .map(|t| format!("v{}", t[1..].trim_end_matches(|c: char| !c.is_ascii_alphanumeric())))
+}
+
 impl Paket {
     /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı.
     pub fn ac(dir: &Path) -> Option<Paket> {
@@ -43,7 +51,7 @@ impl Paket {
         }
         fs::read_to_string(self.dir.join("BUILD.txt"))
             .ok()
-            .and_then(|s| s.split_whitespace().nth(1).map(str::to_string))
+            .and_then(|s| build_surumu(s.lines().next().unwrap_or("")))
             .unwrap_or_else(|| "?".into())
     }
 
@@ -281,6 +289,15 @@ pub fn oyun_klasoru_mu(d: &Path) -> bool {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn build_surumu_eski_ve_yeni_bicim() {
+        assert_eq!(build_surumu("larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - x").as_deref(), Some("v1.1.6"));
+        assert_eq!(build_surumu("Larp Community Enhanced Fork v1.1.12 (Windows NVIDIA)").as_deref(), Some("v1.1.12"));
+        assert_eq!(build_surumu("larp v1.1.11-amd [Windows AMD]").as_deref(), Some("v1.1.11-amd"));
+        assert_eq!(build_surumu("Larp vendor build"), None);
+        assert!(crate::indir::yeni_mi("v1.1.12", "v1.1.11") && !crate::indir::yeni_mi("v1.1.12", "v1.1.12"));
+    }
 
     fn gecici(ad: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rampa-test-{ad}-{}", std::process::id()));

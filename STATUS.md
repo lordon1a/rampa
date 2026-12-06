@@ -1,5 +1,18 @@
 # Rampa — STATUS
 
+## v0.3.9 (06.12 21:20) — Discord mehmett: RTX 40'ta "MFG kullanılamıyor"; larp 1.1.12 BUILD.txt
+- MFG, RTX 40/50: Rampa artık dış MFG Unlocker indirmez; "Tek tıkla aç" yalnız larp'ın yerleşik açıcısını açar
+  (iz binampa-mfg-yerlesik.txt → LARP_MFG_UNLOCKER=1) + DLSS 3x. Kök: larp bin\mfg'de DLL görünce yerleşik yolu
+  bırakıp dış modu yüklüyor (mods.rs should_use_builtin_unlocker); Rampa RTX 40'ta da DLL kuruyordu. Oyun açılırken
+  Rampa'nın eski DLL'i kaldırılıp yerleşiğe geçilir (bildirimle). Gimzzy'ye dokunulmaz. Test rtx40_yerlesik_eski_dllyi_kaldirir,
+  ekran RAMPA_TEST_KART="NVIDIA GeForce RTX 4070" (ekran_mfg40.png).
+- larp 1.1.12 BUILD.txt "Larp Community Enhanced Fork v1.1.12 (…)": Rampa sürümü "Community" okuyordu (rozet yanlış,
+  güncelleme denetimi bozulurdu). build_surumu ilk v+rakam parçasını alır (paket + zip). Ekranda v1.1.12, yeniden indirme yok.
+- Yan kanıt: sahte pakette otomatik larp güncellemesi 1.1.11 → 1.1.12'yi kurdu, bin\shader-replace
+vidia-od dahil.
+- Shader belleği: Rampa larp'ın kendi "larp.exe nv-profile --mb 1024" komutunu yönetici izniyle çalıştırır (larp belgesi
+  2048 genel, 1024 8 GB için der). Değişmedi.
+
 ## v0.3.8 (06.12 21:10) — larp v1.1.12 uyumu
 - larp 1.1.12 F10 → Controls'a profil (Modern/Classic/Custom), walk/horn/radio_wheel/headlights ve başka ayarlar
   ekledi; Rampa Tuşlar'da bir şey değişince controls.ini'yi baştan yazıp bunları siliyordu. Artık yalnız kendi
