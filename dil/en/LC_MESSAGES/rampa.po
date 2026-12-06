@@ -567,3 +567,81 @@ msgstr "Having trouble?"
 
 msgid "En çok sorulanlar burada. Rampa her birinde senin bilgisayarına ve ayarlarına baktı; yeşil olanlarda sorun görmedi."
 msgstr "The most common questions. Rampa checked your PC and settings for each one; green means it found no problem."
+
+msgid "MODLAR"
+msgstr "MODS"
+
+msgid "Tek tıkla kur, tek tıkla kaldır."
+msgstr "One click to install, one to remove."
+
+msgid "Rampa her modu kendi resmi sayfasından indirir ve doğrular. Oyun dosyasına dokunmaz; mod larp'ın klasörüne gider, kaldırınca iz bırakmaz."
+msgstr "Rampa downloads every mod from its official page and verifies it. Game files stay untouched; the mod goes into larp's folder and leaves nothing behind when removed."
+
+msgid "KURULU DEĞİL"
+msgstr "NOT INSTALLED"
+
+msgid "DENEYSEL"
+msgstr "EXPERIMENTAL"
+
+msgid "SON SÜRÜM {}"
+msgstr "LATEST {}"
+
+msgid "NVIDIA'nın 3x ve 4x kare üretimi normalde yalnız RTX 50'de açık. Bu topluluk modu onu RTX 20, 30 ve 40'ta da açmayı dener: aynı kartla ekranda daha akıcı görüntü."
+msgstr "NVIDIA's 3x and 4x frame generation is normally RTX 50 only. This community mod tries to unlock it on RTX 20, 30 and 40 too: a smoother picture from the same card."
+
+msgid "Rampa modu kendi GitHub sayfasından indirir, özetini doğrular, larp'ın klasörüne koyar."
+msgstr "Rampa downloads the mod from its GitHub page, verifies it and puts it in larp's folder."
+
+msgid "\"DLSS 3x'e geç\" kare üretimini DLSS 3x yapar (ölçekleyici de DLSS olur)."
+msgstr "\"Switch to DLSS 3x\" sets frame generation to DLSS 3x (and the upscaler to DLSS)."
+
+msgid "Oyunda Backspace modun menüsünü açar: 2x-6x arası seçebilirsin."
+msgstr "In game, Backspace opens the mod's menu: pick anything from 2x to 6x."
+
+msgid "Bu mod yalnız larp ile kurulur. Başka bir port seçtin."
+msgstr "This mod installs into larp only. You chose another port."
+
+msgid "Ekran kartın NVIDIA RTX değil ({}). Bu mod yalnız RTX 20-40 için; senin kartında FSR kare üretimi kullan."
+msgstr "Your graphics card isn't an NVIDIA RTX ({}). This mod is for RTX 20-40 only; use FSR frame generation on your card."
+
+msgid "Kartın RTX 50 ({}): 3x ve 4x zaten açık, bu moda gerek yok. Grafik'ten kare üretimini 3x ya da 4x yapman yeterli."
+msgstr "Your card is an RTX 50 ({}): 3x and 4x already work, no need for this mod. Just set frame generation to 3x or 4x in Graphics."
+
+msgid "larp'ın klasöründe başka bir dxgi.dll var (ReShade gibi). Rampa üstüne yazmaz; önce onu kaldır."
+msgstr "There's another dxgi.dll in larp's folder (like ReShade). Rampa won't overwrite it; remove that one first."
+
+msgid "Deneysel: larp DLSS'i kendi yoluyla çalıştırıyor, mod her sürümde tutmayabilir. Görüntü bozulur ya da oyun çökerse buradan kaldır, her şey eski haline döner."
+msgstr "Experimental: larp runs DLSS its own way, so the mod may not work with every version. If the picture breaks or the game crashes, remove it here and everything goes back."
+
+msgid "İNDİRİLİYOR · %{}"
+msgstr "DOWNLOADING · {}%"
+
+msgid "GÜNCELLE"
+msgstr "UPDATE"
+
+msgid "KALDIR"
+msgstr "REMOVE"
+
+msgid "TEK TIKLA KUR"
+msgstr "ONE-CLICK INSTALL"
+
+msgid "Kaldır"
+msgstr "Remove"
+
+msgid "✓ DLSS 3x açık"
+msgstr "✓ DLSS 3x on"
+
+msgid "DLSS 3x'e geç"
+msgstr "Switch to DLSS 3x"
+
+msgid "Oyun açıkken kurulmaz ya da kaldırılmaz."
+msgstr "Can't install or remove while the game runs."
+
+msgid "Diğer modlar yakında."
+msgstr "More mods soon."
+
+msgid "Bir modu Rampa'ya almadan önce içine bakıp güvenli olduğundan emin oluyoruz; o yüzden acele etmiyoruz."
+msgstr "Before a mod goes into Rampa we look inside it to make sure it's safe, so we're taking our time."
+
+msgid "larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."
+msgstr "Rampa already manages larp and the Turkish patch."

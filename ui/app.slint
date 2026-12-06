@@ -213,6 +213,20 @@ export component AppWindow inherits Window {
     callback ram-yenile();
     // Rust iç kullanımı: iş parçacığından olay döngüsüne (oyun kapandı: çıkış kodu, kod var mı)
     callback oyun-bitti(int, bool);
+    // ---- MFG Unlocker (Modlar)
+    in property <int> mfg-durum;
+    in property <string> mfg-surum;
+    in property <string> mfg-son;
+    in property <int> mfg-uygun;
+    in property <string> mfg-kart;
+    in property <bool> mfg-suruyor;
+    in property <float> mfg-ilerleme;
+    in property <string> mfg-mesaj;
+    in property <bool> mfg-mesaj-hata;
+    in property <bool> mfg-3x-hazir;
+    callback mfg-kur();
+    callback mfg-kaldir();
+    callback mfg-3x();
     // dil: false Türkçe (kaynak), true İngilizce (dil/en/LC_MESSAGES/rampa.po)
     in property <bool> ingilizce;
     callback dil-sec(bool);
@@ -660,6 +674,11 @@ export component AppWindow inherits Window {
     ModlarSayfa {
         opacity: sayfa == 6 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 6; saat-ms: canli && sayfa == 6 ? saat-ms : 0;
+        yalniz-larp: !port-ozel; oyun-acik: oyun-acik;
+        mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
+        mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
+        mfg-3x-hazir: mfg-3x-hazir;
+        mfg-kur => { root.mfg-kur(); } mfg-kaldir => { root.mfg-kaldir(); } mfg-3x => { root.mfg-3x(); }
     }
     // ================= YARDIM =================
     YardimSayfa {

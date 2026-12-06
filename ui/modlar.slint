@@ -1,55 +1,149 @@
-// Modlar sayfası: şimdilik bakımda. Mod desteği güvenlik kontrolüyle birlikte gelecek.
+// Modlar sayfası: MFG Unlocker (tek tık kur/kaldır) + diğer modlar bakımda.
 
-import { T, SayfaBaslik } from "ortak.slint";
+import { T, SayfaBaslik, BuyukTus, Tus, Kutu } from "ortak.slint";
 
 export component ModlarSayfa inherits Rectangle {
     in property <bool> gorun;
     in property <float> saat-ms;
+    in property <bool> yalniz-larp: true;     // başka port seçiliyse false
+    in property <bool> oyun-acik;
+    // MFG Unlocker
+    in property <int> mfg-durum;               // 0 kurulu değil, 1 kurulu, 2 başka bir dxgi.dll var
+    in property <string> mfg-surum;            // kurulu sürüm
+    in property <string> mfg-son;              // GitHub'daki son sürüm ("" = bilinmiyor)
+    in property <int> mfg-uygun;               // 0 RTX 20/30/40, 1 RTX 50 (gerek yok), 2 NVIDIA RTX değil
+    in property <string> mfg-kart;
+    in property <bool> mfg-suruyor;
+    in property <float> mfg-ilerleme;
+    in property <string> mfg-mesaj;
+    in property <bool> mfg-mesaj-hata;
+    in property <bool> mfg-3x-hazir;           // kurulu ve kare üretimi zaten DLSS 3x/4x
+    callback mfg-kur();
+    callback mfg-kaldir();
+    callback mfg-3x();
 
+    SayfaBaslik {
+        x: 48px; y: 84px; width: 560px; gorun: gorun; baslik-boy: 44px;
+        ust: @tr("MODLAR");
+        baslik: @tr("Tek tıkla kur, tek tıkla kaldır.");
+        metin: @tr("Rampa her modu kendi resmi sayfasından indirir ve doğrular. Oyun dosyasına dokunmaz; mod larp'ın klasörüne gider, kaldırınca iz bırakmaz.");
+    }
+
+    // ---------- MFG Unlocker ----------
     Rectangle {
-        x: (parent.width - 620px) / 2; y: gorun ? 150px : 176px; width: 620px; height: 470px;
+        x: 48px; y: gorun ? 280px : 300px; width: 640px; height: 470px;
         opacity: gorun ? 1 : 0;
-        animate y { duration: 800ms; easing: T.yay; } animate opacity { duration: 450ms; }
-        border-radius: 26px;
-        background: @linear-gradient(180deg, #1a1029f0 0%, #0d0817f0 100%);
-        border-width: 1px; border-color: T.cizgi;
-        drop-shadow-blur: 40px; drop-shadow-offset-y: 18px; drop-shadow-color: #00000080;
-        // şerit: inşaat bandı (yavaşça kayar)
-        Rectangle {
-            y: 0; height: 10px; clip: true; border-radius: 0;
-            property <length> kay: Math.mod(saat-ms, 2000) / 2000 * 40px;
-            for k in 22: Rectangle {
-                x: k * 40px - 40px + parent.kay; width: 20px; height: 10px;
-                background: #ffb84d; opacity: 0.55;
+        animate y { duration: 800ms; delay: 80ms; easing: T.yay; } animate opacity { duration: 450ms; delay: 80ms; }
+        border-radius: 22px;
+        background: @linear-gradient(160deg, #1d1033f2 0%, #0d0817f2 100%);
+        border-width: 1px; border-color: mfg-durum == 1 ? #7dffb055 : T.cizgi;
+        drop-shadow-blur: 30px; drop-shadow-offset-y: 14px; drop-shadow-color: #00000070;
+
+        // simge: üst üste kareler (çoklu kare)
+        Rectangle { x: 26px; y: 24px; width: 64px; height: 64px; border-radius: 18px;
+            background: @linear-gradient(135deg, #76b90033 0%, #ff3d7826 100%); border-width: 1px; border-color: #ffffff1a;
+            for k in 3: Rectangle { x: 14px + k * 7px; y: 14px + k * 5px; width: 26px; height: 22px; border-radius: 4px;
+                background: k == 2 ? @linear-gradient(135deg, #ffd25e 0%, #ff2d75 100%) : #ffffff1c; border-width: 1px; border-color: #ffffff30; }
+        }
+        Text { x: 106px; y: 26px; text: "MFG Unlocker"; font-family: T.sayi; font-size: 28px; font-weight: 700; color: white; }
+        HorizontalLayout { x: 106px; y: 62px; height: 22px; spacing: 8px; alignment: start;
+            for r in [
+                { m: mfg-durum == 1 ? @tr("KURULU · {}", mfg-surum) : @tr("KURULU DEĞİL"), c: mfg-durum == 1 ? T.yesil : T.sonuk },
+                { m: @tr("DENEYSEL"), c: T.amber },
+                { m: mfg-son != "" ? @tr("SON SÜRÜM {}", mfg-son) : "", c: T.sonuk }]: Rectangle {
+                visible: r.m != "";
+                width: r.m == "" ? 0 : rt.preferred-width + 16px; border-radius: 11px; background: r.c.with-alpha(0.12);
+                border-width: 1px; border-color: r.c.with-alpha(0.35);
+                rt := Text { text: r.m; color: r.c; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; vertical-alignment: center; }
             }
         }
-        // anahtar simgesi
+        Text { x: 26px; y: 110px; width: parent.width - 52px; wrap: word-wrap; color: #d6c9ea; font-size: 13.5px;
+            text: @tr("NVIDIA'nın 3x ve 4x kare üretimi normalde yalnız RTX 50'de açık. Bu topluluk modu onu RTX 20, 30 ve 40'ta da açmayı dener: aynı kartla ekranda daha akıcı görüntü."); }
+        // nasıl çalışır: üç adım
+        for a[i] in [
+            { n: "1", m: @tr("Rampa modu kendi GitHub sayfasından indirir, özetini doğrular, larp'ın klasörüne koyar.") },
+            { n: "2", m: @tr("\"DLSS 3x'e geç\" kare üretimini DLSS 3x yapar (ölçekleyici de DLSS olur).") },
+            { n: "3", m: @tr("Oyunda Backspace modun menüsünü açar: 2x-6x arası seçebilirsin.") }]: Rectangle {
+            x: 26px; y: 178px + i * 40px; width: parent.width - 52px; height: 34px;
+            Rectangle { x: 0; y: 5px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff0d;
+                Text { text: a.n; color: T.pembe-acik; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
+            Text { x: 36px; width: parent.width - 36px; text: a.m; color: #cdbfe2; font-size: 12.5px; vertical-alignment: center; wrap: word-wrap; }
+        }
+        // uyarı / durum
+        Kutu {
+            x: 26px; y: 306px; width: parent.width - 52px;
+            visible: self.metin != "";
+            tur: mfg-mesaj != "" ? (mfg-mesaj-hata ? 2 : 0) : 1;
+            metin: mfg-mesaj != "" ? mfg-mesaj
+                 : !yalniz-larp ? @tr("Bu mod yalnız larp ile kurulur. Başka bir port seçtin.")
+                 : mfg-uygun == 2 ? @tr("Ekran kartın NVIDIA RTX değil ({}). Bu mod yalnız RTX 20-40 için; senin kartında FSR kare üretimi kullan.", mfg-kart)
+                 : mfg-uygun == 1 ? @tr("Kartın RTX 50 ({}): 3x ve 4x zaten açık, bu moda gerek yok. Grafik'ten kare üretimini 3x ya da 4x yapman yeterli.", mfg-kart)
+                 : mfg-durum == 2 ? @tr("larp'ın klasöründe başka bir dxgi.dll var (ReShade gibi). Rampa üstüne yazmaz; önce onu kaldır.")
+                 : @tr("Deneysel: larp DLSS'i kendi yoluyla çalıştırıyor, mod her sürümde tutmayabilir. Görüntü bozulur ya da oyun çökerse buradan kaldır, her şey eski haline döner.");
+        }
+        // tuşlar
+        HorizontalLayout {
+            x: 26px; y: parent.height - 76px; height: 50px; spacing: 12px; alignment: start;
+            BuyukTus {
+                height: 50px; yazi: 14px;
+                metin: mfg-suruyor ? @tr("İNDİRİLİYOR · %{}", round(mfg-ilerleme * 100))
+                     : mfg-durum == 1 ? (mfg-son != "" && mfg-son != mfg-surum ? @tr("GÜNCELLE") : @tr("KALDIR"))
+                     : @tr("TEK TIKLA KUR");
+                etkin: !mfg-suruyor && !oyun-acik && yalniz-larp && mfg-durum != 2 && (mfg-uygun == 0 || mfg-durum == 1);
+                tik => { if mfg-durum == 1 && !(mfg-son != "" && mfg-son != mfg-surum) { mfg-kaldir(); } else { mfg-kur(); } }
+            }
+            if mfg-durum == 1 && mfg-son != "" && mfg-son != mfg-surum: VerticalLayout { alignment: center;
+                Tus { metin: @tr("Kaldır"); tik => { mfg-kaldir(); } } }
+            if mfg-durum == 1: VerticalLayout { alignment: center;
+                Tus { metin: mfg-3x-hazir ? @tr("✓ DLSS 3x açık") : @tr("DLSS 3x'e geç"); dolu: !mfg-3x-hazir; renk: T.pembe-acik;
+                    tik => { if !mfg-3x-hazir { mfg-3x(); } } } }
+        }
+        if oyun-acik: Text { x: 26px; y: parent.height - 20px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 11px; }
+        // indirme çubuğu
+        if mfg-suruyor: Rectangle { x: 26px; y: parent.height - 18px; width: (parent.width - 52px); height: 4px; border-radius: 2px; background: #ffffff10;
+            Rectangle { x: 0; width: parent.width * mfg-ilerleme; border-radius: 2px; background: @linear-gradient(90deg, #ffd25e 0%, #ff2d75 100%); } }
+    }
+
+    // ---------- diğer modlar: bakımda ----------
+    Rectangle {
+        x: 712px; y: gorun ? 84px : 104px; width: 528px; height: 666px;
+        opacity: gorun ? 1 : 0;
+        animate y { duration: 800ms; delay: 180ms; easing: T.yay; } animate opacity { duration: 450ms; delay: 180ms; }
+        border-radius: 22px; clip: true;
+        background: @linear-gradient(180deg, #1a1029e6 0%, #0d0817e6 100%);
+        border-width: 1px; border-color: T.cizgi;
+        // şerit: inşaat bandı (yavaşça kayar)
         Rectangle {
-            x: (parent.width - 88px) / 2; y: 56px; width: 88px; height: 88px; border-radius: 24px;
+            y: 0; height: 10px; clip: true;
+            property <length> kay: Math.mod(saat-ms, 2000) / 2000 * 40px;
+            for k in 16: Rectangle { x: k * 40px - 40px + parent.kay; width: 20px; height: 10px; background: #ffb84d; opacity: 0.55; }
+        }
+        Rectangle {
+            x: (parent.width - 76px) / 2; y: 70px; width: 76px; height: 76px; border-radius: 22px;
             background: #ffb84d1a; border-width: 1px; border-color: #ffb84d55;
-            Path { width: 42px; height: 42px; viewbox-width: 24; viewbox-height: 24;
+            Path { width: 36px; height: 36px; viewbox-width: 24; viewbox-height: 24;
                 commands: "M14.5 5.5 A4 4 0 0 0 19 11 L12 18 A2.1 2.1 0 0 1 9 15 L16 8 A4 4 0 0 0 14.5 5.5 Z M5 19 L3 21";
                 stroke: T.amber; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
         }
-        Text { y: 168px; width: parent.width; horizontal-alignment: center; text: @tr("BAKIMDA");
+        Text { y: 172px; width: parent.width; horizontal-alignment: center; text: @tr("BAKIMDA");
             color: T.amber; font-size: 12px; font-weight: 700; letter-spacing: 4px; }
-        Text { y: 192px; width: parent.width; horizontal-alignment: center; text: @tr("Modlar yakında.");
-            font-family: T.sayi; font-size: 40px; font-weight: 700; color: white; }
-        Text { x: 60px; y: 252px; width: parent.width - 120px; horizontal-alignment: center; wrap: word-wrap;
-            color: #d6c9ea; font-size: 14px;
-            text: @tr("Mod desteği hazırlanıyor. Bir modu Rampa'ya almadan önce içine bakıp güvenli olduğundan emin olacağız; o yüzden acele etmiyoruz."); }
-        HorizontalLayout {
-            x: 60px; y: 340px; width: parent.width - 120px; height: 64px; spacing: 12px;
+        Text { y: 196px; width: parent.width; horizontal-alignment: center; text: @tr("Diğer modlar yakında.");
+            font-family: T.sayi; font-size: 32px; font-weight: 700; color: white; }
+        Text { x: 44px; y: 252px; width: parent.width - 88px; horizontal-alignment: center; wrap: word-wrap;
+            color: #d6c9ea; font-size: 13.5px;
+            text: @tr("Bir modu Rampa'ya almadan önce içine bakıp güvenli olduğundan emin oluyoruz; o yüzden acele etmiyoruz."); }
+        VerticalLayout {
+            x: 44px; y: 340px; width: parent.width - 88px; spacing: 10px;
             for o in [{ a: @tr("Mod listesi"), b: @tr("denenmiş modlar") }, { a: @tr("Tek tık kur"), b: @tr("ve tek tık kaldır") },
                       { a: @tr("Güvenlik"), b: @tr("her mod incelenir") }]: Rectangle {
-                border-radius: 14px; background: #ffffff07; border-width: 1px; border-color: #ffffff12;
+                height: 58px; border-radius: 14px; background: #ffffff07; border-width: 1px; border-color: #ffffff12;
                 VerticalLayout { alignment: center; spacing: 3px;
                     Text { text: o.a; horizontal-alignment: center; color: white; font-size: 13.5px; font-weight: 700; }
                     Text { text: o.b; horizontal-alignment: center; color: T.sonuk; font-size: 11.5px; }
                 }
             }
         }
-        Text { y: 428px; width: parent.width; horizontal-alignment: center; color: T.sonuk; font-size: 11.5px;
-            text: @tr("Şimdilik modsuz oyna: larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."); }
+        Text { y: parent.height - 40px; width: parent.width; horizontal-alignment: center; color: T.sonuk; font-size: 11.5px;
+            text: @tr("larp'ı ve Türkçe yamayı Rampa zaten yönetiyor."); }
     }
 }

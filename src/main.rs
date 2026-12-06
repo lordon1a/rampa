@@ -11,6 +11,7 @@ mod guncelle;
 mod indir;
 mod larp;
 mod larp_indir;
+mod mfg;
 mod rapor;
 mod sistem;
 mod tablo;
@@ -158,6 +159,8 @@ struct Durum {
     on_kapat: Vec<String>,
     /// onay penceresinin işi
     onay: Option<String>,
+    /// MFG Unlocker'ın GitHub'daki son sürümü
+    mfg_son: Option<indir::Surum>,
 }
 
 thread_local! {
@@ -181,7 +184,46 @@ fn ana(z: &slint::Weak<AppWindow>, f: impl FnOnce(AppWindow) + Send + 'static) {
 }
 
 fn kart_turu(d: &Durum) -> grafik::Kart {
-    d.bilgi.as_ref().map(|b| grafik::kart_turu(&b.kart)).unwrap_or(grafik::Kart::Rtx)
+    let k = d.bilgi.as_ref().map(|b| grafik::kart_turu(&b.kart)).unwrap_or(grafik::Kart::Rtx);
+    // MFG Unlocker kuruluysa RTX 20/30'da da DLSS kare üretimi seçilebilir: "uyumsuz" deyip FSR'a çevirme
+    if k == grafik::Kart::Rtx && mfg_kurulu(d) { grafik::Kart::RtxYeni } else { k }
+}
+
+fn mfg_kurulu(d: &Durum) -> bool {
+    d.ayar.port == Port::Larp && d.paket.as_ref().map_or(false, |p| mfg::durum(&p.dir.join("bin")).kurulu)
+}
+
+/// MFG Unlocker için kart: 0 RTX 20/30/40, 1 RTX 50 (gerek yok), 2 NVIDIA RTX değil.
+fn mfg_uygun(kart: &str) -> i32 {
+    let k = kart.to_ascii_uppercase();
+    if !k.contains("RTX") || k.contains("QUADRO") && !k.contains("RTX") {
+        return 2;
+    }
+    let sayi: String = k.split("RTX").nth(1).unwrap_or("").trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+    match sayi.parse::<u32>() {
+        Ok(n) if (5000..6000).contains(&n) || (50..60).contains(&(n / 100)) => 1,
+        _ => 0,
+    }
+}
+
+fn mfg_yaz(ui: &AppWindow, d: &Durum) {
+    let kart = d.bilgi.as_ref().map(|b| b.kart.clone()).unwrap_or_default();
+    ui.set_mfg_kart(kart.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", " Laptop").into());
+    ui.set_mfg_uygun(if kart.is_empty() { 0 } else { mfg_uygun(&kart) });
+    ui.set_mfg_son(d.mfg_son.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default().into());
+    let Some(p) = d.paket.as_ref().filter(|_| d.ayar.port == Port::Larp) else {
+        ui.set_mfg_durum(0);
+        ui.set_mfg_3x_hazir(false);
+        return;
+    };
+    let m = mfg::durum(&p.dir.join("bin"));
+    ui.set_mfg_durum(if m.kurulu { 1 } else if m.yabanci { 2 } else { 0 });
+    ui.set_mfg_surum(m.surum.into());
+    let f = p.ayar_dosyasi();
+    let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "3x" | "4x")
+        && grafik::deger(&f, "frame_generator") == "dlss"
+        && grafik::deger(&f, "upscaler") == "dlss";
+    ui.set_mfg_3x_hazir(m.kurulu && hazir);
 }
 
 fn vram(d: &Durum) -> f32 {
@@ -333,7 +375,17 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     };
     let dosya = p.ayar_dosyasi();
     let satirlar = grafik::satirlar(&dosya);
-    let kare = baslat::secenekler(&p.dir).kare_hizi;
+    let sec = baslat::secenekler(&p.dir);
+    let kare = sec.kare_hizi.clone();
+    let vram_satir = GrafikSatir {
+        anahtar: "rampa_vram".into(),
+        ad: t!("Kart belleği sınırı", "Graphics memory limit").into(),
+        aciklama: t!("Kartın dolup oyun takılıyorsa kartının boyutunu seç.",
+                     "If your card fills up and the game stutters, pick its size.").into(),
+        deger: baslat::vram_adi(&sec.akis_butcesi).into(),
+        farkli: sec.akis_butcesi != "default",
+        baslik: false,
+    };
     let kare_satir = GrafikSatir {
         anahtar: "rampa_kare".into(),
         ad: t!("Kare sınırı", "Frame-rate cap").into(),
@@ -350,7 +402,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
         farkli: s.deger != "default",
         baslik: false,
     };
-    let mut ana = vec![kare_satir.clone()];
+    let mut ana = vec![kare_satir.clone(), vram_satir.clone()];
     for k in grafik::ANA {
         if let Some(s) = satirlar.iter().find(|s| s.anahtar == *k) {
             ana.push(satir(s));
@@ -363,6 +415,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
                                deger: "".into(), farkli: false, baslik: true });
         if gi == 0 {
             tum.push(kare_satir.clone());
+            tum.push(vram_satir.clone());
         }
         tum.extend(satirlar.iter().filter(|s| s.grup as usize == gi).map(satir));
     }
@@ -919,6 +972,22 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
         let i = v.iter().position(|x| x == simdi).unwrap_or(0) as i32;
         v[((i + yon).rem_euclid(v.len() as i32)) as usize].clone()
     };
+    if anahtar == "rampa_vram" {
+        let v: Vec<String> = baslat::VRAM_SINIR.iter().map(|(_, b)| b.to_string()).collect();
+        let yeni = dondur(&v, &baslat::secenekler(&p.dir).akis_butcesi);
+        let _ = baslat::secenek_yaz(&p.dir, "stream_budget", &yeni);
+        let kart = vram(&dd);
+        let ek = match baslat::VRAM_SINIR.iter().find(|(_, b)| *b == yeni) {
+            Some((g, _)) if *g > 0 && kart > 0.0 && (*g as f32) > kart + 0.5 =>
+                t!(" Dikkat: kartın {:.0} GB, bu sınır kartından büyük.", " Note: your card has {:.0} GB, this limit is bigger than your card.", kart),
+            _ => String::new(),
+        };
+        ui.set_grafik_mesaj(t!("Kart belleği sınırı: {}. Oyunu bir sonraki açışında geçerli.{}", "Graphics memory limit: {}. Applies the next time you start the game.{}",
+                               baslat::vram_adi(&yeni), ek).into());
+        ui.set_grafik_mesaj_hata(!ek.is_empty());
+        grafik_yaz(ui, &dd);
+        return;
+    }
     if anahtar == "rampa_kare" {
         let v: Vec<String> = ["30", "40", "60"].iter().map(|s| s.to_string()).collect();
         let yeni = dondur(&v, &baslat::secenekler(&p.dir).kare_hizi);
@@ -1140,9 +1209,9 @@ fn optimize(ui: &AppWindow) {
         // 3) akış bütçesi: kart belleği azsa
         if b.vram_gb > 0.0 && b.vram_gb < 7.5 {
             if baslat::secenekler(&dir).akis_butcesi == "default" {
-                let mb = if b.vram_gb < 5.5 { "2000" } else { "3000" };
+                let mb = baslat::vram_oneri(b.vram_gb);
                 let _ = baslat::secenek_yaz(&dir, "stream_budget", mb);
-                adim.push((0, t!("Kart belleği az: akış bütçesi {} MB yapıldı", "Low graphics memory: stream budget set to {} MB", mb)));
+                adim.push((0, t!("Kart belleği az: kart belleği sınırı {} yapıldı", "Low graphics memory: memory limit set to {}", baslat::vram_adi(mb))));
             } else {
                 adim.push((3, t!("Akış bütçesi zaten ayarlı", "Stream budget already set")));
             }
@@ -1201,6 +1270,7 @@ fn gunc_denetle(ui: &AppWindow) {
     std::thread::spawn(move || {
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
+        let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
         ana(&z, move |ui| {
             let d = durum();
             let mut dd = d.borrow_mut();
@@ -1225,12 +1295,15 @@ fn gunc_denetle(ui: &AppWindow) {
                 Err(e) => hata = e,
             }
             ui.set_gunc_durum(hata.into());
+            dd.mfg_son = m;
+            mfg_yaz(&ui, &dd);
             // uçtan uca deneme: RAMPA_TEST_GUNCELLE=rampa|larp bulunan güncellemeyi kendisi kurar
             let rampa_var = dd.rampa_surum.is_some();
             drop(dd);
             match std::env::var("RAMPA_TEST_GUNCELLE").as_deref() {
                 Ok("rampa") if rampa_var => rampa_guncelle(&ui),
                 Ok("larp") if !ui.get_larp_yeni().is_empty() => larp_guncelle(&ui),
+                _ if std::env::var_os("RAMPA_TEST_MFG").is_some() => mfg_kur(&ui),
                 _ => {}
             }
         });
@@ -1418,6 +1491,74 @@ fn kurulum_indir(ui: &AppWindow) {
     });
 }
 
+/// MFG Unlocker: resmi GitHub sürümünden indir (SHA-256), larp'ın bin klasörüne kur.
+fn mfg_kur(ui: &AppWindow) {
+    let d = durum();
+    let dd = d.borrow();
+    if larp_acik() || dd.oyun_bizde {
+        ui.set_mfg_mesaj(t!("Önce oyunu kapat.", "Close the game first.").into());
+        ui.set_mfg_mesaj_hata(true);
+        return;
+    }
+    let Some(bin) = dd.paket.as_ref().map(|p| p.dir.join("bin")) else {
+        kurulum_ac(ui, 1);
+        return;
+    };
+    let onceki = dd.mfg_son.clone();
+    let iptal = dd.indir_iptal.clone();
+    drop(dd);
+    iptal.store(false, Ordering::Relaxed);
+    ui.set_mfg_suruyor(true);
+    ui.set_mfg_ilerleme(0.0);
+    ui.set_mfg_mesaj("".into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        let sonuc = (|| -> Result<String, String> {
+            let s = match onceki { Some(s) => s, None => indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME")? };
+            let v = mfg::varlik(&s).ok_or_else(|| t!("MFG Unlocker sürümünde zip yok.", "No zip in the MFG Unlocker release."))?;
+            let mut son = Instant::now();
+            let zip = indir::indir(v, &indir::indirme_dir(), |al, top| {
+                if son.elapsed() < Duration::from_millis(100) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                ana(&z2, move |ui| ui.set_mfg_ilerleme(if top > 0 { al as f32 / top as f32 } else { 0.0 }));
+            }, || iptal.load(Ordering::Relaxed))?;
+            let r = mfg::kur(&zip, &bin, &s.tag_name);
+            let _ = std::fs::remove_file(&zip);
+            r.map(|_| s.tag_name)
+        })();
+        ana(&z, move |ui| {
+            ui.set_mfg_suruyor(false);
+            match sonuc {
+                Ok(tag) => {
+                    ui.set_mfg_mesaj(t!("MFG Unlocker {} kuruldu. Şimdi \"DLSS 3x'e geç\"e bas, sonra oyunu aç.", "MFG Unlocker {} installed. Now press \"Switch to DLSS 3x\", then start the game.", tag).into());
+                    ui.set_mfg_mesaj_hata(false);
+                }
+                Err(e) => {
+                    ui.set_mfg_mesaj(e.into());
+                    ui.set_mfg_mesaj_hata(true);
+                }
+            }
+            let d = durum();
+            let dd = d.borrow();
+            mfg_yaz(&ui, &dd);
+            grafik_yaz(&ui, &dd);
+            // uçtan uca deneme: RAMPA_TEST_MFG=kaldir kurduktan sonra kaldırır
+            if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur-kaldir") {
+                drop(dd);
+                let z = ui.as_weak();
+                slint::Timer::single_shot(Duration::from_secs(3), move || {
+                    if let Some(ui) = z.upgrade() {
+                        ui.invoke_mfg_kaldir();
+                    }
+                });
+            }
+        });
+    });
+}
+
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
     let Some(dir) = d.borrow().paket.as_ref().map(|p| p.dir.clone()) else { return };
@@ -1553,6 +1694,7 @@ fn main() -> Result<(), slint::PlatformError> {
         indiriyor: false,
         on_kapat: Vec::new(),
         onay: None,
+        mfg_son: None,
     }));
     DURUM.with(|x| *x.borrow_mut() = Some(d.clone()));
 
@@ -1740,6 +1882,7 @@ fn main() -> Result<(), slint::PlatformError> {
             2 => grafik_yaz(&ui, &dd),
             3 => tus_yaz(&ui, &dd),
             5 => rapor_yaz(&ui, &dd),
+            6 => mfg_yaz(&ui, &dd),
             7 => yardim_yaz(&ui, &dd),
             _ => {}
         }
@@ -1862,6 +2005,57 @@ fn main() -> Result<(), slint::PlatformError> {
     bagla!(on_rampa_yeniden, |ui| { rampa_yeniden(&ui); });
     bagla!(on_larp_guncelle, |ui| { larp_guncelle(&ui); });
     bagla!(on_paket_hazirla, |ui| { paket_hazirla(&ui); });
+
+    // ---------- MFG Unlocker
+    bagla!(on_mfg_kur, |ui| { mfg_kur(&ui); });
+    bagla!(on_mfg_kaldir, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        if larp_acik() || dd.oyun_bizde {
+            return;
+        }
+        let Some(p) = &dd.paket else { return };
+        match mfg::kaldir(&p.dir.join("bin")) {
+            Ok(()) => {
+                // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: uyumlu hale getir
+                let dosya = p.ayar_dosyasi();
+                let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
+                let _ = grafik::yaz(&dosya, &duz);
+                ui.set_mfg_mesaj(if duz.is_empty() {
+                    t!("MFG Unlocker kaldırıldı.", "MFG Unlocker removed.")
+                } else {
+                    t!("MFG Unlocker kaldırıldı; kare üretimi kartına uygun hale getirildi.", "MFG Unlocker removed; frame generation set back to what your card supports.")
+                }.into());
+                ui.set_mfg_mesaj_hata(false);
+            }
+            Err(e) => {
+                ui.set_mfg_mesaj(e.into());
+                ui.set_mfg_mesaj_hata(true);
+            }
+        }
+        mfg_yaz(&ui, &dd);
+        grafik_yaz(&ui, &dd);
+    });
+    bagla!(on_mfg_3x, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        if larp_acik() {
+            ui.set_mfg_mesaj(t!("Oyun açıkken değiştirmiyorum. Kapatınca tekrar bas.", "Not while the game runs. Press again after closing it.").into());
+            ui.set_mfg_mesaj_hata(true);
+            return;
+        }
+        let Some(p) = &dd.paket else { return };
+        let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
+                  ("picture", "frame_generator", "dlss".to_string())];
+        if grafik::yaz(&p.ayar_dosyasi(), &kv).is_ok() {
+            ui.set_mfg_mesaj(t!("Kare üretimi DLSS 3x oldu. Oyunda Backspace ile modun menüsünden 2x-6x arası seçebilirsin.",
+                                "Frame generation set to DLSS 3x. In game, Backspace opens the mod's menu for 2x to 6x.").into());
+            ui.set_mfg_mesaj_hata(false);
+        }
+        mfg_yaz(&ui, &dd);
+        grafik_yaz(&ui, &dd);
+    });
 
     // ---------- port
     bagla!(on_port_sec, |ui, ozel| {

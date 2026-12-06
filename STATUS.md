@@ -25,7 +25,20 @@ larp için Türkçe başlatıcı (PLAN.md). v0.2.0: tüm sayfalar bağlı, derle
 - Rampa kendini güncelleme (yerel sahte sürüm, gerçek anahtarla imzalı): indirildi, yerine kondu, yeni sürüm açıldı,
   rampa.old.exe silindi (silme artık 10 sn yeniden deniyor). İmzası bozuk exe reddedildi, kurulu exe değişmedi.
 
+- Gerçek larp 1.1.6 ile Rampa'dan Oyna: launch.ps1 ile aynı komut, oyun açıkken "OYUN AÇIK", kapanınca oturum kaydı ve
+  kapanış açıklaması. Bulunan hata düzeldi: sistem kontrolündeki `larp nv-profile` "oyun açık" sayılıyordu (Rampa'nın kendi
+  alt süreçleri artık sayılmaz).
+- Simge: exe'ye gömülü (araclar/simge.py, ui/img/simge.ico) ve pencere/görev çubuğu.
+- Masaüstü: pil yoksa güç satırında "şarjda" yazmaz; 4060/3060/RX 6600/GTX 1060/4070 Super tahmin testleri.
+- Kart belleği sınırı (Grafik): Sınırsız/4/6/8/10/12/16 GB → options.ini stream_budget (1500…7000 MB).
+- MFG Unlocker (Modlar): dashdogy/MFG-Unlocker resmi sürümü (SHA-256) → bin\dxgi.dll + rampa-mfg.txt izi; başka dxgi.dll
+  ezilmez/silinmez; kuruluyken RTX 20/30'da DLSS kare üretimi "uyumsuz" sayılmaz; "DLSS 3x'e geç". Gerçek GitHub'dan
+  indir-kur-kaldır akışı sahte pakette denendi. İnceleme: tek DLL, ağ kütüphanesi yok, gömülü adres yok, imzasız.
+- Testler 41/41.
+
 ## Kanıtlanmamış
+- MFG Unlocker larp içinde çalışıyor mu (larp DLSS'i Streamline'sız, doğrudan NGX ile çağırıyor; mod Streamline ister).
+  Oyunda denemek Yiğit'in onayını bekliyor (dışarıdan DLL'i oyuna yüklemek).
 - Gerçek larp ile Rampa'dan başlatma ve shader sayacı (yalnız sahte larp ile).
 - Gerçek larp denemesinde Rampa "Oyun zaten açık" dedi, oysa larp.exe yoktu: incelenmeli (sistem::surec_var).
 - fps tahmini yalnız bu PC'nin ölçümüne dayanıyor; başka donanımda sapabilir (ölçüm geldikçe kendini düzeltir).

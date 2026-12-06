@@ -236,6 +236,32 @@ pub fn derleniyor(log_dir: &Path) -> Option<u32> {
     l[..i].rsplit('(').next()?.trim().parse().ok()
 }
 
+/// Kart belleği sınırı → larp'ın akış bütçesi (MB). Bütçe, oyunun akan doku ve modeller için ayırdığı
+/// bellek; kartın geri kalanını görüntü tamponları, gölgeler ve ışın izleme kullanır (~2,5 GB). Oyunun kendi
+/// bütçesi Series X'te 6236, Series S'te 3977 MB: üstündeki bir sayı hiçbir şeyi değiştirmez.
+pub const VRAM_SINIR: [(u32, &str); 7] =
+    [(0, "default"), (4, "1500"), (6, "2500"), (8, "3500"), (10, "4500"), (12, "5500"), (16, "7000")];
+
+/// Akış bütçesinin ekrandaki adı: "Sınırsız", "8 GB", elle yazılmışsa "2000 MB".
+pub fn vram_adi(butce: &str) -> String {
+    match VRAM_SINIR.iter().find(|(_, b)| *b == butce) {
+        Some((0, _)) => t!("Sınırsız", "No limit"),
+        Some((g, _)) => format!("{g} GB"),
+        None => format!("{butce} MB"),
+    }
+}
+
+/// Kartın belleğine uyan sınır (GB). 8 GB ve üstüne sınır gerekmez.
+pub fn vram_oneri(vram_gb: f32) -> &'static str {
+    if vram_gb <= 0.0 || vram_gb >= 7.5 {
+        "default"
+    } else if vram_gb < 5.0 {
+        "1500"
+    } else {
+        "2500"
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -248,6 +274,20 @@ mod test {
         fs::write(d.join("bin").join("launch.ps1"), b"").unwrap();
         fs::write(d.join("game-dir.txt"), "C:\\Oyun\r\n").unwrap();
         (d.clone(), Paket::ac(&d).unwrap())
+    }
+
+    #[test]
+    fn vram_sinir_adlari() {
+        assert_eq!(vram_adi("default"), "Sınırsız");
+        assert_eq!(vram_adi("3500"), "8 GB");
+        assert_eq!(vram_adi("2000"), "2000 MB");
+        assert_eq!(vram_oneri(4.0), "1500");
+        assert_eq!(vram_oneri(6.0), "2500");
+        assert_eq!(vram_oneri(8.0), "default");
+        // her bütçe launch.ps1'in kabul ettiği biçimde
+        for (_, b) in VRAM_SINIR {
+            assert!(b == "default" || (b.len() <= 7 && b.parse::<u32>().unwrap() > 0));
+        }
     }
 
     #[test]
