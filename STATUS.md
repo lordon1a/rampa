@@ -1,5 +1,17 @@
 # Rampa — STATUS
 
+## v0.3.7 (06.12 20:45) — Yiğit: "helix sr fg ekle" (Discord semiadam: 3070 Ti'de 4x'e kadar)
+- Modlar: sağdaki "Bakımda" kartı yerine "HelixSR FG (deneysel)": tek tık kur/kaldır/güncelle. Kaynak lonewolf0622/HelixSR
+  son sürüm zip'i (v3.4.1, 295 MB), GitHub SHA-256 ile doğrulanır; içinden yalnız helixsr-scaler/ alınır:
+  OptiScaler.dll → bin\dxgi.dll, OptiScaler.ini (semiadam ayarları: FGInput=nvngxfg, HelixSR-FG, Dxgi=false,
+  FsrAgilitySDKUpgrade=false …), OptiScaler\ klasörü; iz binampa-helixsr.txt. larp'ın D3D12Core'una dokunmaz.
+- Kurunca larp ayarı: upscaler dlss, frame_generation 3x, frame_generator dlss. Başlatırken LARP_FG_BACKEND=ngx.
+  Kuruluyken kart RtxYeni sayılır (MVFG/FSR kuralı ezmesin); kaldırınca tutarlılık kartına göre düzeltir.
+- MFG Unlocker ile karşılıklı dışlama; başka modun dxgi.dll'i varsa kurmaz. Kart: yalnız RTX 20/30 (40/50'ye gerek yok).
+- Kanıt: 54 test (sahte zip + gerçek zip --ignored: kur/ini/kaldır, bin boş kalır); uygulama içi uçtan uca (sahte larp
+  klasörü, RAMPA_TEST_HELIX=1): indirdi, doğruladı, kurdu, settings.ini dlss 3x (ekran_helix2.png).
+- KANITLANMADI: oyunda gerçek kare üretimi (Yiğit oyundaydı); Yiğit/Discord deneyecek.
+
 ## v0.3.6 (06.12 20:05) — Yiğit: "klasik ayarı koy", "hepsini yayınla, yatıyorum"
 - Grafik: "Klasik" satırı (Ultra'nın altında): Rampa'nın yönettiği bütün anahtarlar default; Gimzzy'de ray_tracing full,
   graphics default. Seçiliyse rozet "Klasik". Ekranda görüldü (ekran_036.png), test klasik_her_seyi_varsayilana_alir.

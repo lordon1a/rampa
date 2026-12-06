@@ -120,6 +120,10 @@ fn eskiyi_temizle(bin: &Path) {
 /// İndirilmiş (özeti doğrulanmış) zip'ten MFGUnlocker.dll'yi bin\mfg'ye kurar.
 pub fn kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
     let d = durum(bin);
+    if crate::helix::durum(bin).kurulu {
+        return Err(t!("HelixSR FG kurulu: ikisi aynı anda çalışmaz. Önce HelixSR FG'yi kaldır.",
+                      "HelixSR FG is installed: the two don't work together. Remove HelixSR FG first."));
+    }
     if d.kurulu && d.yabanci {
         return Err(t!("Bu larp paketi MFG Unlocker'la geliyor; Rampa onu kullanır, yeniden kurmaya gerek yok.",
                       "This larp package comes with MFG Unlocker; Rampa uses it, no need to install again."));

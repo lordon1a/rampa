@@ -696,3 +696,37 @@ msgstr "Classic"
 
 msgid "Oyunun kendi ayarları: Rampa hiçbir grafik ayarına dokunmaz."
 msgstr "The game's own settings: Rampa touches no graphics setting."
+
+
+msgid "RTX 20 ve 30 için çoklu kare üretimi. larp'ın DLSS kare üretimi isteğini HelixSR'ın kendi kare üreticisi karşılar. Discord'da denendi: 3x, FSR'ın 2x'inden akıcı; 4x'te biraz gölgelenme oluyor."
+msgstr "Multi frame generation for RTX 20 and 30. HelixSR's own frame generator answers larp's DLSS frame generation request. Tested on Discord: 3x is smoother than FSR 2x; 4x shows a little ghosting."
+
+msgid "Rampa HelixSR'ı resmi GitHub sayfasından indirir, doğrular; yalnız kare üretimi kısmını larp'ın klasörüne koyar."
+msgstr "Rampa downloads HelixSR from its official GitHub page, verifies it and puts only the frame generation part in larp's folder."
+
+msgid "Kurunca kare üretimini DLSS 3x yapar. MFG Unlocker'la aynı anda kurulmaz."
+msgstr "Installing sets frame generation to DLSS 3x. It can't be installed alongside MFG Unlocker."
+
+msgid "Oyunda F10 → Kare üretimi'nden 2x-4x dene. 3x en dengelisi."
+msgstr "In game, try 2x to 4x in F10 → Frame generation. 3x is the best balance."
+
+msgid "Ekran kartın NVIDIA RTX değil ({}). Bu mod RTX 20 ve 30 için; senin kartında FSR kare üretimi kullan."
+msgstr "Your graphics card isn't an NVIDIA RTX ({}). This mod is for RTX 20 and 30; use FSR frame generation on your card."
+
+msgid "Kartın RTX 40/50 ({}): larp'ın kendi DLSS kare üretimi var, bu moda gerek yok."
+msgstr "Your card is an RTX 40/50 ({}): larp has its own DLSS frame generation, no need for this mod."
+
+msgid "larp'ın bin klasöründe başka bir modun dxgi.dll'i var. Onu kaldırmadan HelixSR kurulmaz."
+msgstr "There's another mod's dxgi.dll in larp's bin folder. HelixSR can't be installed until it's removed."
+
+msgid "MFG Unlocker kurulu. İkisi aynı anda çalışmaz: HelixSR'ı denemek için soldan MFG Unlocker'ı kaldır."
+msgstr "MFG Unlocker is installed. The two don't work together: to try HelixSR, remove MFG Unlocker on the left."
+
+msgid "Deneysel topluluk modu. Oyun açılmaz, görüntü bozulur ya da çökerse buradan kaldır; her şey eski haline döner."
+msgstr "Experimental community mod. If the game won't start, the image breaks or it crashes, remove it here; everything goes back to how it was."
+
+msgid "✓ DLSS kare üretimi açık"
+msgstr "✓ DLSS frame generation on"
+
+msgid "HelixSR: lonewolf0622'nin ücretsiz modu. Rampa onu resmi sayfasından indirir."
+msgstr "HelixSR: a free mod by lonewolf0622. Rampa downloads it from its official page."

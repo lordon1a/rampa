@@ -9,6 +9,7 @@ mod bul;
 mod gecmis;
 mod grafik;
 mod guncelle;
+mod helix;
 mod indir;
 mod larp;
 mod larp_indir;
@@ -164,6 +165,8 @@ struct Durum {
     onay: Option<String>,
     /// MFG Unlocker'ın GitHub'daki son sürümü
     mfg_son: Option<indir::Surum>,
+    /// HelixSR'ın GitHub'daki son sürümü
+    helix_son: Option<indir::Surum>,
     /// bu oyunda sıradaki en yüksek shader sayısı (ilk açılışta toplam yerine)
     derleme_tepe: u32,
     /// paket seçme penceresindeki adaylar
@@ -197,7 +200,12 @@ fn ana(z: &slint::Weak<AppWindow>, f: impl FnOnce(AppWindow) + Send + 'static) {
 fn kart_turu(d: &Durum) -> grafik::Kart {
     let k = d.bilgi.as_ref().map(|b| grafik::kart_turu(&b.kart)).unwrap_or(grafik::Kart::Rtx);
     // MFG Unlocker kuruluysa RTX 20/30'da da DLSS kare üretimi seçilebilir: "uyumsuz" deyip FSR'a çevirme
-    if k == grafik::Kart::Rtx && mfg_kurulu(d) { grafik::Kart::RtxYeni } else { k }
+    if k == grafik::Kart::Rtx && (mfg_kurulu(d) || helix_kurulu(d)) { grafik::Kart::RtxYeni } else { k }
+}
+
+/// HelixSR FG kuruluysa RTX 20/30'da DLSS kare üretimi (2x-6x) HelixSR-FG'ye gider
+fn helix_kurulu(d: &Durum) -> bool {
+    d.ayar.port == Port::Larp && d.paket.as_ref().map_or(false, |p| helix::durum(&p.dir.join("bin")).kurulu)
 }
 
 fn mfg_kurulu(d: &Durum) -> bool {
@@ -243,6 +251,37 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
         && grafik::deger(&f, "frame_generator") == "dlss"
         && grafik::deger(&f, "upscaler") == "dlss";
     ui.set_mfg_3x_hazir(m.kurulu && hazir);
+}
+
+/// HelixSR FG için kart: 0 RTX 20/30, 1 RTX 40/50 (larp'ın kendi DLSS kare üretimi var), 2 NVIDIA RTX değil.
+fn helix_uygun(kart: &str) -> i32 {
+    if mfg_uygun(kart) == 2 {
+        2
+    } else if grafik::kart_turu(kart) == grafik::Kart::RtxYeni {
+        1
+    } else {
+        0
+    }
+}
+
+fn helix_yaz(ui: &AppWindow, d: &Durum) {
+    let kart = d.bilgi.as_ref().map(|b| b.kart.clone()).unwrap_or_default();
+    ui.set_helix_uygun(if kart.is_empty() { 0 } else { helix_uygun(&kart) });
+    ui.set_helix_son(d.helix_son.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default().into());
+    let Some(p) = d.paket.as_ref().filter(|_| d.ayar.port == Port::Larp) else {
+        ui.set_helix_durum(0);
+        ui.set_helix_hazir(false);
+        return;
+    };
+    let bin = p.dir.join("bin");
+    let h = helix::durum(&bin);
+    // 0 kurulu değil, 1 kurulu, 2 başka bir dxgi.dll var, 3 MFG Unlocker kurulu (ikisi birden olmaz)
+    ui.set_helix_durum(if h.kurulu { 1 } else if h.yabanci_dxgi { 2 } else if mfg::durum(&bin).kurulu { 3 } else { 0 });
+    ui.set_helix_surum(h.surum.into());
+    let f = p.ayar_dosyasi();
+    let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "2x" | "3x" | "4x" | "5x" | "6x")
+        && grafik::deger(&f, "frame_generator") == "dlss";
+    ui.set_helix_hazir(h.kurulu && hazir);
 }
 
 fn vram(d: &Durum) -> f32 {
@@ -1607,6 +1646,7 @@ fn gunc_denetle(ui: &AppWindow) {
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
         let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
+        let h = indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME").ok();
         ana(&z, move |ui| {
             let d = durum();
             let mut dd = d.borrow_mut();
@@ -1635,7 +1675,9 @@ fn gunc_denetle(ui: &AppWindow) {
             }
             ui.set_gunc_durum(hata.into());
             dd.mfg_son = m;
+            dd.helix_son = h;
             mfg_yaz(&ui, &dd);
+            helix_yaz(&ui, &dd);
             // uçtan uca deneme: RAMPA_TEST_GUNCELLE=rampa|larp bulunan güncellemeyi kendisi kurar
             let rampa_var = dd.rampa_surum.is_some();
             dd.son_denetim = Instant::now();
@@ -1650,6 +1692,7 @@ fn gunc_denetle(ui: &AppWindow) {
                 Ok("rampa") if rampa_var => rampa_guncelle(&ui),
                 Ok("larp") if !ui.get_larp_yeni().is_empty() => larp_guncelle(&ui),
                 _ if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur") || std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur-kaldir") => mfg_kur(&ui),
+                _ if std::env::var_os("RAMPA_TEST_HELIX").is_some() => helix_kur(&ui),
                 _ => oto_guncelle(&ui),
             }
         });
@@ -1985,6 +2028,82 @@ fn mfg_kur(ui: &AppWindow) {
     });
 }
 
+/// HelixSR FG: resmi GitHub sürümünden indir (SHA-256), HelixSR Scaler'ı larp'ın bin klasörüne kur.
+fn helix_kur(ui: &AppWindow) {
+    let d = durum();
+    let dd = d.borrow();
+    if larp_acik() || dd.oyun_bizde {
+        ui.set_helix_mesaj(t!("Önce oyunu kapat.", "Close the game first.").into());
+        ui.set_helix_mesaj_hata(true);
+        return;
+    }
+    let Some(bin) = dd.paket.as_ref().map(|p| p.dir.join("bin")) else {
+        kurulum_ac(ui, 1);
+        return;
+    };
+    let onceki = dd.helix_son.clone();
+    let iptal = dd.indir_iptal.clone();
+    drop(dd);
+    iptal.store(false, Ordering::Relaxed);
+    ui.set_helix_suruyor(true);
+    ui.set_helix_ilerleme(0.0);
+    ui.set_helix_mesaj(t!("HelixSR indiriliyor (yaklaşık 300 MB). Resmi GitHub sürümünden; Rampa içinden yalnız kare üretimi kısmını alır.",
+                          "Downloading HelixSR (about 300 MB) from its official GitHub release; Rampa takes only the frame generation part.").into());
+    ui.set_helix_mesaj_hata(false);
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        let sonuc = (|| -> Result<String, String> {
+            let s = match onceki { Some(s) => s, None => indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME")? };
+            let v = helix::varlik(&s).ok_or_else(|| t!("HelixSR sürümünde zip yok.", "No zip in the HelixSR release."))?;
+            let mut son = Instant::now();
+            let zip = indir::indir(v, &indir::indirme_dir(), |al, top| {
+                if son.elapsed() < Duration::from_millis(150) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                ana(&z2, move |ui| ui.set_helix_ilerleme(if top > 0 { al as f32 / top as f32 } else { 0.0 }));
+            }, || iptal.load(Ordering::Relaxed))?;
+            let r = helix::kur(&zip, &bin, &s.tag_name);
+            let _ = std::fs::remove_file(&zip);
+            r?;
+            Ok(s.tag_name)
+        })();
+        ana(&z, move |ui| {
+            ui.set_helix_suruyor(false);
+            let d = durum();
+            let dd = d.borrow();
+            match sonuc {
+                Ok(tag) => {
+                    // kurunca kare üretimini hemen DLSS 3x yap: oyuncunun ayrıca bir şeye basması gerekmesin
+                    let hazir = dd.paket.as_ref().map_or(false, |p| helix_ac(p).is_ok());
+                    ui.set_helix_mesaj(if hazir {
+                        t!("HelixSR FG {} kuruldu, kare üretimi DLSS 3x yapıldı. Oyunu aç; F10 → Kare üretimi'nden 2x-4x arası dene.",
+                           "HelixSR FG {} installed and frame generation set to DLSS 3x. Start the game; try 2x to 4x in F10 → Frame generation.", tag)
+                    } else {
+                        t!("HelixSR FG {} kuruldu. \"DLSS 3x'e geç\"e bas, sonra oyunu aç.", "HelixSR FG {} installed. Press \"Switch to DLSS 3x\", then start the game.", tag)
+                    }.into());
+                    ui.set_helix_mesaj_hata(false);
+                }
+                Err(e) => {
+                    ui.set_helix_mesaj(e.into());
+                    ui.set_helix_mesaj_hata(true);
+                }
+            }
+            helix_yaz(&ui, &dd);
+            mfg_yaz(&ui, &dd);
+            grafik_yaz(&ui, &dd);
+        });
+    });
+}
+
+/// HelixSR FG için larp ayarı: kare üretici DLSS, 3x (ölçekleyici DLSS; RTX 20/30'da DLSS ölçekleme zaten var).
+fn helix_ac(p: &larp::Paket) -> std::io::Result<()> {
+    let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
+              ("picture", "frame_generator", "dlss".to_string())];
+    grafik::yaz(&p.ayar_dosyasi(), &kv)
+}
+
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
     let Some((dir, loglar, ortam)) = d.borrow().paket.as_ref().map(|p| {
@@ -2133,6 +2252,7 @@ fn main() -> Result<(), slint::PlatformError> {
         on_kapat: Vec::new(),
         onay: None,
         mfg_son: None,
+        helix_son: None,
         derleme_tepe: 0,
         adaylar: Vec::new(),
         oto_rampa: false,
@@ -2325,7 +2445,10 @@ fn main() -> Result<(), slint::PlatformError> {
             2 => grafik_yaz(&ui, &dd),
             3 => tus_yaz(&ui, &dd),
             5 => rapor_yaz(&ui, &dd),
-            6 => mfg_yaz(&ui, &dd),
+            6 => {
+                mfg_yaz(&ui, &dd);
+                helix_yaz(&ui, &dd);
+            }
             7 => yardim_yaz(&ui, &dd),
             _ => {}
         }
@@ -2502,6 +2625,56 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_mfg_mesaj_hata(false);
         }
         mfg_yaz(&ui, &dd);
+        grafik_yaz(&ui, &dd);
+    });
+
+    // ---------- HelixSR FG
+    bagla!(on_helix_kur, |ui| { helix_kur(&ui); });
+    bagla!(on_helix_kaldir, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        if larp_acik() || dd.oyun_bizde {
+            return;
+        }
+        let Some(p) = &dd.paket else { return };
+        match helix::kaldir(&p.dir.join("bin")) {
+            Ok(()) => {
+                // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: kartına uygun hale getir
+                let dosya = p.ayar_dosyasi();
+                let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
+                let _ = grafik::yaz(&dosya, &duz);
+                ui.set_helix_mesaj(if duz.is_empty() {
+                    t!("HelixSR FG kaldırıldı.", "HelixSR FG removed.")
+                } else {
+                    t!("HelixSR FG kaldırıldı; kare üretimi kartına uygun hale getirildi.", "HelixSR FG removed; frame generation set back to what your card supports.")
+                }.into());
+                ui.set_helix_mesaj_hata(false);
+            }
+            Err(e) => {
+                ui.set_helix_mesaj(e.into());
+                ui.set_helix_mesaj_hata(true);
+            }
+        }
+        helix_yaz(&ui, &dd);
+        mfg_yaz(&ui, &dd);
+        grafik_yaz(&ui, &dd);
+    });
+    bagla!(on_helix_3x, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        if larp_acik() {
+            ui.set_helix_mesaj(t!("Oyun açıkken değiştirmiyorum. Kapatınca tekrar bas.", "Not while the game runs. Press again after closing it.").into());
+            ui.set_helix_mesaj_hata(true);
+            return;
+        }
+        let Some(p) = &dd.paket else { return };
+        if helix_ac(p).is_ok() {
+            ui.set_helix_mesaj(t!("Kare üretimi DLSS 3x oldu. Oyunda F10 → Kare üretimi'nden 2x-4x arası seçebilirsin.",
+                                  "Frame generation set to DLSS 3x. In game, pick 2x to 4x in F10 → Frame generation.").into());
+            ui.set_helix_mesaj_hata(false);
+        }
+        helix_yaz(&ui, &dd);
         grafik_yaz(&ui, &dd);
     });
 

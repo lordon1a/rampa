@@ -124,6 +124,9 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
+    } else if crate::helix::durum(&bin).kurulu {
+        // HelixSR FG larp'ın NGX yolundaki DLSS-G isteğini yakalar (FGInput=nvngxfg): Streamline yolu seçilmesin
+        v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
     }
     v
 }

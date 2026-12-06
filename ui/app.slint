@@ -247,6 +247,19 @@ export component AppWindow inherits Window {
     callback mfg-kur();
     callback mfg-kaldir();
     callback mfg-3x();
+    // ---- HelixSR FG (Modlar)
+    in property <int> helix-durum;
+    in property <string> helix-surum;
+    in property <string> helix-son;
+    in property <int> helix-uygun;
+    in property <bool> helix-suruyor;
+    in property <float> helix-ilerleme;
+    in property <string> helix-mesaj;
+    in property <bool> helix-mesaj-hata;
+    in property <bool> helix-hazir;
+    callback helix-kur();
+    callback helix-kaldir();
+    callback helix-3x();
     // dil: false Türkçe (kaynak), true İngilizce (dil/en/LC_MESSAGES/rampa.po)
     in property <bool> ingilizce;
     callback dil-sec(bool);
@@ -760,6 +773,10 @@ export component AppWindow inherits Window {
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
         mfg-3x-hazir: mfg-3x-hazir;
         mfg-kur => { root.mfg-kur(); } mfg-kaldir => { root.mfg-kaldir(); } mfg-3x => { root.mfg-3x(); }
+        helix-durum: helix-durum; helix-surum: helix-surum; helix-son: helix-son; helix-uygun: helix-uygun;
+        helix-suruyor: helix-suruyor; helix-ilerleme: helix-ilerleme; helix-mesaj: helix-mesaj; helix-mesaj-hata: helix-mesaj-hata;
+        helix-hazir: helix-hazir;
+        helix-kur => { root.helix-kur(); } helix-kaldir => { root.helix-kaldir(); } helix-3x => { root.helix-3x(); }
     }
     // ================= YARDIM =================
     YardimSayfa {
