@@ -269,6 +269,36 @@ mod test {
     }
 
     #[test]
+    fn masaustu_bilgisayarlar() {
+        let pc = |kart: &str, vram: f32, ram: f32, ip: usize, cpu: &str| Donanim {
+            kart: kart.into(), vram_gb: vram, ram_gb: ram, is_parcacigi: ip, islemci: cpu.into() };
+        let r4060 = pc("NVIDIA GeForce RTX 4060", 8.0, 16.0, 12, "12th Gen Intel(R) Core(TM) i5-12400F");
+        let r3060 = pc("NVIDIA GeForce RTX 3060", 12.0, 32.0, 12, "AMD Ryzen 5 5600X 6-Core Processor");
+        let rx6600 = pc("AMD Radeon RX 6600", 8.0, 16.0, 12, "AMD Ryzen 5 5600 6-Core Processor");
+        let gtx1060 = pc("NVIDIA GeForce GTX 1060 6GB", 6.0, 16.0, 8, "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz");
+        let r4070s = pc("NVIDIA GeForce RTX 4070 SUPER", 12.0, 32.0, 16, "AMD Ryzen 7 7800X3D 8-Core Processor");
+        let fps = |d: &Donanim| hesapla(d, 1, false, 60.0, &[]).fps;
+        for d in [&r4060, &r3060, &rx6600, &gtx1060, &r4070s] {
+            let t = hesapla(d, 1, false, 60.0, &[]);
+            assert!(t.fps > 3.0 && t.fps <= 60.0 && t.alt <= t.fps && t.fps <= t.ust, "{}: {:?}", d.kart, (t.alt, t.fps, t.ust));
+            assert!(oneri(d, false, 60.0, &[]) < 5);
+            assert_eq!(gerekce(d).len(), 4);
+        }
+        // masaüstü kartı dizüstü çarpanı almaz
+        assert!(kart_gucu("NVIDIA GeForce RTX 4060").unwrap() > kart_gucu("NVIDIA GeForce RTX 4060 Laptop GPU").unwrap());
+        // sıralama mantıklı: güçlü sistem daha çok fps, zayıf daha az
+        assert!(fps(&r4070s) > fps(&r3060) && fps(&r3060) > fps(&gtx1060));
+        assert!(fps(&r4060) > fps(&gtx1060) && fps(&rx6600) > fps(&gtx1060));
+        assert!(genel_seviye(&gerekce(&r4070s)) > genel_seviye(&gerekce(&gtx1060)));
+        assert!(genel_seviye(&gerekce(&gtx1060)) <= 1, "GTX 1060 en çok Zayıf");
+        assert!(oneri(&gtx1060, false, 60.0, &[]) == 0, "GTX 1060'a Patates");
+        assert!(oneri(&r4070s, false, 60.0, &[]) >= oneri(&r4060, false, 60.0, &[]));
+        for d in [&r4060, &r3060, &rx6600, &gtx1060, &r4070s] {
+            println!("{:32} seviye {} öneri {} fps(Perf) {:.0}", d.kart, seviye_adi(genel_seviye(&gerekce(d))), oneri(d, false, 60.0, &[]), fps(d));
+        }
+    }
+
+    #[test]
     fn kart_tanima() {
         assert_eq!(kart_gucu("NVIDIA GeForce RTX 4060 Ti"), Some(88.0));
         assert_eq!(kart_gucu("NVIDIA GeForce RTX 4060"), Some(72.0));

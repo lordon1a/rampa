@@ -117,7 +117,8 @@ fn guc() -> Madde {
     let yuksek = ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k));
     let deger = match sarj {
         Some(false) => t!("{ad} · pilde", "{ad} · on battery"),
-        _ => t!("{ad} · şarjda", "{ad} · plugged in"),
+        Some(true) => t!("{ad} · şarjda", "{ad} · plugged in"),
+        None => ad.clone(), // masaüstü
     };
     if sarj == Some(false) {
         m(Durum::Uyari, t!("Laptop pilde", "Laptop on battery"), deger)
@@ -144,6 +145,10 @@ fn sarjda() -> Option<bool> {
     let mut s = Sps { ac: 255, flag: 0, yuzde: 0, sys: 0, sure: 0, tam: 0 };
     // SAFETY: Windows API, yazılabilir yapı işaretçisi veriyoruz.
     let ok = unsafe { GetSystemPowerStatus(&mut s) } != 0;
+    // BatteryFlag 128 = pil yok (masaüstü): "şarjda/pilde" sorusu anlamsız
+    if ok && s.flag == 128 {
+        return None;
+    }
     match (ok, s.ac) {
         (true, 1) => Some(true),
         (true, 0) => Some(false),
@@ -316,10 +321,13 @@ pub fn surec_var(ad: &str) -> bool {
         let mut pe: Pe32 = std::mem::zeroed();
         pe.size = std::mem::size_of::<Pe32>() as u32;
         let mut var = false;
+        let benim = std::process::id();
         let mut ok = Process32FirstW(snap, &mut pe) != 0;
         while ok {
             let n = pe.exe.iter().position(|&c| c == 0).unwrap_or(pe.exe.len());
-            if String::from_utf16_lossy(&pe.exe[..n]).eq_ignore_ascii_case(ad) {
+            // Rampa'nın kendi alt süreçleri (sistem kontrolündeki "larp nv-profile" gibi) sayılmaz:
+            // Rampa'nın başlattığı oyun ayrıca izlenir
+            if pe.parent != benim && String::from_utf16_lossy(&pe.exe[..n]).eq_ignore_ascii_case(ad) {
                 var = true;
                 break;
             }

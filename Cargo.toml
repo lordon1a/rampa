@@ -29,6 +29,7 @@ path = "araclar/imza.rs"
 
 [build-dependencies]
 slint-build = "1.19"
+winresource = "0.1"
 
 [profile.release]
 opt-level = 3
