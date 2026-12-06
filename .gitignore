@@ -12,3 +12,6 @@
 .env
 /kare_*.png
 /ekran*.png
+
+# sanal kullanıcı denemesinde PowerShell önbelleği
+/Microsoft/
