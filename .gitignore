@@ -1,0 +1,12 @@
+/target/
+# ara çıktılar (araclar/varliklar.py üretir)
+/araclar/a4.html
+/ui/img/*.html
+# hiçbir zaman: oyun ya da larp dosyası, indirilen paket, anahtar
+*.zip
+*.exe
+*.dll
+*.ini.rampa-yedek
+*.key
+*.pem
+.env

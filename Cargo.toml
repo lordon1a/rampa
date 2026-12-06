@@ -1,0 +1,20 @@
+[package]
+name = "rampa"
+version = "0.1.0"
+edition = "2021"
+description = "larp için Türkçe başlatıcı (oyun dosyası içermez)"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+rfd = "0.15"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
