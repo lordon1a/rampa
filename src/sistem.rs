@@ -25,7 +25,7 @@ pub struct Madde {
     pub eylem: Option<(String, String)>,
 }
 
-fn m(durum: Durum, ad: &str, deger: impl Into<String>) -> Madde {
+fn m(durum: Durum, ad: impl Into<String>, deger: impl Into<String>) -> Madde {
     Madde { durum, ad: ad.into(), deger: deger.into(), eylem: None }
 }
 
@@ -39,22 +39,22 @@ fn calistir(exe: &str, args: &[&str]) -> Option<String> {
 }
 
 pub fn gb(b: u64) -> String {
-    format!("{:.1} GB", b as f64 / 1_073_741_824.0).replace('.', ",")
+    format!("{:.1} GB", b as f64 / 1_073_741_824.0).replace('.', if crate::dil::en() { "." } else { "," })
 }
 
 fn ekran_karti() -> (Madde, Option<u64>) {
     let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total", "--format=csv,noheader,nounits"])
     else {
-        return (m(Durum::Hata, "NVIDIA ekran kartı", "bulunamadı"), None);
+        return (m(Durum::Hata, t!("NVIDIA ekran kartı", "NVIDIA graphics card"), t!("bulunamadı", "not found")), None);
     };
     let p: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(str::trim).collect();
     let ad = p.get(1).copied().unwrap_or("NVIDIA").replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "");
     let vram = p.get(2).and_then(|v| v.parse::<u64>().ok()).map(|mb| mb * 1024 * 1024);
     let madde = if p.first() == Some(&"Enabled") {
-        m(Durum::Tamam, "Monitör ekran kartında", ad)
+        m(Durum::Tamam, t!("Monitör ekran kartında", "Monitor on the GPU"), ad)
     } else {
         // Optimus: monitör Intel'e bağlıysa oyun görüntüsü Intel üzerinden kopyalanır.
-        m(Durum::Uyari, "Monitör Intel'e bağlı", "HDMI'ya tak")
+        m(Durum::Uyari, t!("Monitör Intel'e bağlı", "Monitor on Intel graphics"), t!("HDMI'ya tak", "use the HDMI port"))
     };
     (madde, vram)
 }
@@ -67,15 +67,15 @@ fn guc() -> Madde {
     let sarj = sarjda();
     let yuksek = ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k));
     let deger = match sarj {
-        Some(false) => format!("{ad} · pilde"),
-        _ => format!("{ad} · şarjda"),
+        Some(false) => t!("{ad} · pilde", "{ad} · on battery"),
+        _ => t!("{ad} · şarjda", "{ad} · plugged in"),
     };
     if sarj == Some(false) {
-        m(Durum::Uyari, "Laptop pilde", deger)
+        m(Durum::Uyari, t!("Laptop pilde", "Laptop on battery"), deger)
     } else if yuksek {
-        m(Durum::Tamam, "Güç modu", deger)
+        m(Durum::Tamam, t!("Güç modu", "Power mode"), deger)
     } else {
-        m(Durum::Uyari, "Güç modu düşük", deger)
+        m(Durum::Uyari, t!("Güç modu düşük", "Power mode is low"), deger)
     }
 }
 
@@ -124,12 +124,12 @@ fn ram() -> Madde {
     match (az, liste.first()) {
         (true, Some((exe, (b, ad)))) => Madde {
             durum: Durum::Uyari,
-            ad: "Boş RAM az".into(),
+            ad: t!("Boş RAM az", "Low free RAM").into(),
             deger: format!("{ad} {}", gb(*b)),
-            eylem: Some(("Kapat".into(), format!("kapat:{exe}"))),
+            eylem: Some((t!("Kapat", "Close").into(), format!("kapat:{exe}"))),
         },
-        (true, None) => m(Durum::Uyari, "Boş RAM az", format!("{} boş", gb(bos))),
-        _ => m(Durum::Tamam, "Boş RAM", format!("{} boş", gb(bos))),
+        (true, None) => m(Durum::Uyari, t!("Boş RAM az", "Low free RAM"), t!("{} boş", "{} free", gb(bos))),
+        _ => m(Durum::Tamam, t!("Boş RAM", "Free RAM"), t!("{} boş", "{} free", gb(bos))),
     }
 }
 
@@ -161,17 +161,17 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     match p {
         None => v.push(Madde {
             durum: Durum::Hata,
-            ad: "larp klasörü".into(),
-            deger: "seçilmedi".into(),
-            eylem: Some(("Seç".into(), "klasor".into())),
+            ad: t!("larp klasörü", "larp folder").into(),
+            deger: t!("seçilmedi", "not chosen").into(),
+            eylem: Some((t!("Seç", "Choose").into(), "klasor".into())),
         }),
         Some(p) if !p.oyun_var() => v.push(Madde {
             durum: Durum::Hata,
-            ad: "Oyun klasörü".into(),
-            deger: "bulunamadı".into(),
-            eylem: Some(("Seç".into(), "oyun".into())),
+            ad: t!("Oyun klasörü", "Game folder").into(),
+            deger: t!("bulunamadı", "not found").into(),
+            eylem: Some((t!("Seç", "Choose").into(), "oyun".into())),
         }),
-        Some(_) => v.push(m(Durum::Tamam, "Oyun klasörü", "bulundu")),
+        Some(_) => v.push(m(Durum::Tamam, t!("Oyun klasörü", "Game folder"), t!("bulundu", "found"))),
     }
     let (kart, vram) = ekran_karti();
     v.push(kart);
@@ -181,8 +181,8 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
             None => Madde {
                 durum: Durum::Uyari,
                 ad: "NVIDIA shader heap".into(),
-                deger: "ayarsız".into(),
-                eylem: Some(("Ayarla".into(), "heap".into())),
+                deger: t!("ayarsız", "not set").into(),
+                eylem: Some((t!("Ayarla", "Set").into(), "heap".into())),
             },
         });
     }

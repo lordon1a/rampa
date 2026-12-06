@@ -33,6 +33,12 @@ larp için Türkçe başlatıcı (PLAN.md). Yayın yok; önce tüm özellikler h
 - larp.exe MZ başlığı yoksa paket kabul edilmez; SetErrorMode ile Windows hata pencereleri bastırılır
   (sahte larp.exe testinde "16 bit uygulama" penceresi çıkmıştı).
 
+- 06.12 İngilizce: sağ üstte TR/EN düğmesi. Slint metinleri `@tr` + dil/en/LC_MESSAGES/rampa.po (exe'ye gömülü),
+  Rust metinleri `t!("tr","en")`, başlık görselleri _en. İlk açılış Windows diline göre, seçim rampa.ini'de
+  (`dil = en|tr`). Sayı/tarih biçimi dile göre (6,775 · 5.4 GB · 2026-11-29). Canlı geçiş (TR→EN, EN→TR) ve
+  kalıcılık test kancasıyla (RAMPA_TEST_DIL_SEC) denendi; Oyna, Türkçe ve kurulum penceresi İngilizce görüldü,
+  taşma yok. Testler 7/7.
+
 ## Kanıtsız
 - Yamanın larp altında gerçekten çevirdiği (oyun açılmadı; kurunca ilk oyunda tr_yama.log söyleyecek).
 - Gerçek yama zip'inin indirilip kurulması (yalnız sahte sunucuyla denendi; Yiğit'in larp'ına kurulmadı).

@@ -1,0 +1,230 @@
+# Rampa — English. Source language is Turkish (ui/*.slint @tr strings).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid " sn"
+msgstr " s"
+
+msgid "1 sn"
+msgstr "1 s"
+
+msgid "ADIM {} / 2"
+msgstr "STEP {} / 2"
+
+msgid "AYARLAR"
+msgstr "SETTINGS"
+
+msgid "DLSS Dengeli · 2x\ndoku −1"
+msgstr "DLSS Balanced · 2x\ntextures −1"
+
+msgid "DLSS Kalite\nkare üretimi yok"
+msgstr "DLSS Quality\nno frame gen"
+
+msgid "DLSS Perf. · 2x\ndoku −2"
+msgstr "DLSS Perf. · 2x\ntextures −2"
+
+msgid "DURUM"
+msgstr "STATUS"
+
+msgid "Dengeli"
+msgstr "Balanced"
+
+msgid "Fare kamerası 1:1"
+msgstr "Mouse camera 1:1"
+
+msgid "GitHub'da aç ↗"
+msgstr "Open on GitHub ↗"
+
+msgid "Grafik"
+msgstr "Graphics"
+
+msgid "GÜNCELLE · {}"
+msgstr "UPDATE · {}"
+
+msgid "HAZIR AYAR"
+msgstr "PRESET"
+
+msgid "HAZIR"
+msgstr "READY"
+
+msgid "Henüz oturum yok. Bir kez oynayınca fps, donmalar ve işlemci yükü burada görünür."
+msgstr "No session yet. Play once and your fps, freezes and CPU load show up here."
+
+msgid "Hepsi tamam"
+msgstr "All set"
+
+msgid "KURULU · {}"
+msgstr "INSTALLED · {}"
+
+msgid "Kalite"
+msgstr "Quality"
+
+msgid "Kapalıyken oyun İngilizce açılır; dosyalar yerinde kalır."
+msgstr "When off, the game starts in English; the files stay in place."
+
+msgid "Klasörü seç"
+msgstr "Choose folder"
+
+msgid "Klavye + fare"
+msgstr "Keyboard + mouse"
+
+msgid "Kurulu sürüm"
+msgstr "Installed version"
+
+msgid "LARP PAKETİ"
+msgstr "LARP PACKAGE"
+
+msgid "LARP İÇİN TÜRKÇE BAŞLATICI"
+msgstr "A FRIENDLY LAUNCHER FOR LARP"
+
+msgid "Loglar"
+msgstr "Logs"
+
+msgid "OYNA"
+msgstr "PLAY"
+
+msgid "OYUN AÇIK"
+msgstr "GAME RUNNING"
+
+msgid "Oyna"
+msgstr "Play"
+
+msgid "Oyun dosyalarının olduğu klasör (game_scarlett_master.exe). Rampa bu dosyalara dokunmaz, yalnız yerini larp'a söyler."
+msgstr "The folder with the game files (game_scarlett_master.exe). Rampa never touches them; it only tells larp where they are."
+
+msgid "Oyun dosyası içermez · larp resmi GitHub sürümünden indirilir"
+msgstr "Contains no game files · larp comes from its official GitHub release"
+
+msgid "Oyun fontunda ğ ş ı İ kutu çıkarsa açık tut (g s i I yazar; ç ö ü kalır)."
+msgstr "Keep on if ğ ş ı İ show as boxes in the game font (writes g s i I; ç ö ü stay)."
+
+msgid "Oyun klasörü"
+msgstr "Game folder"
+
+msgid "Oyun klasörünü göster"
+msgstr "Show the game folder"
+
+msgid "Oyun"
+msgstr "Game"
+
+msgid "Oyunda çalıştı mı"
+msgstr "Worked in game"
+
+msgid "Oyunu\nTürkçe oyna."
+msgstr "Play it\nin Turkish."
+
+msgid "Performans"
+msgstr "Performance"
+
+msgid "Rampa · larp başlatıcı"
+msgstr "Rampa · larp launcher"
+
+msgid "Rapor"
+msgstr "Report"
+
+msgid "SON OTURUM"
+msgstr "LAST SESSION"
+
+msgid "Sistem"
+msgstr "System"
+
+msgid "Son sürüm"
+msgstr "Latest version"
+
+msgid "Sonra"
+msgstr "Later"
+
+msgid "SİSTEM KONTROLÜ"
+msgstr "SYSTEM CHECK"
+
+msgid "Topluluğun açık kaynak yaması: 572.462 satır; menüler, görevler, altyazılar ve sokak konuşmaları. Oyun dosyalarına dokunmaz, internet istemez. Rampa yalnız yamanın resmi sürümünü indirir ve doğrular."
+msgstr "The community's open-source patch: 572,462 lines — menus, missions, subtitles and street talk. It never touches game files and needs no internet. Rampa only downloads the patch's official release and verifies it."
+
+msgid "Tuşlar"
+msgstr "Controls"
+
+msgid "TÜRKÇE YAMA"
+msgstr "TURKISH PATCH"
+
+msgid "Türkçe harf güvenliği"
+msgstr "Turkish letter fallback"
+
+msgid "Türkçe"
+msgstr "Turkish"
+
+msgid "Vazgeç"
+msgstr "Cancel"
+
+msgid "YAMAYI KUR · {}"
+msgstr "INSTALL PATCH · {}"
+
+msgid "YAMAYI KUR"
+msgstr "INSTALL PATCH"
+
+msgid "Yama VIctory için yazıldı; larp'ta çalıştığını yamanın kendi kaydından okuyorum, tahmin etmiyorum."
+msgstr "The patch was written for VIctory; whether it works under larp is read from the patch's own log, not guessed."
+
+msgid "Yama açık"
+msgstr "Patch on"
+
+msgid "Yamayı kaldır"
+msgstr "Remove patch"
+
+msgid "Yer"
+msgstr "Location"
+
+msgid "bakıyorum…"
+msgstr "checking…"
+
+msgid "donma > 1 sn"
+msgstr "freezes > 1 s"
+
+msgid "kurulu değil"
+msgstr "not installed"
+
+msgid "kurulu"
+msgstr "installed"
+
+msgid "larp klasörü"
+msgstr "larp folder"
+
+msgid "larp klasörünü göster"
+msgstr "Show the larp folder"
+
+msgid "larp ve oyun bulundu, sistem kontrolü yenilendi. İstersen şimdi başlat."
+msgstr "Found larp and the game, and re-ran the system check. Start now if you like."
+
+msgid "larp'ın resmi paketini açtığın klasör (içinde bin\\larp.exe olur). Üst klasörü seçsen de içinde ararım."
+msgstr "The folder where you unpacked larp's official package (it holds bin\\larp.exe). Picking a parent folder is fine — I search inside it."
+
+msgid "ort. fps"
+msgstr "avg fps"
+
+msgid "oyunu yeniden açınca geçerli"
+msgstr "applies on next game start"
+
+msgid "senin ayarın"
+msgstr "your own"
+
+msgid "{} sn önce"
+msgstr "{} s ago"
+
+msgid "{} tamam"
+msgstr "{} OK"
+
+msgid "{} · derlenmiş shader'lar, silme"
+msgstr "{} · compiled shaders, keep it"
+
+msgid "Önbellek"
+msgstr "Cache"
+
+msgid "Önce oyunu kapat"
+msgstr "Close the game first"
+
+msgid "çizim / kare"
+msgstr "draws / frame"
+
+msgid "İptal"
+msgstr "Cancel"

@@ -121,15 +121,15 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
     let dir = bin.join("tr_yama");
     let eski = durum(bin);
     if eski.yabanci_winmm {
-        return Err("larp'ın bin klasöründe başka bir winmm.dll var (başka bir mod). Üstüne yazmıyorum.".into());
+        return Err(t!("larp'ın bin klasöründe başka bir winmm.dll var (başka bir mod). Üstüne yazmıyorum.", "There's another winmm.dll in larp's bin folder (another mod). Not overwriting it.").into());
     }
-    let f = fs::File::open(zip_yol).map_err(|e| format!("Zip açılamadı: {e}"))?;
+    let f = fs::File::open(zip_yol).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| format!("Zip bozuk: {e}"))?;
     // zip'te dosyalar bir üst klasörün içinde olabilir: tr_yama bileşeninden sonrasını al
     let mut dll_var = false;
     let mut yazilacak: Vec<(usize, PathBuf)> = Vec::new();
     for i in 0..z.len() {
-        let g = z.by_index(i).map_err(|e| format!("Zip okunamadı: {e}"))?;
+        let g = z.by_index(i).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
         if g.is_dir() {
             continue;
         }
@@ -146,19 +146,19 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
         }
     }
     if !dll_var {
-        return Err("Zip'te winmm.dll yok; bu yamanın beklenen paketi değil.".into());
+        return Err(t!("Zip'te winmm.dll yok; bu yamanın beklenen paketi değil.", "No winmm.dll in the zip; not the expected patch package.").into());
     }
     // güncellemede kullanıcının ayarlarını koru
     let ini = dir.join("tr_yama.ini");
     let korunan = eski.kurulu.then(|| (eski.acik, eski.guvenli_harf));
     for (i, hedef) in yazilacak {
-        let mut g = z.by_index(i).map_err(|e| format!("Zip okunamadı: {e}"))?;
+        let mut g = z.by_index(i).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
         if let Some(d) = hedef.parent() {
-            fs::create_dir_all(d).map_err(|e| format!("Klasör açılamadı: {e}"))?;
+            fs::create_dir_all(d).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
         }
         let mut veri = Vec::with_capacity(g.size() as usize);
-        g.read_to_end(&mut veri).map_err(|e| format!("Zip okunamadı: {e}"))?;
-        fs::write(&hedef, veri).map_err(|e| format!("{} yazılamadı: {e}", hedef.display()))?;
+        g.read_to_end(&mut veri).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        fs::write(&hedef, veri).map_err(|e| t!("{} yazılamadı: {e}", "Could not write {}: {e}", hedef.display()))?;
     }
     if let Some((acik, guvenli_harf)) = korunan {
         let _ = ini_yaz(&ini, "enabled", if acik { "1" } else { "0" });
@@ -166,7 +166,7 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
     }
     // Rampa'nın kurduğunu işaretle (kaldırırken yalnız kendi kurduğumuzu sileriz)
     fs::write(dir.join(ISARET), format!("{surum}\r\n{}\r\n", crate::indir::sha256_dosya(&dll_hedef).unwrap_or_default()))
-        .map_err(|e| format!("İşaret yazılamadı: {e}"))?;
+        .map_err(|e| t!("İşaret yazılamadı: {e}", "Could not write the marker: {e}"))?;
     Ok(())
 }
 
@@ -174,16 +174,16 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
 pub fn kaldir(bin: &Path) -> Result<(), String> {
     let dir = bin.join("tr_yama");
     let dll = bin.join("winmm.dll");
-    let isaret = fs::read_to_string(dir.join(ISARET)).map_err(|_| "Bu yamayı Rampa kurmamış; elle kaldır.".to_string())?;
+    let isaret = fs::read_to_string(dir.join(ISARET)).map_err(|_| t!("Bu yamayı Rampa kurmamış; elle kaldır.", "Rampa didn't install this patch; remove it by hand.").to_string())?;
     let beklenen = isaret.lines().nth(1).unwrap_or("").trim();
     if dll.is_file() {
         let ozet = crate::indir::sha256_dosya(&dll).unwrap_or_default();
         if !beklenen.is_empty() && ozet != beklenen {
-            return Err("winmm.dll kurulduktan sonra değişmiş; başkasının dosyası olabilir, silmiyorum.".into());
+            return Err(t!("winmm.dll kurulduktan sonra değişmiş; başkasının dosyası olabilir, silmiyorum.", "winmm.dll changed after install; it may belong to something else, not deleting it.").into());
         }
-        fs::remove_file(&dll).map_err(|e| format!("winmm.dll silinemedi (oyun açık mı?): {e}"))?;
+        fs::remove_file(&dll).map_err(|e| t!("winmm.dll silinemedi (oyun açık mı?): {e}", "Could not delete winmm.dll (is the game running?): {e}"))?;
     }
-    fs::remove_dir_all(&dir).map_err(|e| format!("tr_yama silinemedi: {e}"))?;
+    fs::remove_dir_all(&dir).map_err(|e| t!("tr_yama silinemedi: {e}", "Could not delete tr_yama: {e}"))?;
     Ok(())
 }
 

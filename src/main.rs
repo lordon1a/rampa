@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Rampa: larp için Türkçe başlatıcı. Oyun ya da larp dosyası içermez.
 
+#[macro_use]
+mod dil;
 mod ayar;
 mod indir;
 mod yama;
@@ -120,17 +122,17 @@ fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
     ui.set_o_fps(o.ort_fps);
     ui.set_o_donma(o.donma as i32);
     ui.set_o_cizim(o.cizim as i32);
-    ui.set_o_sure(format!("{} dk", o.dakika).into());
+    ui.set_o_sure(t!("{} dk", "{} min", o.dakika).into());
     // en fazla 60 pencere göster (son 5 dk)
     let k: Vec<f32> = o.kareler.iter().rev().take(60).rev().copied().collect();
     ui.set_o_kareler(ModelRc::new(VecModel::from(k)));
     let oneri = if o.donma > 0 {
-        format!("En uzun donma {:.1} sn, son donma {}. dakikada. Boş RAM'i artırmak en çok işe yarayan şey.",
+        t!("En uzun donma {:.1} sn, son donma {}. dakikada. Boş RAM'i artırmak en çok işe yarayan şey.", "Longest freeze {:.1} s, last one at minute {}. Freeing up RAM helps the most.",
                 o.en_uzun_ms / 1000.0, o.donma_dk.unwrap_or(0))
     } else if o.cizim > 6000 {
-        "Donma yok. Kare başına çizim yüksek: işlemci sınırda, arka plandaki programları kapat.".to_string()
+        t!("Donma yok. Kare başına çizim yüksek: işlemci sınırda, arka plandaki programları kapat.", "No freezes. Draws per frame are high: the CPU is at its limit, close background apps.").to_string()
     } else {
-        "Donma yok, oturum temiz.".to_string()
+        t!("Donma yok, oturum temiz.", "No freezes, clean session.").to_string()
     };
     ui.set_o_oneri(oneri.into());
 }
@@ -140,13 +142,13 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
         Some(p) => {
             ui.set_surum(format!("larp {}", p.surum()).into());
             ui.set_larp_klasoru(kisalt(&p.dir).into());
-            ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| "seçilmedi".into()).into());
+            ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| t!("seçilmedi", "not chosen").into()).into());
             let i = larp::onayar_bul(&p.ayar_dosyasi());
             ui.set_onayar(i.map_or(-1, |i| i as i32));
         }
         None => {
-            ui.set_surum("larp yok".into());
-            ui.set_larp_klasoru("seçilmedi".into());
+            ui.set_surum(t!("larp yok", "no larp").into());
+            ui.set_larp_klasoru(t!("seçilmedi", "not chosen").into());
             ui.set_oyun_klasoru("—".into());
         }
     }
@@ -183,13 +185,13 @@ fn kontrol_baslat(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             ui.set_hal(hal);
             let vram = s.vram.map(|b| (b as f64 / 1_073_741_824.0).round() as u32);
             if let Some(g) = vram {
-                ui.set_vram_not(format!("{g} GB için").into());
+                ui.set_vram_not(t!("{g} GB için", "for {g} GB").into());
             }
             ui.set_onbellek(sistem::gb(s.onbellek).into());
             let alt = match (hal, uyari) {
-                (2, _) => "Oyna'ya bas, eksik olanı birlikte seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır.".to_string(),
-                (1, Some(u)) => format!("Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin.", u.ad, u.deger),
-                _ => format!("Sistemi kontrol ettim, ayarlar {} ekran kartına göre. Pipeline'lar hazır.",
+                (2, _) => t!("Oyna'ya bas, eksik olanı birlikte seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır.", "Press Play and we'll pick what's missing together. Rampa carries no game files; it uses yours.").to_string(),
+                (1, Some(u)) => t!("Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin.", "One thing left: {} ({}). You can play without fixing it.", u.ad, u.deger),
+                _ => t!("Sistemi kontrol ettim, ayarlar {} ekran kartına göre. Pipeline'lar hazır.", "System checked, settings picked for your {} graphics card. Pipelines are ready.",
                              vram.map(|g| format!("{g} GB")).unwrap_or_else(|| "senin".into())),
             };
             ui.set_altyazi(alt.into());
@@ -221,16 +223,16 @@ fn kurulum_ac(ui: &AppWindow, adim: i32) {
 fn oyunu_baslat(ui: &AppWindow, d: &Durum) {
     let Some(p) = &d.paket else { return };
     if std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some() {
-        ui.set_bildirim("Test modu: oyun başlatılmadı.".into());
+        ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
         return;
     }
     match p.baslat(d.ayar.series_x) {
         Ok(()) => {
             ui.set_oyun_acik(true);
-            ui.set_bildirim(format!("larp açılıyor: Xbox Series {}. Konsol penceresi oyunla birlikte kapanır.",
+            ui.set_bildirim(t!("larp açılıyor: Xbox Series {}. Konsol penceresi oyunla birlikte kapanır.", "Starting larp as Xbox Series {}. The console window closes with the game.",
                                     if d.ayar.series_x { "X" } else { "S" }).into());
         }
-        Err(e) => ui.set_bildirim(format!("Açılamadı: {e}").into()),
+        Err(e) => ui.set_bildirim(t!("Açılamadı: {e}", "Could not start: {e}").into()),
     }
 }
 
@@ -246,15 +248,23 @@ fn main() -> Result<(), slint::PlatformError> {
         // SAFETY: süreç genelinde bir bayrak; alt süreçler bunu miras alır
         unsafe { SetErrorMode(0x0001 | 0x0002 | 0x8000) };
     }
-    let ui = AppWindow::new()?;
     let ayar = Ayar::oku();
+    // dil: RAMPA_TEST_DIL (ekran görüntüsü) > rampa.ini > sistem dili
+    let ingilizce = match std::env::var("RAMPA_TEST_DIL").as_deref() {
+        Ok("en") => true,
+        Ok("tr") => false,
+        _ => ayar.ingilizce.unwrap_or_else(dil::sistem_ingilizce_mi),
+    };
+    let ui = AppWindow::new()?;
+    dil::ayarla(ingilizce);
+    ui.set_ingilizce(ingilizce);
     let paket = paket_bul(&ayar);
     let d = Rc::new(RefCell::new(Durum { ayar, paket, son_oturum: (0, 0), yama_surum: None, yama_iptal: Arc::new(AtomicBool::new(false)) }));
 
     paket_yaz(&ui, &d.borrow());
     oturum_yaz(&ui, &mut d.borrow_mut());
     ui.set_oyun_acik(larp_acik());
-    ui.set_altyazi("Sistemi kontrol ediyorum…".into());
+    ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
     kontrol_baslat(&ui, &d);
 
     // Oyna: eksik bir şey varsa önce kurulum penceresi, yoksa başlat
@@ -277,8 +287,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_kurulum_sec(move || {
             let ui = z.unwrap();
             let adim = ui.get_kurulum();
-            let baslik = if adim == 1 { "larp klasörünü seç" } else { "Oyun klasörünü seç" };
-            let Some(secilen) = klasor_sec(baslik) else { return };
+            let baslik = if adim == 1 { t!("larp klasörünü seç", "Choose the larp folder") } else { t!("Oyun klasörünü seç", "Choose the game folder") };
+            let Some(secilen) = klasor_sec(&baslik) else { return };
             if adim == 1 {
                 match larp::larp_ara(&secilen) {
                     Some(dir) => {
@@ -302,14 +312,14 @@ fn main() -> Result<(), slint::PlatformError> {
                     (Some(oyun), Some(p)) => {
                         if let Err(e) = p.oyun_yaz(&oyun) {
                             ui.set_kurulum_hata(true);
-                            ui.set_kurulum_bilgi(format!("game-dir.txt yazılamadı: {e}").into());
+                            ui.set_kurulum_bilgi(t!("game-dir.txt yazılamadı: {e}", "Could not write game-dir.txt: {e}").into());
                             return;
                         }
                         paket_yaz(&ui, &dd);
                     }
                     _ => {
                         ui.set_kurulum_hata(true);
-                        ui.set_kurulum_bilgi(format!("{} içinde game_scarlett_master.exe yok. Oyunun ana klasörünü seç.",
+                        ui.set_kurulum_bilgi(t!("{} içinde game_scarlett_master.exe yok. Oyunun ana klasörünü seç.", "No game_scarlett_master.exe in {}. Pick the game's main folder.",
                                                      kisalt(&secilen)).into());
                         return;
                     }
@@ -356,7 +366,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_onayar_sec(move |i| {
             let ui = z.unwrap();
             if larp_acik() {
-                ui.set_onayar_mesaj("Oyun açıkken yazmıyorum (F10 üstüne yazar). Kapatınca tekrar bas.".into());
+                ui.set_onayar_mesaj(t!("Oyun açıkken yazmıyorum (F10 üstüne yazar). Kapatınca tekrar bas.", "Not while the game runs (F10 would overwrite it). Press again after closing it.").into());
                 return;
             }
             let d = d.borrow();
@@ -365,9 +375,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 Ok(()) => {
                     ui.set_onayar_mesaj(SharedString::new());
                     paket_yaz(&ui, &d);
-                    ui.set_bildirim(format!("{} ayarı yazıldı (eski hali settings.ini.rampa-yedek).", larp::ONAYAR[i as usize].0).into());
+                    ui.set_bildirim(t!("{} ayarı yazıldı (eski hali settings.ini.rampa-yedek).", "{} preset written (old copy in settings.ini.rampa-yedek).", larp::ONAYAR[i as usize].0).into());
                 }
-                Err(e) => ui.set_onayar_mesaj(format!("Yazılamadı: {e}").into()),
+                Err(e) => ui.set_onayar_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into()),
             }
         });
     }
@@ -384,7 +394,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 #[cfg(windows)]
                 { use std::os::windows::process::CommandExt; c.creation_flags(larp::CREATE_NO_WINDOW); }
                 let _ = c.status();
-                ui.set_bildirim(format!("{exe} kapatılması istendi.").into());
+                ui.set_bildirim(t!("{exe} kapatılması istendi.", "Asked {exe} to close.").into());
             } else if id == "klasor" {
                 kurulum_ac(&ui, 1);
                 return;
@@ -490,6 +500,28 @@ fn main() -> Result<(), slint::PlatformError> {
                 });
             }
         });
+        ui.on_dil_sec({
+            let (z, d) = (ui.as_weak(), d.clone());
+            move |en| {
+                let Some(ui) = z.upgrade() else { return };
+                if dil::en() == en {
+                    return;
+                }
+                dil::ayarla(en);
+                ui.set_ingilizce(en);
+                let mut dd = d.borrow_mut();
+                dd.ayar.ingilizce = Some(en);
+                dd.ayar.yaz();
+                // Rust'tan gelen metinleri yeni dilde yeniden yaz
+                dd.son_oturum = (usize::MAX, 0);
+                paket_yaz(&ui, &dd);
+                oturum_yaz(&ui, &mut dd);
+                yama_yenile(&ui, &dd);
+                drop(dd);
+                ui.set_bildirim("".into());
+                kontrol_baslat(&ui, &d);
+            }
+        });
         let z = ui.as_weak();
         ui.on_kucult(move || {
             if let Some(ui) = z.upgrade() {
@@ -512,6 +544,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(a) = std::env::var("RAMPA_TEST_KURULUM").ok().and_then(|v| v.parse().ok()) {
                     kurulum_ac(&ui, a);
                 }
+                // test: RAMPA_TEST_DIL_SEC=en|tr açıldıktan 1,5 sn sonra dil düğmesine basılmış gibi davranır
+                if let Ok(v) = std::env::var("RAMPA_TEST_DIL_SEC") {
+                    let z = ui.as_weak();
+                    slint::Timer::single_shot(Duration::from_millis(1500), move || {
+                        if let Some(ui) = z.upgrade() {
+                            ui.invoke_dil_sec(v == "en");
+                        }
+                    });
+                }
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=4 Türkçe sayfasıyla açar
                 if let Some(s) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(s);
@@ -529,48 +570,49 @@ fn main() -> Result<(), slint::PlatformError> {
 // ---------------------------------------------------------------- Türkçe yama
 
 fn mb(b: u64) -> String {
-    format!("{:.1} MB", b as f64 / 1_048_576.0).replace('.', ",")
+    format!("{:.1} MB", b as f64 / 1_048_576.0).replace('.', if crate::dil::en() { "." } else { "," })
 }
 
 /// "2026-11-29T04:04:15Z" -> "29.11.2026"
 fn tarih(iso: &str) -> String {
     let p: Vec<&str> = iso.get(..10).unwrap_or("").split('-').collect();
-    if p.len() == 3 { format!("{}.{}.{}", p[2], p[1], p[0]) } else { String::new() }
+    if p.len() != 3 { return String::new() }
+    if crate::dil::en() { format!("{}-{}-{}", p[0], p[1], p[2]) } else { format!("{}.{}.{}", p[2], p[1], p[0]) }
 }
 
 fn yama_yenile(ui: &AppWindow, d: &Durum) {
     let Some(p) = &d.paket else {
         ui.set_yama_kurulu(false);
-        ui.set_yama_yer("larp seçilmedi".into());
+        ui.set_yama_yer(t!("larp seçilmedi", "larp not chosen").into());
         ui.set_yama_calisma(0);
         ui.set_yama_calisma_metin("—".into());
-        ui.set_yama_ozet("Türkçe yama yok".into());
+        ui.set_yama_ozet(t!("Türkçe yama yok", "No Turkish patch").into());
         return;
     };
     let bin = p.dir.join("bin");
     let y = yama::durum(&bin);
     ui.set_yama_kurulu(y.kurulu);
-    ui.set_yama_kurulu_surum(y.surum.clone().unwrap_or_else(|| "elle kurulmuş".into()).into());
+    ui.set_yama_kurulu_surum(y.surum.clone().unwrap_or_else(|| t!("elle kurulmuş", "installed by hand").into()).into());
     ui.set_yama_acik(y.acik);
     ui.set_yama_guvenli_harf(y.guvenli_harf);
     ui.set_yama_yer(format!("{}\\tr_yama", kisalt(&bin)).into());
     let (k, metin) = match (&y.calisma, y.kurulu) {
         (_, false) => (0, "—".to_string()),
-        (yama::Calisma::Calisti, _) => (1, "Evet, Türkçe metin geldi".into()),
-        (yama::Calisma::Kuruldu, _) => (2, "Oyuna bağlandı, çeviri bekleniyor".into()),
-        (yama::Calisma::SurumUyusmadi, _) => (3, "Hayır: oyun sürümü yamanınkiyle uyuşmuyor".into()),
-        (yama::Calisma::Hata(e), _) => (4, format!("Hata: {e}")),
-        (yama::Calisma::Bilinmiyor, _) => (0, "Henüz bilinmiyor: oyunu bir kez aç".into()),
+        (yama::Calisma::Calisti, _) => (1, t!("Evet, Türkçe metin geldi", "Yes, Turkish text came through").into()),
+        (yama::Calisma::Kuruldu, _) => (2, t!("Oyuna bağlandı, çeviri bekleniyor", "Hooked into the game, waiting for text").into()),
+        (yama::Calisma::SurumUyusmadi, _) => (3, t!("Hayır: oyun sürümü yamanınkiyle uyuşmuyor", "No: the game version doesn't match the patch").into()),
+        (yama::Calisma::Hata(e), _) => (4, t!("Hata: {e}", "Error: {e}")),
+        (yama::Calisma::Bilinmiyor, _) => (0, t!("Henüz bilinmiyor: oyunu bir kez aç", "Not known yet: start the game once").into()),
     };
     ui.set_yama_calisma(k);
     ui.set_yama_calisma_metin(metin.into());
     ui.set_yama_ozet(match (y.kurulu, y.acik) {
-        (true, true) => "Türkçe yama açık",
-        (true, false) => "Türkçe yama kapalı",
-        _ => "Türkçe yama yok",
+        (true, true) => t!("Türkçe yama açık", "Turkish patch on"),
+        (true, false) => t!("Türkçe yama kapalı", "Turkish patch off"),
+        _ => t!("Türkçe yama yok", "No Turkish patch"),
     }.into());
     if y.yabanci_winmm && !y.kurulu {
-        ui.set_yama_mesaj("bin klasöründe başka bir winmm.dll var (başka bir mod). Rampa onun üstüne kurmaz.".into());
+        ui.set_yama_mesaj(t!("bin klasöründe başka bir winmm.dll var (başka bir mod). Rampa onun üstüne kurmaz.", "There's another winmm.dll in the bin folder (another mod). Rampa won't install over it.").into());
         ui.set_yama_mesaj_hata(true);
     }
     let son = d.yama_surum.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default();
@@ -600,7 +642,7 @@ fn yama_surum_sor(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                 }
                 Err(e) => {
                     ui.set_yama_son_surum("".into());
-                    ui.set_yama_mesaj(format!("Son sürüme bakılamadı: {e}").into());
+                    ui.set_yama_mesaj(t!("Son sürüme bakılamadı: {e}", "Couldn't check the latest version: {e}").into());
                     ui.set_yama_mesaj_hata(true);
                 }
             }
@@ -639,22 +681,22 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let ui = z.unwrap();
             ui.set_yama_mesaj_hata(true);
             if larp_acik() {
-                ui.set_yama_mesaj("Oyun açıkken kurulmaz (winmm.dll kullanımda). Oyunu kapatıp tekrar bas.".into());
+                ui.set_yama_mesaj(t!("Oyun açıkken kurulmaz (winmm.dll kullanımda). Oyunu kapatıp tekrar bas.", "Can't install while the game runs (winmm.dll is in use). Close it and press again.").into());
                 return;
             }
             let dd = d.borrow();
             let Some(p) = &dd.paket else {
-                ui.set_yama_mesaj("Önce larp klasörünü seç (Oyna'ya bas, kurulum sorar).".into());
+                ui.set_yama_mesaj(t!("Önce larp klasörünü seç (Oyna'ya bas, kurulum sorar).", "Choose the larp folder first (press Play, setup asks).").into());
                 return;
             };
             let Some(surum) = dd.yama_surum.clone() else {
-                ui.set_yama_mesaj("Son sürüm bilgisi henüz gelmedi; birazdan tekrar bas.".into());
+                ui.set_yama_mesaj(t!("Son sürüm bilgisi henüz gelmedi; birazdan tekrar bas.", "Release info hasn't arrived yet; press again in a moment.").into());
                 drop(dd);
                 yama_surum_sor(&ui, &d);
                 return;
             };
             let Some(varlik) = surum.assets.iter().find(|v| v.name == yama::VARLIK).cloned() else {
-                ui.set_yama_mesaj(format!("{} sürümünde {} yok.", surum.tag_name, yama::VARLIK).into());
+                ui.set_yama_mesaj(t!("{} sürümünde {} yok.", "Release {} has no {}.", surum.tag_name, yama::VARLIK).into());
                 return;
             };
             let bin = p.dir.join("bin");
@@ -662,7 +704,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             iptal.store(false, Ordering::Relaxed);
             ui.set_yama_mesaj(SharedString::new());
             ui.set_yama_ilerleme(0.0);
-            ui.set_yama_ilerleme_metin("Bağlanıyor…".into());
+            ui.set_yama_ilerleme_metin(t!("Bağlanıyor…", "Connecting…").into());
             ui.set_yama_indiriliyor(true);
             let z2 = ui.as_weak();
             std::thread::spawn(move || {
@@ -678,7 +720,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                         if let Some(ui) = z.upgrade() {
                             let oran = if top > 0 { al as f32 / top as f32 } else { 0.0 };
                             ui.set_yama_ilerleme(oran);
-                            ui.set_yama_ilerleme_metin(format!("İndiriliyor · {} / {} · %{:.0}", mb(al), mb(top), oran * 100.0).into());
+                            ui.set_yama_ilerleme_metin(t!("İndiriliyor · {} / {} · %{:.0}", "Downloading · {} / {} · {:.0}%", mb(al), mb(top), oran * 100.0).into());
                         }
                     });
                 }, || iptal.load(Ordering::Relaxed))
@@ -687,7 +729,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = z.upgrade() {
                             ui.set_yama_ilerleme(1.0);
-                            ui.set_yama_ilerleme_metin("Doğrulandı, kuruluyor…".into());
+                            ui.set_yama_ilerleme_metin(t!("Doğrulandı, kuruluyor…", "Verified, installing…").into());
                         }
                     });
                     let r = yama::kur(&bin, &zip, &surum.tag_name);
@@ -700,7 +742,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                     match sonuc {
                         Ok(()) => {
                             ui.set_yama_mesaj_hata(false);
-                            ui.set_yama_mesaj("Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek.".into());
+                            ui.set_yama_mesaj(t!("Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek.", "Installed and verified with SHA-256. Start the game; whether it worked shows up here.").into());
                         }
                         Err(e) => {
                             ui.set_yama_mesaj_hata(true);
@@ -723,7 +765,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let ui = z.unwrap();
             if larp_acik() {
                 ui.set_yama_mesaj_hata(true);
-                ui.set_yama_mesaj("Oyun açıkken kaldırılmaz (winmm.dll kullanımda).".into());
+                ui.set_yama_mesaj(t!("Oyun açıkken kaldırılmaz (winmm.dll kullanımda).", "Can't remove while the game runs (winmm.dll is in use).").into());
                 return;
             }
             let dd = d.borrow();
@@ -731,7 +773,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             match yama::kaldir(&p.dir.join("bin")) {
                 Ok(()) => {
                     ui.set_yama_mesaj_hata(false);
-                    ui.set_yama_mesaj("Yama kaldırıldı. Oyun İngilizce açılır.".into());
+                    ui.set_yama_mesaj(t!("Yama kaldırıldı. Oyun İngilizce açılır.", "Patch removed. The game starts in English.").into());
                 }
                 Err(e) => {
                     ui.set_yama_mesaj_hata(true);
@@ -751,7 +793,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let ini = p.dir.join("bin").join("tr_yama").join("tr_yama.ini");
             if let Err(e) = yama::ini_yaz(&ini, k.as_str(), if v { "1" } else { "0" }) {
                 ui.set_yama_mesaj_hata(true);
-                ui.set_yama_mesaj(format!("Ayar yazılamadı: {e}").into());
+                ui.set_yama_mesaj(t!("Ayar yazılamadı: {e}", "Could not save the setting: {e}").into());
             }
             yama_yenile(&ui, &dd);
         });

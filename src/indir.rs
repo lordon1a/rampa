@@ -45,11 +45,11 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| match e {
-            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => "GitHub şu an çok istek aldı, biraz sonra dene.".to_string(),
-            ureq::Error::Status(k, _) => format!("GitHub {k} döndü."),
-            ureq::Error::Transport(t) => format!("İnternete ulaşılamadı ({}).", t.kind()),
+            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly.").to_string(),
+            ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
+            ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
         })?;
-    yanit.into_json::<Surum>().map_err(|e| format!("Sürüm bilgisi okunamadı: {e}"))
+    yanit.into_json::<Surum>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))
 }
 
 pub fn sha256_dosya(yol: &Path) -> std::io::Result<String> {
@@ -79,15 +79,15 @@ pub fn indir(
         .as_deref()
         .and_then(|d| d.strip_prefix("sha256:"))
         .map(str::to_ascii_lowercase)
-        .ok_or("Bu sürüm dosyasının SHA-256 özeti yok; doğrulanamayan dosyayı indirmiyorum.")?;
-    fs::create_dir_all(hedef_dir).map_err(|e| format!("Klasör açılamadı: {e}"))?;
+        .ok_or(t!("Bu sürüm dosyasının SHA-256 özeti yok; doğrulanamayan dosyayı indirmiyorum.", "This release file has no SHA-256 digest; not downloading a file that can't be verified."))?;
+    fs::create_dir_all(hedef_dir).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
     let son = hedef_dir.join(&v.name);
     let parca = hedef_dir.join(format!("{}.parca", v.name));
 
-    let yanit = ajan().get(&v.browser_download_url).call().map_err(|e| format!("İndirme başlamadı: {e}"))?;
+    let yanit = ajan().get(&v.browser_download_url).call().map_err(|e| t!("İndirme başlamadı: {e}", "Download didn't start: {e}"))?;
     let toplam = yanit.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(v.size);
     let mut oku = yanit.into_reader();
-    let mut yaz = File::create(&parca).map_err(|e| format!("Dosya yazılamadı: {e}"))?;
+    let mut yaz = File::create(&parca).map_err(|e| t!("Dosya yazılamadı: {e}", "Could not write the file: {e}"))?;
     let mut h = Sha256::new();
     let mut tampon = vec![0u8; 1 << 16];
     let mut alinan = 0u64;
@@ -95,13 +95,13 @@ pub fn indir(
         if iptal() {
             drop(yaz);
             let _ = fs::remove_file(&parca);
-            return Err("İptal edildi.".into());
+            return Err(t!("İptal edildi.", "Cancelled.").into());
         }
-        let n = oku.read(&mut tampon).map_err(|e| format!("Bağlantı koptu: {e}"))?;
+        let n = oku.read(&mut tampon).map_err(|e| t!("Bağlantı koptu: {e}", "Connection dropped: {e}"))?;
         if n == 0 {
             break;
         }
-        yaz.write_all(&tampon[..n]).map_err(|e| format!("Diske yazılamadı: {e}"))?;
+        yaz.write_all(&tampon[..n]).map_err(|e| t!("Diske yazılamadı: {e}", "Could not write to disk: {e}"))?;
         h.update(&tampon[..n]);
         alinan += n as u64;
         ilerleme(alinan, toplam);
@@ -110,10 +110,10 @@ pub fn indir(
     let ozet: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if ozet != beklenen {
         let _ = fs::remove_file(&parca);
-        return Err("İndirilen dosya GitHub'daki özetle uyuşmuyor; silindi. Tekrar dene.".into());
+        return Err(t!("İndirilen dosya GitHub'daki özetle uyuşmuyor; silindi. Tekrar dene.", "The download doesn't match GitHub's digest; deleted it. Try again.").into());
     }
     let _ = fs::remove_file(&son);
-    fs::rename(&parca, &son).map_err(|e| format!("Dosya taşınamadı: {e}"))?;
+    fs::rename(&parca, &son).map_err(|e| t!("Dosya taşınamadı: {e}", "Could not move the file: {e}"))?;
     Ok(son)
 }
 

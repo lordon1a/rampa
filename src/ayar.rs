@@ -1,4 +1,4 @@
-//! Rampa'nın kendi ayarı: %APPDATA%\Rampa\rampa.ini  (larp = <klasör>, konsol = s|x)
+//! Rampa'nın kendi ayarı: %APPDATA%\Rampa\rampa.ini  (larp = <klasör>, konsol = s|x, dil = tr|en)
 
 use std::fs;
 use std::path::PathBuf;
@@ -7,6 +7,8 @@ use std::path::PathBuf;
 pub struct Ayar {
     pub larp: Option<PathBuf>,
     pub series_x: bool,
+    /// None: henüz seçilmedi, sistem diline göre
+    pub ingilizce: Option<bool>,
 }
 
 fn yol() -> Option<PathBuf> {
@@ -22,6 +24,7 @@ impl Ayar {
                     match k.trim() {
                         "larp" if !v.trim().is_empty() => a.larp = Some(PathBuf::from(v.trim())),
                         "konsol" => a.series_x = v.trim() == "x",
+                        "dil" => a.ingilizce = Some(v.trim() == "en"),
                         _ => {}
                     }
                 }
@@ -36,6 +39,10 @@ impl Ayar {
             let _ = fs::create_dir_all(d);
         }
         let larp = self.larp.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-        let _ = fs::write(y, format!("larp = {larp}\nkonsol = {}\n", if self.series_x { "x" } else { "s" }));
+        let mut m = format!("larp = {larp}\nkonsol = {}\n", if self.series_x { "x" } else { "s" });
+        if let Some(en) = self.ingilizce {
+            m += if en { "dil = en\n" } else { "dil = tr\n" };
+        }
+        let _ = fs::write(y, m);
     }
 }

@@ -6,7 +6,10 @@ $isler = @(
     @{ ad = 'sahne'; boy = '1280,800'; seffaf = $false },
     @{ ad = 'baslik_hazir'; boy = '620,240'; seffaf = $true },
     @{ ad = 'baslik_neredeyse'; boy = '620,240'; seffaf = $true },
-    @{ ad = 'baslik_kurulum'; boy = '620,240'; seffaf = $true }
+    @{ ad = 'baslik_kurulum'; boy = '620,240'; seffaf = $true },
+    @{ ad = 'baslik_hazir_en'; boy = '620,240'; seffaf = $true },
+    @{ ad = 'baslik_neredeyse_en'; boy = '620,240'; seffaf = $true },
+    @{ ad = 'baslik_kurulum_en'; boy = '620,240'; seffaf = $true }
 )
 foreach ($i in $isler) {
     $a = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
