@@ -157,6 +157,29 @@ impl Paket {
     }
 }
 
+/// Yeni pakete geçerken eskisinden taşınanlar (eskiler silinmez):
+/// - settings.ini (F10 ayarları: FG, ölçekleyici…) yenisinde yoksa; yalnız aynı türden (resmi→resmi, Gimzzy→Gimzzy)
+/// - kayıtlar (saves) yenisinde yoksa ya da boşsa; oyunun kendi kayıt biçimi, her pakette aynı
+/// Taşınanların adlarını döndürür.
+pub fn ayar_tasi(eski: &Paket, yeni: &Paket) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if eski.dir == yeni.dir {
+        return v;
+    }
+    let (ea, ya) = (eski.ayar_dosyasi(), yeni.ayar_dosyasi());
+    if eski.gimzzy() == yeni.gimzzy() && ea.is_file() && !ya.exists() {
+        if ya.parent().map_or(false, |d| fs::create_dir_all(d).is_ok()) && fs::copy(&ea, &ya).is_ok() {
+            v.push("ayarlar");
+        }
+    }
+    let (ek, yk) = (ea.with_file_name("saves"), ya.with_file_name("saves"));
+    let bos = |d: &Path| fs::read_dir(d).map_or(true, |mut r| r.next().is_none());
+    if !bos(&ek) && bos(&yk) && kopyala(&ek, &yk).is_ok() {
+        v.push("kayıtlar");
+    }
+    v
+}
+
 fn kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<()> {
     fs::create_dir_all(hedef)?;
     for e in fs::read_dir(kaynak)? {
@@ -264,6 +287,28 @@ mod test {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn yeni_pakete_ayar_ve_kayit_tasinir() {
+        let kok = std::env::temp_dir().join(format!("rampa-tasi-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let (e, y) = (Paket { dir: kok.join("eski") }, Paket { dir: kok.join("yeni") });
+        let ea = e.ayar_dosyasi();
+        fs::create_dir_all(ea.parent().unwrap().join("saves")).unwrap();
+        fs::write(&ea, "[picture]
+frame_generation = 2x
+").unwrap();
+        fs::write(ea.with_file_name("saves").join("slot0"), "x").unwrap();
+        assert_eq!(ayar_tasi(&e, &y), vec!["ayarlar", "kayıtlar"]);
+        assert!(fs::read_to_string(y.ayar_dosyasi()).unwrap().contains("2x"));
+        assert!(y.ayar_dosyasi().with_file_name("saves").join("slot0").is_file());
+        assert!(ea.is_file(), "eskisi yerinde");
+        // ikinci kez: yenisinde var, üstüne yazılmaz
+        fs::write(y.ayar_dosyasi(), "yeni").unwrap();
+        assert!(ayar_tasi(&e, &y).is_empty());
+        assert_eq!(fs::read_to_string(y.ayar_dosyasi()).unwrap(), "yeni");
+        let _ = fs::remove_dir_all(&kok);
     }
 
     #[test]

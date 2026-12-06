@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.3.4 (06.12 19:20) — Yiğit: "ayarlar kayıtlı kalsın yeni buildlere geçince", "fg çalışmıyor mu"
+- Yeni larp klasörüne geçince (seçici / Paket değiştir / klasör seç): settings.ini (aynı tür) ve saves eskisinden kopyalanır,
+  yenisinde varsa dokunulmaz, eskisi silinmez (test yeni_pakete_ayar_ve_kayit_tasinir).
+- Rampa'nın kendi larp güncellemesi zaten yerinde: v1.1.11 UPDATE zip'i 254 dosya, hepsi Larp/bin + INSTALL-UPDATE.txt;
+  data/, options.ini, controls.ini, cache/ YOK → ayar/kayıt/shader korunur (zip listesiyle kanıt).
+- FG: Yiğit'in kendi açılışında "FSR frame generation: on, 2x" (log). Discord ekranı: 6x + üretici varsayılan, RTX 30 → FSR en çok 2x.
+  Kural: 3x–6x + (varsayılan/fsr/dlss) + RTX 40/50 değil (MFG yok) → oyun öncesi frame_generator = mvfg (larp: "fsr, mvfg or ditto").
+  MVFG'nin oyunda görüntüsü/kalitesi DENENMEDİ.
+
 ## v0.3.3 (06.12 19:00) — Yiğit: "otomatik olarak bu 12 olmalı"
 - Shader derleme "Otomatik" artık Rampa seçer: RAM ≤ 32 GB → işlemcinin 3/4'ü, 4..12 (Yiğit: 20 iş parçacığı → 12).
   > 32 GB'da larp'a bırakılır; Gimzzy'de otomatikte dokunulmaz (kendi 15'i). "Yavaş (4, larp'ın)" seçeneği eklendi.

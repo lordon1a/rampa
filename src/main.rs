@@ -762,7 +762,18 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     dd.ayar.larp = Some(dir.to_path_buf());
     dd.ayar.port = Port::Larp;
     dd.ayar.yaz();
+    let eski = dd.paket.take();
     dd.paket = Paket::ac(dir);
+    // yeni build'e geçince F10 ayarları ve kayıtlar eskisinden gelir (oyun açıkken dosyaya dokunulmaz)
+    if let (Some(e), Some(y)) = (eski.as_ref(), dd.paket.as_ref()) {
+        if !larp_acik() {
+            let t = larp::ayar_tasi(e, y);
+            if !t.is_empty() {
+                ui.set_bildirim(t!("Eski larp'tan taşındı: {}. Eskisi yerinde duruyor.", "Carried over from the old larp: {}. The old one is untouched.",
+                                   t.join(", ")).into());
+            }
+        }
+    }
     dd.tus = tus::oku(dir);
     paket_yaz(ui, &dd);
     tus_yaz(ui, &dd);

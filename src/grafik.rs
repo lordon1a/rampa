@@ -373,12 +373,23 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
             duzeltme: vec![("picture", "upscaler", iyi_olc.into())],
         });
     }
-    if fg != "off" && fg != "default" && uretici == "dlss" && kart != Kart::RtxYeni {
+    if fg != "off" && fg != "default" && uretici == "dlss" && kart != Kart::RtxYeni && !matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x") {
         v.push(Sorun {
             metin: t!("Kare üretici DLSS seçili ama DLSS kare üretimi yalnız RTX 40/50'de çalışır. FSR'a geçmeli.",
                       "The frame generator is DLSS, but DLSS frame generation only works on RTX 40/50. Switch to FSR."),
             duzeltme: vec![("picture", "frame_generator", "fsr".into())],
         });
+    }
+    // 2x'ten fazlası: RTX 40/50 (ya da MFG Unlocker) dışında yalnız larp'ın MVFG'si yapar; FSR en çok 2x,
+    // varsayılan da RTX 30'da FSR'a düşer → oyuncu 6x seçse de 2x görür
+    let cok = matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x");
+    if cok && kart != Kart::RtxYeni && matches!(uretici.as_str(), "default" | "fsr" | "dlss") {
+        v.push(Sorun {
+            metin: t!("Kare üretimi {} ama bu kartta FSR/DLSS en çok 2x yapar: üretici MVFG yapıldı.",
+                      "Frame generation is {} but FSR/DLSS does at most 2x on this card: switched the generator to MVFG.", fg),
+            duzeltme: vec![("picture", "frame_generator", "mvfg".into())],
+        });
+        return v;
     }
     if olc == "dlss" && kart == Kart::Diger {
         v.push(Sorun {
@@ -402,6 +413,26 @@ mod test {
     }
 
     const ORNEK: &str = "; baş\r\n[picture]\r\n\r\n; Upscaler. What upscales the picture.\r\n; Values: default, off, dlss, fsr. Takes effect at once.\r\nupscaler = default\r\n\r\n; Gamma. The picture's gamma.\r\n; Values: default, 0 to 3. Takes effect at once.\r\ngamma = default\r\n\r\n[untested]\r\n\r\n; Tree quality. Quality of trees.\r\n; Values: default, low, medium, high, ultra. Takes effect at once.\r\ntree_quality = low\r\n";
+
+    #[test]
+    fn rtx30_6x_mvfg_olur() {
+        let f = gecici("mvfg");
+        fs::write(&f, "[picture]
+upscaler = dlss
+frame_generation = 6x
+frame_generator = default
+").unwrap();
+        let s = tutarlilik(&f, Kart::Rtx);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].duzeltme[0].2, "mvfg");
+        assert!(tutarlilik(&f, Kart::RtxYeni).is_empty(), "RTX 40/50'de dokunulmaz");
+        fs::write(&f, "[picture]
+upscaler = dlss
+frame_generation = 2x
+frame_generator = fsr
+").unwrap();
+        assert!(tutarlilik(&f, Kart::Rtx).is_empty(), "2x FSR doğru");
+    }
 
     #[test]
     fn yorumlardan_degerler_okunur() {
