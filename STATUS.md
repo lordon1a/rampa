@@ -20,9 +20,14 @@ larp için Türkçe başlatıcı (PLAN.md). v0.2.0: tüm sayfalar bağlı, derle
   takılma teşhisi + RAM yiyenler + Oyna öncesi RAM sorusu, tek tık optimize, önbellek silme (onaylı),
   başka port seçimi, larp kur/güncelle (resmi GitHub, SHA-256), imzalı Rampa güncellemesi, Yardım (9 soru).
 
+- Canlı larp güncellemesi (kopya paket): v1.1.6 → resmi v1.1.8, larp.exe SHA-256 BUILD.txt ile aynı; options.ini,
+  controls.ini, game-dir.txt, settings.ini birebir aynı kaldı.
+- Rampa kendini güncelleme (yerel sahte sürüm, gerçek anahtarla imzalı): indirildi, yerine kondu, yeni sürüm açıldı,
+  rampa.old.exe silindi (silme artık 10 sn yeniden deniyor). İmzası bozuk exe reddedildi, kurulu exe değişmedi.
+
 ## Kanıtlanmamış
 - Gerçek larp ile Rampa'dan başlatma ve shader sayacı (yalnız sahte larp ile).
-- Rampa kendini güncelleme ve larp UPDATE indirme canlı akışı (birim testleri var, yayın yok).
+- Gerçek larp denemesinde Rampa "Oyun zaten açık" dedi, oysa larp.exe yoktu: incelenmeli (sistem::surec_var).
 - fps tahmini yalnız bu PC'nin ölçümüne dayanıyor; başka donanımda sapabilir (ölçüm geldikçe kendini düzeltir).
 
 ## Kanıtlı (önceki)

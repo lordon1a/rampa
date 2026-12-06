@@ -1225,6 +1225,14 @@ fn gunc_denetle(ui: &AppWindow) {
                 Err(e) => hata = e,
             }
             ui.set_gunc_durum(hata.into());
+            // uçtan uca deneme: RAMPA_TEST_GUNCELLE=rampa|larp bulunan güncellemeyi kendisi kurar
+            let rampa_var = dd.rampa_surum.is_some();
+            drop(dd);
+            match std::env::var("RAMPA_TEST_GUNCELLE").as_deref() {
+                Ok("rampa") if rampa_var => rampa_guncelle(&ui),
+                Ok("larp") if !ui.get_larp_yeni().is_empty() => larp_guncelle(&ui),
+                _ => {}
+            }
         });
     });
 }
@@ -1260,6 +1268,9 @@ fn rampa_guncelle(ui: &AppWindow) {
                     ui.set_rampa_hazir(true);
                     ui.set_gunc_durum(t!("indirildi, imza doğru", "downloaded, signature OK").into());
                     ui.set_bildirim(t!("Rampa güncellemesi hazır: yukarıdaki \"Yeniden başlat\"a bas.", "Rampa update ready: press \"Restart\" at the top.").into());
+                    if std::env::var("RAMPA_TEST_GUNCELLE").as_deref() == Ok("rampa") {
+                        rampa_yeniden(&ui);
+                    }
                 }
                 Err(e) => ui.set_gunc_durum(e.into()),
             }
@@ -1273,7 +1284,7 @@ fn rampa_yeniden(ui: &AppWindow) {
     let Ok(mevcut) = std::env::current_exe() else { return };
     match guncelle::yerine_koy(&yeni, &mevcut) {
         Ok(()) => {
-            let _ = Command::new(&mevcut).spawn();
+            let _ = Command::new(&mevcut).env_remove("RAMPA_TEST_GUNCELLE").spawn();
             let _ = slint::quit_event_loop();
         }
         Err(e) => {

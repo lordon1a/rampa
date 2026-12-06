@@ -1,6 +1,6 @@
-# Rampa penceresinin ekran görüntüsü (PrintWindow; pencere başka pencerenin altında olsa da çalışır).
+﻿# Rampa penceresinin ekran görüntüsü (PrintWindow; pencere başka pencerenin altında olsa da çalışır).
 # Kullanım: powershell -File araclar\ekran.ps1 -Cikti ekran.png [-Bekle 3]
-param([string]$Cikti = 'ekran.png', [int]$Bekle = 3, [string]$Exe = '', [string]$Kareler = '')
+param([string]$Cikti = 'ekran.png', [int]$Bekle = 3, [string]$Exe = '', [string]$Kareler = '', [int]$Surec = 0)
 $ErrorActionPreference = 'Stop'
 $kok = Split-Path -Parent $PSScriptRoot
 if (-not $Exe) { $Exe = Join-Path $kok 'target\release\rampa.exe' }
@@ -15,7 +15,8 @@ public static class W {
 }
 '@
 [W]::SetProcessDPIAware() | Out-Null
-$p = Start-Process -FilePath $Exe -PassThru
+# -Surec: açık bir Rampa'ya bağlan, sonunda kapatma
+if ($Surec) { $p = Get-Process -Id $Surec } else { $p = Start-Process -FilePath $Exe -PassThru }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 function Al-Kare([string]$yol) {
     $p.Refresh(); $h = $p.MainWindowHandle
@@ -48,4 +49,4 @@ $bmp.Dispose()
 $p.Refresh()
 $ozel = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
 Write-Host "pencere ${w}x${y}, özel bellek $ozel MB"
-Stop-Process -Id $p.Id
+if (-not $Surec) { Stop-Process -Id $p.Id }

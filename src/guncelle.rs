@@ -74,7 +74,15 @@ pub fn eskiyi_temizle() {
     if let Ok(exe) = std::env::current_exe() {
         let eski = exe.with_file_name("rampa.old.exe");
         if eski.exists() && eski != exe {
-            let _ = fs::remove_file(eski);
+            // güncellemeden hemen sonra eski süreç birkaç yüz ms daha açık olabilir: biraz bekleyip yeniden dene
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    if fs::remove_file(&eski).is_ok() || !eski.exists() {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+            });
         }
     }
 }
