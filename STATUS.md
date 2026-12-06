@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.3.8 (06.12 21:10) — larp v1.1.12 uyumu
+- larp 1.1.12 F10 → Controls'a profil (Modern/Classic/Custom), walk/horn/radio_wheel/headlights ve başka ayarlar
+  ekledi; Rampa Tuşlar'da bir şey değişince controls.ini'yi baştan yazıp bunları siliyordu. Artık yalnız kendi
+  anahtarlarını yerinde günceller, gerisi kalır (test yaz_oku_ve_f10_dosyasi). Profil larp'ta tuşlardan çıkarılır.
+- Kontrol edildi (larp v1.1.12 kaynağı, salt okuma): Rampa'nın verdiği ortam değişkenleri hâlâ okunuyor
+  (Gimzzy'ye özel 4'ü hariç, onlar Gimzzy'nin eski larp'ında); UPDATE zip'teki yeni bin\shader-replace
+vidia-od  alt klasörü Rampa'nın açıcısıyla çıkar; shader önbelleği uyumlu (yeniden derleme yok).
+- Açık: Rampa LARP_PROMPTS'u hep veriyor, larp F10'daki "prompts" seçimini ezer (eskiden beri).
+
 ## v0.3.7 (06.12 20:45) — Yiğit: "helix sr fg ekle" (Discord semiadam: 3070 Ti'de 4x'e kadar)
 - Modlar: sağdaki "Bakımda" kartı yerine "HelixSR FG (deneysel)": tek tık kur/kaldır/güncelle. Kaynak lonewolf0622/HelixSR
   son sürüm zip'i (v3.4.1, 295 MB), GitHub SHA-256 ile doğrulanır; içinden yalnız helixsr-scaler/ alınır:

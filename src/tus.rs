@@ -83,25 +83,48 @@ pub fn oku(paket_dir: &Path) -> Duzen {
     d
 }
 
-/// Dosyayı baştan yazar (larp'ın F10 menüsü de böyle yazar). Önce controls.ini.rampa-yedek.
+/// Rampa'nın yönettiği anahtarları dosyada yerinde günceller (yoksa sona ekler); larp'ın F10'dan yazdığı
+/// diğer her şey (1.1.12'den beri profile, walk, horn, radio_wheel, headlights, nişan hassasiyeti…) kalır.
+/// İlk yazışta önce controls.ini.rampa-yedek.
 pub fn yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
     let yol = paket_dir.join("controls.ini");
-    if let Ok(eski) = fs::read(&yol) {
+    let eski = fs::read(&yol).ok();
+    if let Some(eski) = &eski {
         let yedek = paket_dir.join("controls.ini.rampa-yedek");
         if !yedek.exists() {
             fs::write(yedek, eski)?;
         }
     }
-    let mut m = String::from("# Mouse & Keyboard controls for larp (editable live via F10 -> Controls)\r\n");
-    m += "# Rampa yazdı; oyunda F10'dan değiştirirsen larp üstüne yazar, Rampa onu okur.\r\n";
-    m += &format!("sensitivity = {:.2}\r\n", d.hassasiyet);
-    m += &format!("invert_y = {}\r\n", d.y_ters as u8);
-    m += &format!("wheel_invert = {}\r\n", d.tekerlek_ters as u8);
-    m += &format!("vehicle_auto_center = {}\r\n", d.arac_ortala as u8);
+    let mut ayar: Vec<(&str, String)> = vec![
+        ("sensitivity", format!("{:.2}", d.hassasiyet)),
+        ("invert_y", (d.y_ters as u8).to_string()),
+        ("wheel_invert", (d.tekerlek_ters as u8).to_string()),
+        ("vehicle_auto_center", (d.arac_ortala as u8).to_string()),
+    ];
     for (i, t) in TUSLAR.iter().enumerate() {
-        m += &format!("{} = {}\r\n", t.0, d.tuslar.get(i).map(String::as_str).unwrap_or(t.1));
+        ayar.push((t.0, d.tuslar.get(i).cloned().unwrap_or_else(|| t.1.to_string())));
     }
-    fs::write(yol, m)
+    // larp 1.1.12 UTF-8 olmayan dosyayı da okur: bozmadan, kayıplı çevirerek oku
+    let metin = match &eski {
+        Some(b) => String::from_utf8_lossy(b).into_owned(),
+        None => "# Mouse & Keyboard controls for larp (editable live via F10 -> Controls)".to_string(),
+    };
+    let mut satir: Vec<Option<String>> = metin.lines().map(|s| Some(s.to_string())).collect();
+    let mut yazildi = vec![false; ayar.len()];
+    for s in satir.iter_mut() {
+        let Some(l) = s.as_deref() else { continue };
+        let t = l.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, _)) = t.split_once('=') else { continue };
+        let Some(i) = ayar.iter().position(|a| a.0.eq_ignore_ascii_case(k.trim())) else { continue };
+        // aynı anahtar ikinci kez: tek satır kalsın
+        *s = (!yazildi[i]).then(|| format!("{} = {}", ayar[i].0, ayar[i].1));
+        yazildi[i] = true;
+    }
+    let mut m: Vec<String> = satir.into_iter().flatten().collect();
+    m.extend(ayar.iter().zip(&yazildi).filter(|(_, y)| !**y).map(|(a, _)| format!("{} = {}", a.0, a.1)));
+    let mut out = m.join("\r\n");
+    out.push_str("\r\n");
+    fs::write(yol, out)
 }
 
 /// Slint'in tuş olayındaki metni larp'ın tuş adına çevirir. Desteklenmeyen tuş: None.
@@ -193,6 +216,18 @@ mod test {
         assert!(d.join("controls.ini.rampa-yedek").exists());
         let m = fs::read_to_string(d.join("controls.ini")).unwrap();
         assert!(m.contains("sensitivity = 1.25\r\n") && m.contains("move_up = I\r\n") && m.contains("aim_key = Z\r\n"));
+        // larp 1.1.12 F10'un yazdığı yeni anahtarlar korunur, Rampa'nınkiler yerinde güncellenir
+        fs::write(d.join("controls.ini"), "# F10\r\nprofile = classic\r\nsensitivity = 2.00\r\nhorn = G\r\nwalk = Alt\r\nads_sensitivity = 0.50\r\nmove_up = W\r\nmove_up = W\r\n").unwrap();
+        let mut y = oku(&d);
+        y.tuslar[0] = "I".into();
+        yaz(&d, &y).unwrap();
+        let m = fs::read_to_string(d.join("controls.ini")).unwrap();
+        for s in ["# F10\r\n", "profile = classic\r\n", "horn = G\r\n", "walk = Alt\r\n", "ads_sensitivity = 0.50\r\n", "sensitivity = 2.00\r\n"] {
+            assert!(m.contains(s), "{s:?} yok:\n{m}");
+        }
+        assert_eq!(m.matches("move_up").count(), 1);
+        assert!(m.contains("move_up = I\r\n") && m.contains("dpad_right = RIGHT\r\n"));
+        assert!(m.find("profile").unwrap() < m.find("move_up").unwrap(), "yerinde güncellenir");
         let _ = fs::remove_dir_all(d);
     }
 
