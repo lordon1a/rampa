@@ -104,8 +104,9 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     if p.gimzzy() {
         return gimzzy_ortam(p, s, v);
     }
-    if !a.kol && a.fare_1e1 {
-        v.push(("LARP_MOUSE_CAMERA".into(), "direct".into()));
+    // larp 1.1.10'dan beri 1:1 varsayılan: kapatmak için açıkça "stick" verilir
+    if !a.kol {
+        v.push(("LARP_MOUSE_CAMERA".into(), if a.fare_1e1 { "direct" } else { "stick" }.into()));
     }
     // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
     // üstünden (mod onu ister)
@@ -618,6 +619,11 @@ Scale=1
         let o = larp_ortam(&p, &k, &s);
         assert!(o.iter().all(|(a, _)| a != "LARP_MOUSE_CAMERA"));
         assert_eq!(o.iter().find(|(a, _)| a == "LARP_PROMPTS").unwrap().1, "auto");
+        // 1:1 kapalı: larp 1.1.10'un varsayılanı direct olduğu için stick açıkça verilir
+        let mut f = Ayar::default();
+        f.fare_1e1 = false;
+        let o = larp_ortam(&p, &f, &s);
+        assert_eq!(o.iter().find(|(a, _)| a == "LARP_MOUSE_CAMERA").unwrap().1, "stick");
         let _ = fs::remove_dir_all(d);
     }
 
