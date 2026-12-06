@@ -102,6 +102,80 @@ pub fn zip_ac(zip: &Path) -> Result<PathBuf, String> {
     crate::larp::larp_ara(&hedef).ok_or_else(|| t!("Açılan zip'te larp yok.", "No larp in the unpacked zip."))
 }
 
+/// Seçilebilecek bir larp: açılmış paket ya da henüz açılmamış zip.
+#[derive(Clone, Debug)]
+pub struct Aday {
+    pub yol: PathBuf,
+    pub zip: bool,
+    /// "v1.1.6", "Gimzzy 2.0.0", bilinmiyorsa "?"
+    pub surum: String,
+    pub zaman: std::time::SystemTime,
+}
+
+/// Zip'in içindeki paketin sürümü (açmadan): BUILD.txt ya da Gimzzy'nin CHANGES.txt'i.
+fn zip_surumu(zip: &Path) -> String {
+    let oku = || -> Option<String> {
+        let mut z = zip::ZipArchive::new(fs::File::open(zip).ok()?).ok()?;
+        let adlar: Vec<String> = z.file_names().map(str::to_string).collect();
+        let ilk_satir = |z: &mut zip::ZipArchive<fs::File>, son: &str| -> Option<String> {
+            let ad = adlar.iter().filter(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with(son) && n.matches('/').count() <= 1)
+                .min_by_key(|n| n.len())?;
+            let mut m = String::new();
+            z.by_name(ad).ok()?.take(4096).read_to_string(&mut m).ok()?;
+            m.lines().next().map(str::to_string)
+        };
+        if let Some(l) = ilk_satir(&mut z, "copyright-gimzzy.txt").and_then(|_| ilk_satir(&mut z, "changes.txt")) {
+            let i = l.find("larp ")? + 5;
+            return l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"));
+        }
+        ilk_satir(&mut z, "build.txt")?.split_whitespace().nth(1).map(str::to_string)
+    };
+    oku().unwrap_or_else(|| "?".into())
+}
+
+/// Bilgisayardaki bütün larp'lar: açılmış paketler (yenisi önce), sonra İndirilenler/Masaüstündeki zip'ler.
+/// Rampa'nın zaten açtığı zip (yanında aynı adlı klasörde paket var) tekrar listelenmez.
+pub fn adaylar() -> Vec<Aday> {
+    let paket_mi = |d: &Path| crate::larp::Paket::ac(d).is_some();
+    let mut paketler: Vec<PathBuf> = Vec::new();
+    for k in kullanici_klasorleri() {
+        paketler.extend(crate::larp::ara_hepsi(&k, 3, 6000, paket_mi));
+    }
+    for k in diskler() {
+        for p in crate::larp::ara_hepsi(&k, 2, 4000, paket_mi) {
+            if !paketler.contains(&p) {
+                paketler.push(p);
+            }
+        }
+    }
+    let mut v: Vec<Aday> = paketler
+        .into_iter()
+        .filter_map(|d| {
+            let p = crate::larp::Paket::ac(&d)?;
+            Some(Aday { surum: p.surum(), zaman: larp_zamani(&d), yol: d, zip: false })
+        })
+        .collect();
+    v.sort_by(|a, b| b.zaman.cmp(&a.zaman));
+    let mut zipler: Vec<Aday> = Vec::new();
+    for k in kullanici_klasorleri() {
+        for e in fs::read_dir(&k).into_iter().flatten().flatten() {
+            let p = e.path();
+            let boy = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if !p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip")) || boy >= 2 << 30 || !larp_zip_mi(&p) {
+                continue;
+            }
+            let acilmis = p.file_stem().map(|s| k.join(s)).filter(|d| v.iter().any(|a| a.yol.starts_with(d)));
+            if acilmis.is_some() {
+                continue;
+            }
+            zipler.push(Aday { surum: zip_surumu(&p), zaman: e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), yol: p, zip: true });
+        }
+    }
+    zipler.sort_by(|a, b| b.zaman.cmp(&a.zaman));
+    v.extend(zipler);
+    v
+}
+
 /// Oyun klasörü (game_scarlett_master.exe): önce kullanıcı klasörleri, sonra diskler.
 pub fn oyun_bul() -> Option<PathBuf> {
     let oyun = crate::larp::oyun_klasoru_mu;

@@ -186,6 +186,34 @@ fn ara(kok: &Path, derinlik: usize, uyar: impl Fn(&Path) -> bool) -> Option<Path
     ara_sinirli(kok, derinlik, 4000, uyar)
 }
 
+/// Uyan bütün klasörler (uyanın içine inilmez). Sınırlar `ara_sinirli` gibi.
+pub fn ara_hepsi(kok: &Path, derinlik: usize, sinir: usize, uyar: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+    let mut bulunan = Vec::new();
+    let mut katman = vec![kok.to_path_buf()];
+    let mut sayac = 0usize;
+    for _ in 0..=derinlik {
+        let mut sonraki = Vec::new();
+        for d in &katman {
+            if uyar(d) {
+                bulunan.push(d.clone());
+                continue;
+            }
+            sayac += 1;
+            if sayac > sinir {
+                return bulunan;
+            }
+            let Ok(rd) = fs::read_dir(d) else { continue };
+            for e in rd.flatten() {
+                if e.file_type().map(|t| t.is_dir()).unwrap_or(false) && !atla(&e.file_name().to_string_lossy()) {
+                    sonraki.push(e.path());
+                }
+            }
+        }
+        katman = sonraki;
+    }
+    bulunan
+}
+
 /// `ara`, klasör sınırı verilerek (kendiliğinden kurulumda disk kökleri için).
 pub fn ara_sinirli(kok: &Path, derinlik: usize, sinir: usize, uyar: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let mut katman = vec![kok.to_path_buf()];

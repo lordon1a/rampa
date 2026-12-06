@@ -122,6 +122,11 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
 fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS");
+    // Rampa standardı: klavyeyle oynayana oyunda klavye tuşları. Gimzzy bunu LARP_PROMPTS'tan değil kendi
+    // LARP_KEY_PROMPTS'undan okur (varsayılanı kapalı: Xbox simgeleri).
+    if klavye_simgesi(&v) {
+        v.push(("LARP_KEY_PROMPTS".into(), "on".into()));
+    }
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
     }
@@ -142,6 +147,22 @@ fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<
         v.push(("LARP_MFG_UNLOCKER".into(), mfg.display().to_string()));
     }
     v
+}
+
+fn klavye_simgesi(v: &[(String, String)]) -> bool {
+    v.iter().any(|(k, d)| k == "LARP_PROMPTS" && d == "keys")
+}
+
+/// Gimzzy: klavye simgeleri settings.ini'ye de yazılır (değişken tutmazsa larp dosyadakini kullanır).
+fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
+    if !p.gimzzy() {
+        return;
+    }
+    let istenen = if klavye_simgesi(&larp_ortam(p, a, s)) { "on" } else { "default" };
+    let dosya = p.ayar_dosyasi();
+    if crate::grafik::deger(&dosya, "keyboard_prompts") != istenen && dosya.is_file() {
+        let _ = crate::grafik::yaz(&dosya, &[("picture", "keyboard_prompts", istenen.to_string())]);
+    }
 }
 
 /// Gimzzy MFG'li paket: modun kendi menüsü kapalı (ToggleKey=135, F24), kare üretimi F10'dan.
@@ -225,6 +246,7 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
     crate::secenek::kart_uygula(a, &p.larp_exe());
+    gimzzy_tus_simgesi(p, a, &s);
     let logs = p.log_dir();
     for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
         let _ = fs::create_dir_all(d);
@@ -336,6 +358,8 @@ pub struct Derleme {
     pub isci: u32,
     /// saniyede biten (son iki ölçümden)
     pub hiz: u32,
+    /// ilk açılış: önceki oyunlardan liste yok, shader'lar oynadıkça sıraya girer (toplam bilinmez)
+    pub ilk: bool,
 }
 
 impl Derleme {
@@ -399,6 +423,7 @@ pub fn derleme_metinden(bas: &str, son: &str) -> Option<Derleme> {
             Some((saniye(l), n))
         })
         .collect();
+    d.ilk = d.toplam == 0;
     let (t2, n2) = *satirlar.last()?;
     d.kalan = n2;
     if d.toplam < d.kalan {
@@ -478,7 +503,12 @@ mod test {
         assert_eq!(d.yapilan(), 52264);
         assert_eq!(d.hiz, 276, "(38022-36452)/5,68 sn");
         assert_eq!(d.eta(), Some(132));
+        assert!(!d.ilk);
         assert!(derleme_metinden(bas, "fps yok").is_none());
+        // ilk açılış (Gimzzy, 06.12): liste yok, toplam = kalan
+        let ilk = derleme_metinden("x pipelines: those of the title's creations in earlier runs are queued listed=0 queued=0 warm=All
+", son).unwrap();
+        assert!(ilk.ilk && ilk.toplam == ilk.kalan);
     }
 
     #[test]
@@ -526,9 +556,26 @@ graphics = ultra
         assert_eq!(bul("LARP_RAY_TRACING").as_deref(), Some("reduced"));
         assert_eq!(bul("LARP_GRAPHICS").as_deref(), Some("ultra"));
         assert_eq!(bul("LARP_MFG_UNLOCKER"), Some(d.join("bin").join("mfg").join("MFGUnlocker.dll").display().to_string()));
+        assert_eq!(bul("LARP_KEY_PROMPTS").as_deref(), Some("on"), "klavyeyle oynayana Gimzzy'de de klavye tuşları");
+        let mut kol = Ayar::default();
+        kol.kol = true;
+        assert!(larp_ortam(&p, &kol, &s).iter().all(|(k, _)| k != "LARP_KEY_PROMPTS"), "kolla oynayana kol simgeleri");
         for k in ["LARP_MOUSE_CAMERA", "LARP_TRAINER", "LARP_MFG_UNLOCKER_DLL", "LARP_FG_BACKEND"] {
             assert!(bul(k).is_none(), "{k} Gimzzy'de verilmez");
         }
+        // settings.ini'deki keyboard_prompts da açılır (değişken tutmazsa)
+        let ini = ev.join("data").join("7952987A").join("settings.ini");
+        fs::write(&ini, "[picture]
+; Values: default, off, on.
+keyboard_prompts = default
+
+[untested]
+x = default
+").unwrap();
+        gimzzy_tus_simgesi(&p, &Ayar::default(), &s);
+        assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "on");
+        gimzzy_tus_simgesi(&p, &kol, &s);
+        assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "default", "kola geçince eski haline");
         // modun Backspace menüsü F24'e
         fs::write(d.join("bin").join("RTX40MFG-UI.ini"), "[Overlay]
 ToggleKey=8

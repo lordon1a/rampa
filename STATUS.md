@@ -1,5 +1,18 @@
 # Rampa — STATUS
 
+## v0.3.1 (06.12 18:05) — Discord şikâyetleri, Yiğit: "bi an önce hallet ve update i at"
+- Paket seçici: 2+ larp/zip bulunursa sorar (CFN mi Gimzzy mi); her pakette "X GB shader hazır" yazar, larp kartında
+  "Paket değiştir". Ekranda görüldü (gerçek PC: Gimzzy-Larp1 4.0 GB + 4 zip). Sebep: Rampa kendi kurduğu/seçtiği
+  klasörü açınca oyuncunun CFN klasöründeki derlenmiş shader'lar kullanılmıyordu → baştan derleme.
+- Otomatik güncelleme: açılışta + saatte bir bakar; Rampa yenisini indirir, imza doğru ise yeniden açılır; resmi larp
+  (Gimzzy değilse) kendiliğinden kurulur. Oyun açıkken / indirme sürerken HİÇBİR ŞEY yapmaz, oyun kapanınca yapar.
+  (Gerçek akış henüz bu sürümle uçtan uca denenmedi: v0.3.1 → sonraki sürümde görülecek.)
+- İlk açılışta (settings.ini yok) önerilen hazır ayar kendiliğinden yazılır; Gimzzy'de options.ini ışın izleme/grafik de.
+  v0.3.0'da Gimzzy ayarı paket\data'ya yazılıyordu, Gimzzy %APPDATA%\GimzzyLarp okuyor → Patates uygulanmamış görünüyordu.
+- Gimzzy klavye simgeleri (LARP_KEY_PROMPTS + settings keyboard_prompts), güç modu katmanı, Gimzzy'de larp güncelleme önerisi yok,
+  shader kartı ilk açılış. Testler 48/48.
+- KALAN (sıradaki sürüm): Gimzzy Tuşlar sekmesi binindings.ini düzenleme (şu an controls.ini = resmi larp), Türkçe yama oyunda testi.
+
 ## v0.3.0 (06.12 17:00) — Yiğit: "bir yerde dur, hazır hale getirelim; diğerlerini güncellemeyle atarız"
 Kanıtlı: testler 47/47; Series S/X düğmesi → sahte larp'a giden komut (X: --console yok, S: --console series-s);
 shader kartı, Sistem kararı, Grafik ek satırları (kaydırmalı), Gimzzy Grafik + "Gimzzy 2.0.0" ekran görüntüleri;

@@ -163,6 +163,14 @@ struct Durum {
     onay: Option<String>,
     /// MFG Unlocker'ın GitHub'daki son sürümü
     mfg_son: Option<indir::Surum>,
+    /// bu oyunda sıradaki en yüksek shader sayısı (ilk açılışta toplam yerine)
+    derleme_tepe: u32,
+    /// paket seçme penceresindeki adaylar
+    adaylar: Vec<bul::Aday>,
+    /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
+    oto_rampa: bool,
+    oto_larp: bool,
+    son_denetim: Instant,
 }
 
 thread_local! {
@@ -761,8 +769,8 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     grafik_yaz(ui, &dd);
 }
 
-/// İlk açılış: larp seçilmemişse Rampa kendisi arar. Önce açılmış larp klasörü, yoksa İndirilenler ya da
-/// Masaüstündeki larp zip'i (açar), sonra oyun. Bulamazsa kullanıcı Oyna'da klasörü kendisi seçer.
+/// İlk açılış: larp seçilmemişse Rampa kendisi arar (açılmış paketler + İndirilenler/Masaüstündeki zip'ler).
+/// Tek aday varsa onu kurar; birden çoksa kullanıcıya hangisiyle oynayacağını sorar (paket seçme penceresi).
 fn kendiliginden_kur(ui: &AppWindow) {
     let d = durum();
     let (larp_var, oyun_var) = {
@@ -772,40 +780,105 @@ fn kendiliginden_kur(ui: &AppWindow) {
     if (larp_var && oyun_var) || d.borrow().ayar.port == Port::Ozel || std::env::var_os("RAMPA_TEST_ARAMA_YOK").is_some() {
         return;
     }
-    let paket = d.borrow().paket.as_ref().map(|p| p.dir.clone());
-    ui.set_bildirim(t!("larp ve oyun aranıyor…", "Looking for larp and the game…").into());
+    // larp seçili ama oyun yok: yalnız oyunu ara
+    if let Some(l) = d.borrow().paket.as_ref().map(|p| p.dir.clone()) {
+        aday_kur(ui, bul::Aday { yol: l, zip: false, surum: String::new(), zaman: std::time::UNIX_EPOCH });
+        return;
+    }
+    paket_ara(ui, false);
+}
+
+/// Bütün larp'ları arar. `her_zaman`: kullanıcı "Paket değiştir"e bastı, tek aday olsa da pencere açılır.
+fn paket_ara(ui: &AppWindow, her_zaman: bool) {
+    ui.set_bildirim(t!("larp paketleri aranıyor…", "Looking for larp packages…").into());
     let z = ui.as_weak();
+    let su_an = durum().borrow().paket.as_ref().map(|p| p.dir.clone());
     std::thread::spawn(move || {
-        let mut acilan: Option<PathBuf> = None;
-        let mut hata = String::new();
-        let larp_dir = paket.or_else(bul::larp_bul).or_else(|| {
-            let zip = bul::zip_bul()?;
-            let ad = zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let z2 = z.clone();
-            ana(&z2, move |ui| ui.set_bildirim(t!("{} açılıyor…", "Unpacking {}…", ad).into()));
-            match bul::zip_ac(&zip) {
-                Ok(p) => {
-                    acilan = Some(zip);
-                    Some(p)
+        let v = bul::adaylar();
+        // her paketin hazır shader önbelleği: oyuncu derlenmiş olanı seçsin, yeniden derlemesin
+        let ob: Vec<(PathBuf, u64)> = v.iter().filter(|a| !a.zip).map(|a| a.yol.clone()).chain(su_an)
+            .map(|y| { let b = Paket::ac(&y).map_or(0, |p| sistem::klasor_boyutu(&p.cache_dir()).0); (y, b) }).collect();
+        ana(&z, move |ui| {
+            let dr = durum();
+            let simdiki = dr.borrow().paket.as_ref().map(|p| p.dir.clone());
+            let mut v = v;
+            // seçili paket aramanın dışındaysa (ör. elle seçilmiş) listenin başına
+            if let Some(s) = &simdiki {
+                if !v.iter().any(|a| &a.yol == s) {
+                    if let Some(p) = Paket::ac(s) {
+                        v.insert(0, bul::Aday { yol: s.clone(), zip: false, surum: p.surum(), zaman: std::time::UNIX_EPOCH });
+                    }
                 }
-                Err(e) => {
-                    hata = e;
-                    None
+            }
+            match v.len() {
+                0 => ui.set_bildirim(t!("larp bulunamadı: Oyna'ya basınca kur ya da klasörünü göster.",
+                                        "No larp found: press Play to install it or show its folder.").into()),
+                1 if !her_zaman => {
+                    let a = v.remove(0);
+                    aday_kur(&ui, a);
+                }
+                n => {
+                    ui.set_paket_adaylar(model(v.iter().map(|a| PaketAday {
+                        ad: aday_adi(a).into(),
+                        // zip adından sürüm çıkmazsa ("built" gibi) rozet gösterilmez
+                        surum: if a.surum.chars().any(|c| c.is_ascii_digit()) { a.surum.clone() } else { String::new() }.into(),
+                        yer: kisalt(&a.yol).into(),
+                        zip: a.zip,
+                        secili: simdiki.as_ref() == Some(&a.yol),
+                        onbellek: match ob.iter().find(|(y, _)| *y == a.yol).map_or(0, |x| x.1) {
+                            0 if a.zip => String::new(),
+                            b if b < 50 << 20 => t!("shader yok · ilk açılışta derler", "no shaders · compiles on first start"),
+                            b => t!("{:.1} GB shader hazır", "{:.1} GB of shaders ready", b as f64 / (1u64 << 30) as f64),
+                        }.into(),
+                    }).collect()));
+                    dr.borrow_mut().adaylar = v;
+                    ui.set_paket_secici(true);
+                    ui.set_bildirim(t!("{} larp paketi buldum: hangisiyle oynayacağını seç.", "Found {} larp packages: pick the one to play with.", n).into());
                 }
             }
         });
+    });
+}
+
+fn aday_adi(a: &bul::Aday) -> String {
+    let ad = a.yol.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // "Larp" gibi genel klasör adlarında üst klasör de görünsün
+    if !a.zip && ad.eq_ignore_ascii_case("larp") {
+        if let Some(u) = a.yol.parent().and_then(|u| u.file_name()) {
+            return format!("{} / {ad}", u.to_string_lossy());
+        }
+    }
+    ad
+}
+
+/// Seçilen adayı kurar: zip'se açar, larp'a bağlar, oyun yoksa oyunu arar.
+fn aday_kur(ui: &AppWindow, a: bul::Aday) {
+    ui.set_paket_secici(false);
+    let z = ui.as_weak();
+    if a.zip {
+        let ad = a.yol.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        ui.set_bildirim(t!("{} açılıyor…", "Unpacking {}…", ad).into());
+    }
+    std::thread::spawn(move || {
+        let (larp_dir, acilan) = if a.zip {
+            match bul::zip_ac(&a.yol) {
+                Ok(p) => (Ok(p), Some(a.yol.clone())),
+                Err(e) => (Err(e), None),
+            }
+        } else {
+            (Ok(a.yol.clone()), None)
+        };
         let oyun = match &larp_dir {
-            Some(l) if !Paket::ac(l).map_or(false, |p| p.oyun_var()) => bul::oyun_bul(),
+            Ok(l) if !Paket::ac(l).map_or(false, |p| p.oyun_var()) => bul::oyun_bul(),
             _ => None,
         };
         ana(&z, move |ui| {
-            let Some(l) = larp_dir else {
-                ui.set_bildirim(if hata.is_empty() {
-                    t!("larp bulunamadı: Oyna'ya basınca kur ya da klasörünü göster.", "No larp found: press Play to install it or show its folder.")
-                } else {
-                    hata
-                }.into());
-                return;
+            let l = match larp_dir {
+                Ok(l) => l,
+                Err(e) => {
+                    ui.set_bildirim(e.into());
+                    return;
+                }
             };
             if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) != Some(l.clone()) {
                 larp_ata(&ui, &l);
@@ -816,14 +889,13 @@ fn kendiliginden_kur(ui: &AppWindow) {
             }
             let dr = durum();
             let dd = dr.borrow();
-            let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy());
-            let ad = if gimzzy { "Gimzzy-Larp" } else { "larp" };
+            let ad = dd.paket.as_ref().map(|p| p.surum()).map(|s| if s.starts_with("Gimzzy") { s } else { format!("larp {s}") }).unwrap_or_default();
             let m = match (eksik_adim(&dd), acilan) {
-                (0, Some(z)) => t!("{} açıldı ve hazır ({}). Oyun da bulundu: Oyna'ya bas.", "{} unpacked and ready ({}). Found the game too: press Play.",
-                                   z.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), kisalt(&l)),
-                (0, None) => t!("{} ve oyun bulundu ({}). Oyna'ya bas.", "Found {} and the game ({}). Press Play.", ad, kisalt(&l)),
-                _ => t!("{} bulundu ({}). Oyunu bulamadım: Oyna'ya basınca oyun klasörünü göster.",
-                        "Found {} ({}). Couldn't find the game: press Play and show its folder.", ad, kisalt(&l)),
+                (0, Some(z)) => t!("{} açıldı, {} hazır. Oyun da bulundu: Oyna'ya bas.", "Unpacked {}, {} is ready. Found the game too: press Play.",
+                                   z.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), ad),
+                (0, None) => t!("{} ve oyun hazır ({}). Oyna'ya bas.", "{} and the game are ready ({}). Press Play.", ad, kisalt(&l)),
+                _ => t!("{} hazır ({}). Oyunu bulamadım: Oyna'ya basınca oyun klasörünü göster.",
+                        "{} is ready ({}). Couldn't find the game: press Play and show its folder.", ad, kisalt(&l)),
             };
             ui.set_bildirim(m.into());
             drop(dd);
@@ -914,8 +986,22 @@ fn oyunu_baslat(ui: &AppWindow) {
         if !p.dir.join("controls.ini").exists() {
             let _ = tus::yaz(&p.dir, &dd.tus);
         }
-        // uyumsuz grafik ayarlarını oyundan önce düzelt (kare üretimi açık + ölçekleyici kapalı gibi)
         let dosya = p.ayar_dosyasi();
+        // ilk açılış (settings.ini yok): bu bilgisayar için önerilen hazır ayar kendiliğinden yazılır,
+        // oyun "her şey varsayılan" (Series X kalitesi) ile açılmaz
+        if !dosya.exists() && dd.bilgi.is_some() {
+            let i = tahmin::oneri(&donanim(&dd), dd.ayar.series_x, kare_siniri(&dd), &dd.gecmis);
+            if p.gimzzy() {
+                let (isin, duzey) = secenek::gimzzy_onayar(i, grafik::ONAYAR.len());
+                let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", isin);
+                let _ = baslat::secenek_yaz(&p.dir, "graphics", duzey);
+            }
+            if grafik::onayar_yaz(&dosya, i, kart_turu(&dd), vram(&dd)).is_ok() {
+                ui.set_bildirim(t!("İlk açılış: bu bilgisayar için {} ayarı uygulandı (Grafik sekmesinden değişir).",
+                                   "First start: applied the {} preset for this PC (change it on the Graphics tab).", onayar_gorunen(i)).into());
+            }
+        }
+        // uyumsuz grafik ayarlarını oyundan önce düzelt (kare üretimi açık + ölçekleyici kapalı gibi)
         let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
         if !sorun.is_empty() {
             let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
@@ -1025,7 +1111,16 @@ fn ornek_al(ui: &AppWindow) {
         });
     }
     if let Some(p) = &dd.paket {
-        let dg = baslat::derleme_durumu(&p.log_dir()).filter(|g| g.kalan > 0 && g.toplam > 0);
+        let mut dg = baslat::derleme_durumu(&p.log_dir()).filter(|g| g.kalan > 0);
+        let tepe = match dg.as_mut() {
+            Some(g) => {
+                let t = dd.derleme_tepe.max(g.kalan);
+                g.toplam = g.toplam.max(t);
+                t
+            }
+            None => 0,
+        };
+        dd.derleme_tepe = tepe;
         let n = dg.as_ref().map_or(0, |g| g.kalan) as i32;
         if ui.get_derleniyor() != n {
             ui.set_derleniyor(n);
@@ -1036,7 +1131,7 @@ fn ornek_al(ui: &AppWindow) {
 
 /// Oyna sayfasındaki shader hazırlık kartı.
 fn derleme_yaz(ui: &AppWindow, g: Option<&baslat::Derleme>) {
-    let ornek = baslat::Derleme { toplam: 88716, kalan: 36452, isci: 15, hiz: 1570 };
+    let ornek = baslat::Derleme { toplam: 88716, kalan: 36452, isci: 15, hiz: 1570, ilk: false };
     let g = if std::env::var_os("RAMPA_TEST_DERLEME").is_some() { Some(&ornek) } else { g };
     let Some(g) = g else {
         ui.set_derleme_oran(-1.0);
@@ -1044,11 +1139,15 @@ fn derleme_yaz(ui: &AppWindow, g: Option<&baslat::Derleme>) {
     };
     ui.set_derleme_oran(g.yapilan() as f32 / g.toplam as f32);
     ui.set_derleme_sayi(format!("{} / {}", binlik(g.yapilan() as u64), binlik(g.toplam as u64)).into());
+    ui.set_derleme_ilk(g.ilk);
+    ui.set_derleme_nabiz(!ui.get_derleme_nabiz());
     let mut alt = vec![t!("{} işçi", "{} workers", g.isci)];
     if g.hiz > 0 {
         alt.push(t!("{}/sn", "{}/s", binlik(g.hiz as u64)));
     }
-    if let Some(e) = g.eta() {
+    if g.ilk {
+        alt.push(t!("oynadıkça yeni shader'lar sıraya girer", "new shaders join the queue as you play"));
+    } else if let Some(e) = g.eta() {
         alt.push(if e >= 90 { t!("~{} dk kaldı", "~{} min left", (e + 30) / 60) } else { t!("~{} sn kaldı", "~{} s left", e.max(1)) });
     }
     ui.set_derleme_alt(alt.join("  ·  ").into());
@@ -1357,7 +1456,7 @@ fn optimize(ui: &AppWindow) {
             sistem::Guc::Pilde => adim.push((1, t!("Laptop pilde: şarja tak, fps çok artar", "Laptop on battery: plug in, fps rises a lot"))),
             sistem::Guc::Dusuk => {
                 if sistem::guc_yukselt() {
-                    adim.push((0, t!("Güç modu \"Yüksek performans\" yapıldı", "Power mode set to \"High performance\"")));
+                    adim.push((0, t!("Güç modu yükseltildi (En iyi performans)", "Power mode raised (Best performance)")));
                 } else {
                     adim.push((1, t!("Güç modu: Windows ayarlarını açtım, \"En iyi performans\"ı seç", "Power mode: opened Windows settings, pick \"Best performance\"")));
                 }
@@ -1469,7 +1568,10 @@ fn gunc_denetle(ui: &AppWindow) {
                 Ok(v) => {
                     let amd = dd.paket.as_ref().and_then(|p| larp_indir::amd_mi(&p.dir)).unwrap_or(false);
                     let mevcut = dd.paket.as_ref().map(|p| p.surum()).unwrap_or_default();
-                    let yeni = larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t).filter(|t| !mevcut.is_empty() && indir::yeni_mi(t, &mevcut));
+                    // Gimzzy kendi larp'ı: resmi larp sürümü onun üstüne yazılmaz, önerilmez
+                    let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy());
+                    let yeni = larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t)
+                        .filter(|t| !gimzzy && !mevcut.is_empty() && indir::yeni_mi(t, &mevcut));
                     ui.set_larp_yeni(yeni.unwrap_or_default().into());
                     dd.larp_surumler = Some(v);
                 }
@@ -1480,12 +1582,19 @@ fn gunc_denetle(ui: &AppWindow) {
             mfg_yaz(&ui, &dd);
             // uçtan uca deneme: RAMPA_TEST_GUNCELLE=rampa|larp bulunan güncellemeyi kendisi kurar
             let rampa_var = dd.rampa_surum.is_some();
+            dd.son_denetim = Instant::now();
+            // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
+            if rampa_var && !ui.get_rampa_hazir() {
+                dd.oto_rampa = true;
+            } else if !rampa_var && !ui.get_larp_yeni().is_empty() {
+                dd.oto_larp = true;
+            }
             drop(dd);
             match std::env::var("RAMPA_TEST_GUNCELLE").as_deref() {
                 Ok("rampa") if rampa_var => rampa_guncelle(&ui),
                 Ok("larp") if !ui.get_larp_yeni().is_empty() => larp_guncelle(&ui),
                 _ if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur") || std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur-kaldir") => mfg_kur(&ui),
-                _ => {}
+                _ => oto_guncelle(&ui),
             }
         });
     });
@@ -1522,6 +1631,7 @@ fn rampa_guncelle(ui: &AppWindow) {
                     ui.set_rampa_hazir(true);
                     ui.set_gunc_durum(t!("indirildi, imza doğru", "downloaded, signature OK").into());
                     ui.set_bildirim(t!("Rampa güncellemesi hazır: yukarıdaki \"Yeniden başlat\"a bas.", "Rampa update ready: press \"Restart\" at the top.").into());
+                    oto_guncelle(&ui);
                     if std::env::var("RAMPA_TEST_GUNCELLE").as_deref() == Ok("rampa") {
                         rampa_yeniden(&ui);
                     }
@@ -1530,6 +1640,58 @@ fn rampa_guncelle(ui: &AppWindow) {
             }
         });
     });
+}
+
+/// Otomatik güncelleme adımı. Oyun açıkken ya da bir indirme/kurulum sürerken hiçbir şey yapmaz:
+/// Rampa kapanmaz, larp dosyaları değişmez. Oyun kapanınca 3 sn'lik saat yeniden çağırır.
+fn oto_guncelle(ui: &AppWindow) {
+    if std::env::var_os("RAMPA_OTO_GUNCELLEME_YOK").is_some() {
+        return;
+    }
+    let d = durum();
+    let (or, ol, bizde) = {
+        let dd = d.borrow();
+        (dd.oto_rampa, dd.oto_larp, dd.oyun_bizde)
+    };
+    if !or && !ol {
+        return;
+    }
+    let mesgul = ui.get_gunc_suruyor() || ui.get_kurulum_indiriyor() || ui.get_derleme_oran() >= 0.0;
+    if bizde || larp_acik() || mesgul {
+        if !mesgul {
+            ui.set_gunc_durum(if or {
+                t!("Rampa güncellemesi oyun kapanınca kurulacak", "Rampa update installs when the game closes")
+            } else {
+                t!("larp {} oyun kapanınca kurulacak", "larp {} installs when the game closes", ui.get_larp_yeni())
+            }.into());
+        }
+        return;
+    }
+    if or {
+        if ui.get_rampa_hazir() {
+            d.borrow_mut().oto_rampa = false;
+            ui.set_bildirim(t!("Rampa güncelleniyor, birazdan yeniden açılacak…", "Updating Rampa, it reopens in a moment…").into());
+            let z = ui.as_weak();
+            // bildirimi okusun diye kısa bekleme
+            slint::Timer::single_shot(Duration::from_millis(1500), move || {
+                if let Some(ui) = z.upgrade() {
+                    if !larp_acik() && !durum().borrow().oyun_bizde {
+                        rampa_yeniden(&ui);
+                    } else {
+                        durum().borrow_mut().oto_rampa = true;
+                    }
+                }
+            });
+        } else {
+            rampa_guncelle(ui);
+        }
+        return;
+    }
+    d.borrow_mut().oto_larp = false;
+    if !ui.get_larp_yeni().is_empty() {
+        ui.set_bildirim(t!("Yeni larp {} çıktı, kendiliğinden kuruluyor…", "New larp {} is out, installing it…", ui.get_larp_yeni()).into());
+        larp_guncelle(ui);
+    }
 }
 
 fn rampa_yeniden(ui: &AppWindow) {
@@ -1557,6 +1719,10 @@ fn larp_guncelle(ui: &AppWindow) {
     let d = durum();
     let dd = d.borrow();
     let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
+    if p.gimzzy() {
+        ui.set_gunc_durum(t!("Gimzzy paketi kendi sürümüyle güncellenir", "the Gimzzy package updates with its own release").into());
+        return;
+    }
     let amd = larp_indir::amd_mi(&p.dir).unwrap_or(false);
     let Some((tag, varlik)) = larp_indir::sec(v, amd, "UPDATE") else { return };
     let dir = p.dir.clone();
@@ -1911,6 +2077,11 @@ fn main() -> Result<(), slint::PlatformError> {
         on_kapat: Vec::new(),
         onay: None,
         mfg_son: None,
+        derleme_tepe: 0,
+        adaylar: Vec::new(),
+        oto_rampa: false,
+        oto_larp: false,
+        son_denetim: Instant::now(),
     }));
     DURUM.with(|x| *x.borrow_mut() = Some(d.clone()));
 
@@ -1994,6 +2165,13 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     bagla!(on_kurulum_indir, |ui| { kurulum_indir(&ui); });
+    bagla!(on_paket_sec, |ui, i| {
+        let a = durum().borrow().adaylar.get(i as usize).cloned();
+        if let Some(a) = a {
+            aday_kur(&ui, a);
+        }
+    });
+    bagla!(on_paket_degistir, |ui| { paket_ara(&ui, true); });
     bagla!(on_on_kapat_oyna, |ui, hep| {
         let d = durum();
         let liste = std::mem::take(&mut d.borrow_mut().on_kapat);
@@ -2056,7 +2234,7 @@ fn main() -> Result<(), slint::PlatformError> {
             heap_ayarla();
         } else if id == "guc" {
             if sistem::guc_yukselt() {
-                ui.set_bildirim(t!("Güç modu \"Yüksek performans\" yapıldı.", "Power mode set to \"High performance\".").into());
+                ui.set_bildirim(t!("Güç modu yükseltildi (En iyi performans).", "Power mode raised (Best performance).").into());
             }
         } else {
             yardim_eylem(&ui, id);
@@ -2357,6 +2535,15 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if !acik {
                 ui.set_onayar_mesaj(SharedString::new());
+                let (bekleyen, eski) = {
+                    let dd = d.borrow();
+                    (dd.oto_rampa || dd.oto_larp, dd.son_denetim.elapsed() > Duration::from_secs(3600))
+                };
+                if bekleyen {
+                    oto_guncelle(&ui);
+                } else if eski && !ui.get_gunc_suruyor() {
+                    gunc_denetle(&ui);
+                }
             }
         });
     }

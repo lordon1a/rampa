@@ -663,3 +663,27 @@ msgstr "This larp package comes with MFG Unlocker. Rampa starts the game with it
 
 msgid "BU BİLGİSAYAR OYUNU KALDIRIR MI?"
 msgstr "CAN THIS PC RUN THE GAME?"
+
+msgid "Paket değiştir"
+msgstr "Change package"
+
+msgid "İLK AÇILIŞ · SHADER'LAR HAZIRLANIYOR"
+msgstr "FIRST START · PREPARING SHADERS"
+
+msgid "HANGİ LARP İLE OYNAYACAKSIN?"
+msgstr "WHICH LARP DO YOU WANT TO PLAY WITH?"
+
+msgid "Bilgisayarında birden çok larp buldum. Birini seç; sonra larp kartındaki \"Paket değiştir\" ile değiştirebilirsin."
+msgstr "I found more than one larp on your PC. Pick one; you can switch later with \"Change package\" on the larp card."
+
+msgid "şu an seçili"
+msgstr "selected now"
+
+msgid "zip · seçince açılır"
+msgstr "zip · unpacks when picked"
+
+msgid "hazır"
+msgstr "ready"
+
+msgid "Başka klasör seç…"
+msgstr "Pick another folder…"

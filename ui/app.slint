@@ -31,6 +31,9 @@ component Nav inherits Rectangle {
 
 // ---------------------------------------------------------------- pencere
 
+// paket seçme penceresi satırı (bul::Aday)
+export struct PaketAday { ad: string, surum: string, yer: string, zip: bool, secili: bool, onbellek: string }
+
 export component AppWindow inherits Window {
     title: @tr("Rampa · larp başlatıcı");
     icon: @image-url("img/simge.png");
@@ -70,6 +73,11 @@ export component AppWindow inherits Window {
 
     callback oyna();
     callback eylem(string);
+    // bilgisayarda birden çok larp varsa: hangisi
+    in property <[PaketAday]> paket-adaylar;
+    in-out property <bool> paket-secici;
+    callback paket-sec(int);
+    callback paket-degistir();
     callback onayar-sec(int);
     callback konsol-sec(bool);
     callback klasor-ac(string);
@@ -121,6 +129,8 @@ export component AppWindow inherits Window {
     in property <float> derleme-oran: -1;
     in property <string> derleme-sayi;
     in property <string> derleme-alt;
+    in property <bool> derleme-ilk;          // ilk açılış: toplam bilinmiyor
+    in property <bool> derleme-nabiz;        // her ölçümde değişir: ağdaki sıradaki düğüm atar
     in property <int> derleniyor;                // oyun açıkken hazırlanan shader sayısı
     // Grafik
     in property <[GrafikSatir]> grafik-satirlar;
@@ -531,6 +541,8 @@ export component AppWindow inherits Window {
             baslik: @tr("LARP PAKETİ");
             rozet: surum;
             rozet-renk: T.pembe-acik;
+            Tus { x: parent.width - self.width - 140px; y: 12px; height: 24px; metin: @tr("Paket değiştir");
+                simge: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20"; tik => { paket-degistir(); } }
             for r[i] in [{ a: @tr("Oyun"), b: oyun-klasoru }, { a: "larp", b: larp-klasoru }, { a: @tr("Önbellek"), b: @tr("{} · derlenmiş shader'lar, silme", onbellek) }]: Rectangle {
                 x: 20px; y: 56px + i * 25px; width: parent.width - 40px; height: 24px;
                 Path { x: 0; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
@@ -581,14 +593,14 @@ export component AppWindow inherits Window {
                     property <bool> yandi: oran * 12 >= i + 1;
                     property <bool> siradaki: !yandi && oran * 12 >= i;
                     x: n.x * 1px - self.width / 2; y: n.y * 1px - self.height / 2;
-                    width: yandi ? 9px : siradaki ? 11px : 6px; height: self.width; border-radius: self.width / 2;
+                    width: yandi ? 9px : siradaki ? (derleme-nabiz ? 15px : 10px) : 6px; height: self.width; border-radius: self.width / 2;
                     background: yandi ? #8fe3ff : siradaki ? #ff8ab4 : #ffffff2e;
                     drop-shadow-blur: yandi || siradaki ? 12px : 0; drop-shadow-color: siradaki ? #ff2d75 : #3fb6ff;
-                    animate width, background { duration: 500ms; easing: T.yay; }
+                    animate width, background { duration: 900ms; easing: ease-in-out; }
                 }
             }
             // sayılar
-            Text { x: 500px; y: 22px; text: @tr("SHADER'LAR HAZIRLANIYOR"); color: #8fe3ff; font-size: 12px; font-weight: 600; letter-spacing: 3.2px; }
+            Text { x: 500px; y: 22px; text: derleme-ilk ? @tr("İLK AÇILIŞ · SHADER'LAR HAZIRLANIYOR") : @tr("SHADER'LAR HAZIRLANIYOR"); color: #8fe3ff; font-size: 12px; font-weight: 600; letter-spacing: 3.2px; }
             Text { x: 500px; y: 44px; text: derleme-sayi; font-family: T.sayi; font-size: 34px; font-weight: 700; color: white; }
             Text { x: parent.width - self.width - 28px; y: 44px; text: ingilizce ? round(oran * 100) + "%" : "%" + round(oran * 100); font-family: T.sayi; font-size: 34px;
                 font-weight: 700; color: #8fe3ff; }
@@ -976,6 +988,62 @@ export component AppWindow inherits Window {
                 background: hta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
                 ht := Text { text: @tr("Vazgeç"); color: #d8cbe9; font-size: 14px; }
                 hta := TouchArea { mouse-cursor: pointer; clicked => { onay-hayir(); } }
+            }
+        }
+    }
+
+    // ---------- paket seçme penceresi ----------
+    Rectangle {
+        background: #05030a; opacity: paket-secici ? 0.78 : 0; animate opacity { duration: 260ms; }
+        if paket-secici: TouchArea {}
+    }
+    Rectangle {
+        property <int> n: min(6, paket-adaylar.length);
+        width: 620px; height: 150px + n * 64px; x: (parent.width - self.width) / 2;
+        y: paket-secici ? (parent.height - self.height) / 2 - 10px : (parent.height - self.height) / 2 + 26px;
+        opacity: paket-secici ? 1 : 0; visible: self.opacity > 0.01;
+        animate y { duration: 460ms; easing: T.yay; } animate opacity { duration: 220ms; }
+        border-radius: 22px; background: @linear-gradient(180deg, #1d1230 0%, #0f0919 100%);
+        border-width: 1px; border-color: #ff8ab440;
+        drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
+        Text { x: 32px; y: 26px; text: @tr("HANGİ LARP İLE OYNAYACAKSIN?"); color: #ff8ab4; font-size: 11.5px; font-weight: 700; letter-spacing: 2.4px; }
+        Text { x: 32px; y: 46px; width: parent.width - 64px; text: @tr("Bilgisayarında birden çok larp buldum. Birini seç; sonra larp kartındaki \"Paket değiştir\" ile değiştirebilirsin.");
+            wrap: word-wrap; color: #cdbfe2; font-size: 13px; }
+        for a[i] in paket-adaylar: Rectangle {
+            visible: i < 6;
+            x: 24px; y: 90px + i * 64px; width: parent.width - 48px; height: 56px; border-radius: 14px;
+            background: a.secili ? @linear-gradient(160deg, #ff3d7826 0%, #ff804010 100%) : psa.has-hover ? #ffffff10 : #ffffff06;
+            border-width: 1px; border-color: a.secili ? #ff6a9acc : psa.has-hover ? #ffffff30 : #ffffff12;
+            animate background, border-color { duration: 160ms; }
+            // simge: klasör ya da zip
+            Path { x: 16px; y: 17px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+                commands: a.zip ? "M6 3 L15 3 L19 7 L19 21 L6 21 Z M11 3 L11 5 M11 7 L11 9 M11 11 L11 13 M10 15 L12 15 L12 18 L10 18 Z"
+                                : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
+                stroke: a.secili ? T.pembe-acik : #a99bc4; stroke-width: 1.7px; fill: transparent; }
+            Text { x: 52px; y: 9px; width: parent.width - 52px - 150px; text: a.ad; color: white; font-size: 14.5px; font-weight: 700; overflow: elide; }
+            Text { x: 52px; y: 31px; width: parent.width - 52px - 190px; text: a.onbellek != "" ? a.onbellek + "  ·  " + a.yer : a.yer; color: T.sonuk; font-size: 11.5px; overflow: elide; }
+            if a.surum != "": Rectangle {
+                x: parent.width - self.width - 16px; y: 9px; width: st.preferred-width + 18px; height: 22px; border-radius: 11px;
+                background: a.surum.character-count > 6 ? #ffb84d22 : #7cc4ff22;
+                st := Text { text: a.surum; color: a.surum.character-count > 6 ? T.amber : #9fd4ff; font-size: 11.5px; font-weight: 700; }
+            }
+            Text { x: parent.width - self.width - 16px; y: 34px; color: a.zip ? T.amber : T.yesil; font-size: 11px;
+                text: a.secili ? @tr("şu an seçili") : a.zip ? @tr("zip · seçince açılır") : @tr("hazır"); }
+            psa := TouchArea { mouse-cursor: pointer; clicked => { paket-sec(i); } }
+        }
+        HorizontalLayout {
+            x: 32px; y: parent.height - 24px - 40px; height: 40px; spacing: 10px; alignment: start;
+            Rectangle {
+                width: pkt.preferred-width + 36px; border-radius: 20px;
+                background: pkta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
+                pkt := Text { text: @tr("Başka klasör seç…"); color: #d8cbe9; font-size: 13.5px; }
+                pkta := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; eylem("klasor"); } }
+            }
+            Rectangle {
+                width: pvt.preferred-width + 36px; border-radius: 20px;
+                background: pvta.has-hover ? #ffffff12 : transparent;
+                pvt := Text { text: @tr("Vazgeç"); color: #a99bc4; font-size: 13.5px; }
+                pvta := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; } }
             }
         }
     }

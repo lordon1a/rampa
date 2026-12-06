@@ -38,10 +38,87 @@ fn calistir(exe: &str, args: &[&str]) -> Option<String> {
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// Güç modunu "Yüksek performans"a alır (Windows'un hazır düzeni). Yoksa (modern bekleme dizüstüleri)
-/// Windows'un güç ayarları sayfasını açar. Döner: değişti mi.
+/// Windows 10/11 güç modu katmanı (Ayarlar → Güç modu: "En iyi performans"). Plan "Dengeli" kalırken
+/// üstüne biner; modern bekleme dizüstülerinde "Yüksek performans" planı hiç yoktur, tek yol budur.
+#[cfg(windows)]
+mod katman {
+    #[repr(C)]
+    #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+    pub struct Guid {
+        d1: u32,
+        d2: u16,
+        d3: u16,
+        d4: [u8; 8],
+    }
+    /// "En iyi performans" (OVERLAY_SCHEME_MAX)
+    pub const EN_IYI: Guid = Guid { d1: 0xded5_74b5, d2: 0x45a0, d3: 0x4f42, d4: [0x87, 0x37, 0x46, 0x34, 0x5c, 0x09, 0xc2, 0x38] };
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryA(ad: *const u8) -> isize;
+        fn GetProcAddress(m: isize, ad: *const u8) -> *const core::ffi::c_void;
+    }
+
+    /// powrprof.dll'den işlev (Windows 10 1709 öncesinde yok: None).
+    fn islev(ad: &[u8]) -> Option<*const core::ffi::c_void> {
+        // SAFETY: sıfırla biten sabit adlar; dönen tutamak süreç boyunca yüklü kalır
+        unsafe {
+            let m = LoadLibraryA(b"powrprof.dll\0".as_ptr());
+            if m == 0 {
+                return None;
+            }
+            let p = GetProcAddress(m, ad.as_ptr());
+            (!p.is_null()).then_some(p)
+        }
+    }
+
+    pub fn simdiki() -> Option<Guid> {
+        let f = islev(b"PowerGetEffectiveOverlayScheme\0")?;
+        // SAFETY: DWORD PowerGetEffectiveOverlayScheme(GUID *EffectiveOverlayGuid)
+        let f: extern "system" fn(*mut Guid) -> u32 = unsafe { std::mem::transmute(f) };
+        let mut g = Guid::default();
+        (f(&mut g) == 0).then_some(g)
+    }
+
+    pub fn ayarla(g: Guid) -> bool {
+        let Some(f) = islev(b"PowerSetActiveOverlayScheme\0") else { return false };
+        // SAFETY: DWORD PowerSetActiveOverlayScheme(GUID OverlaySchemeGuid)
+        let f: extern "system" fn(Guid) -> u32 = unsafe { std::mem::transmute(f) };
+        f(g) == 0
+    }
+}
+
+#[cfg(windows)]
+fn katman_en_iyi() -> bool {
+    // "Güç tasarrufu" planında katman yok sayılır (Windows'ta da kaydırıcı orada kapalıdır)
+    let tasarruf = calistir("powercfg", &["/getactivescheme"]).map_or(false, |s| s.contains("a1841308-3541-4fab-bc81-f71556f20b4a"));
+    !tasarruf && katman::simdiki() == Some(katman::EN_IYI)
+}
+#[cfg(not(windows))]
+fn katman_en_iyi() -> bool {
+    false
+}
+
+fn plan_adi() -> String {
+    // "Güç Düzeni GUID'si: ... (Nihai Performans)" — parantez içi, dil fark etmez.
+    calistir("powercfg", &["/getactivescheme"])
+        .and_then(|s| Some(s[s.rfind('(')? + 1..s.rfind(')')?].to_string()))
+        .unwrap_or_else(|| "?".into())
+}
+
+fn plan_yuksek(ad: &str) -> bool {
+    ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k))
+}
+
+/// Güç modunu yükseltir. Önce Windows'un güç modu katmanı ("En iyi performans", Ayarlar'daki kaydırıcının
+/// yaptığı), olmazsa "Yüksek performans" planı. Sonucu geri okuyarak doğrular. Hiçbiri olmazsa Windows'un güç
+/// ayarları sayfasını açar. Döner: gerçekten yükseldi mi.
 pub fn guc_yukselt() -> bool {
-    if calistir("powercfg", &["/setactive", "SCHEME_MIN"]).is_some() {
+    #[cfg(windows)]
+    if katman::ayarla(katman::EN_IYI) && katman_en_iyi() {
+        return true;
+    }
+    if calistir("powercfg", &["/setactive", "SCHEME_MIN"]).is_some() && plan_yuksek(&plan_adi()) {
         return true;
     }
     let _ = Command::new("explorer").arg("ms-settings:powersleep").spawn();
@@ -98,10 +175,9 @@ pub enum Guc {
 
 /// Güç modu: yüksek mi, pilde mi, düşük mü.
 pub fn kontrol_guc() -> Guc {
-    let ad = calistir("powercfg", &["/getactivescheme"]).unwrap_or_default();
     if sarjda() == Some(false) {
         Guc::Pilde
-    } else if ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k)) {
+    } else if plan_yuksek(&plan_adi()) || katman_en_iyi() {
         Guc::Iyi
     } else {
         Guc::Dusuk
@@ -109,12 +185,12 @@ pub fn kontrol_guc() -> Guc {
 }
 
 fn guc() -> Madde {
-    // "Güç Düzeni GUID'si: ... (Nihai Performans)" — parantez içi, dil fark etmez.
-    let ad = calistir("powercfg", &["/getactivescheme"])
-        .and_then(|s| Some(s[s.rfind('(')? + 1..s.rfind(')')?].to_string()))
-        .unwrap_or_else(|| "?".into());
+    let plan = plan_adi();
+    let katman = katman_en_iyi();
+    // plan "Dengeli" + güç modu "En iyi performans" da yüksektir
+    let ad = if katman && !plan_yuksek(&plan) { t!("{plan} · En iyi performans", "{plan} · Best performance") } else { plan.clone() };
     let sarj = sarjda();
-    let yuksek = ["Nihai", "Ultimate", "Yüksek", "High"].iter().any(|k| ad.contains(k));
+    let yuksek = plan_yuksek(&plan) || katman;
     let deger = match sarj {
         Some(false) => t!("{ad} · pilde", "{ad} · on battery"),
         Some(true) => t!("{ad} · şarjda", "{ad} · plugged in"),
@@ -192,7 +268,7 @@ fn ram() -> Madde {
     }
 }
 
-fn klasor_boyutu(d: &Path) -> (u64, u32) {
+pub fn klasor_boyutu(d: &Path) -> (u64, u32) {
     let mut t = (0u64, 0u32);
     let Ok(rd) = std::fs::read_dir(d) else { return t };
     for e in rd.flatten() {
@@ -340,4 +416,15 @@ pub fn surec_var(ad: &str) -> bool {
 #[cfg(not(windows))]
 pub fn surec_var(_: &str) -> bool {
     false
+}
+
+#[cfg(all(test, windows))]
+mod guc_testi {
+    #[test]
+    fn guc_modu_katmani_okunur() {
+        // Windows 10 1709+: işlev var ve bir GUID döner (bu bilgisayarda plan Nihai, katman boş ya da sıfır)
+        let g = super::katman::simdiki();
+        assert!(g.is_some(), "PowerGetEffectiveOverlayScheme okunamadı");
+        println!("katman: {:?}, en iyi mi: {}", g, super::katman_en_iyi());
+    }
 }
