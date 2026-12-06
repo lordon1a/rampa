@@ -4,9 +4,9 @@ $img = Join-Path (Split-Path -Parent $PSScriptRoot) 'ui\img'
 $ud = "$env:TEMP\edge-rampa"
 $isler = @(
     @{ ad = 'sahne'; boy = '1280,800'; seffaf = $false },
-    @{ ad = 'baslik_hazir'; boy = '600,220'; seffaf = $true },
-    @{ ad = 'baslik_neredeyse'; boy = '600,220'; seffaf = $true },
-    @{ ad = 'baslik_kurulum'; boy = '600,220'; seffaf = $true }
+    @{ ad = 'baslik_hazir'; boy = '620,240'; seffaf = $true },
+    @{ ad = 'baslik_neredeyse'; boy = '620,240'; seffaf = $true },
+    @{ ad = 'baslik_kurulum'; boy = '620,240'; seffaf = $true }
 )
 foreach ($i in $isler) {
     $a = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',

@@ -19,10 +19,10 @@ open(os.path.join(CIK, "sahne.html"), "w", encoding="utf-8").write(sahne)
 stil = re.search(r"h1\{.*?\}\nh1 span\{.*?\}\n", html, re.S).group(0)
 BASLIK = {"baslik_hazir": "GECEYE<br>HAZIRSIN.",
           "baslik_neredeyse": "NEREDEYSE<br>HAZIR.",
-          "baslik_kurulum": "ÖNCE<br>KURALIM."}
+          "baslik_kurulum": "BİR ADIM<br>KALDI."}
 for ad, metin in BASLIK.items():
     open(os.path.join(CIK, ad + ".html"), "w", encoding="utf-8").write(
         f'<!doctype html><html lang="tr"><meta charset="utf-8"><style>*{{margin:0;padding:0}}'
-        f'body{{background:transparent;width:600px;height:220px;overflow:hidden}}{stil}h1{{margin:4px 0 0 2px}}</style>'
+        f'body{{background:transparent;width:620px;height:240px;overflow:hidden}}{stil}h1{{margin:18px 0 0 2px}}</style>'
         f'<body><h1><span>{metin}</span></h1></body></html>')
 print("ok")

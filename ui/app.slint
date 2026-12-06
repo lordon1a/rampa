@@ -184,6 +184,13 @@ export component AppWindow inherits Window {
     callback onayar-sec(int);
     callback konsol-sec(bool);
     callback klasor-ac(string);
+    // kurulum: 0 kapalı, 1 larp klasörü, 2 oyun klasörü, 3 tamam
+    in property <int> kurulum;
+    in property <string> kurulum-bilgi;
+    in property <bool> kurulum-hata;
+    callback kurulum-sec();
+    callback kurulum-vazgec();
+    callback kurulum-oyna();
     callback surukle();
     callback kucult();
     callback kapat();
@@ -265,7 +272,7 @@ export component AppWindow inherits Window {
         // başlık: durum değişince yumuşak geçiş (üç görsel üst üste, yalnız biri görünür)
         for b[i] in [@image-url("img/baslik_hazir.png"), @image-url("img/baslik_neredeyse.png"), @image-url("img/baslik_kurulum.png")]: Image {
             property <bool> bu: yuklendi && !kontrol-suruyor ? hal == i : i == 1 && yuklendi;
-            x: bu ? -2px : -24px; y: 24px; width: 600px; height: 220px;
+            x: bu ? -2px : -24px; y: 10px; width: 620px; height: 240px;
             source: b;
             opacity: bu ? 1 : 0;
             animate x { duration: 900ms; easing: T.yay; delay: 80ms; }
@@ -281,7 +288,7 @@ export component AppWindow inherits Window {
 
         // OYNA
         oyna-tus := Rectangle {
-            property <bool> aktif: hal != 2 && !oyun-acik && !kontrol-suruyor;
+            property <bool> aktif: !oyun-acik && !kontrol-suruyor;
             x: 0; y: yuklendi ? 312px : 330px; height: 68px; width: oyna-ic.preferred-width + 56px;
             opacity: yuklendi ? 1 : 0;
             animate y { duration: 900ms; delay: 300ms; easing: T.yay; }
@@ -319,7 +326,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: oyun-acik ? "OYUN AÇIK" : hal == 2 ? "ÖNCE KUR" : "OYNA";
+                    text: oyun-acik ? "OYUN AÇIK" : "OYNA";
                     font-family: T.sayi; font-size: 26px; font-weight: 700; letter-spacing: 3.6px;
                     color: oyna-tus.aktif ? white : #8d80a6;
                     vertical-alignment: center;
@@ -540,6 +547,110 @@ export component AppWindow inherits Window {
         Text { x: parent.width - self.width - 24px; text: "Oyun dosyası içermez · larp resmi GitHub sürümünden indirilir"; color: #6f6388; font-size: 11.5px; vertical-alignment: center; }
     }
 
+    // ---------- kurulum penceresi: Oyna'ya basınca eksik ne varsa sırayla seçtirir ----------
+    property <bool> kur-acik: kurulum != 0;
+    Rectangle { // karartma
+        background: #05030a;
+        opacity: kur-acik ? 0.78 : 0;
+        animate opacity { duration: 320ms; easing: ease-out; }
+        if kur-acik: TouchArea {} // arkadaki tuşlara tıklanmasın
+    }
+    kur := Rectangle {
+        property <length> boy: kurulum-bilgi != "" ? 300px : 244px;
+        animate boy { duration: 380ms; easing: T.yay; }
+        width: 540px; height: boy;
+        x: (parent.width - self.width) / 2;
+        y: kur-acik ? (parent.height - boy) / 2 - 10px : (parent.height - boy) / 2 + 30px;
+        opacity: kur-acik ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate y { duration: 520ms; easing: T.yay; }
+        animate opacity { duration: 260ms; }
+        border-radius: 22px;
+        background: @linear-gradient(180deg, #1d1230 0%, #0f0919 100%);
+        border-width: 1px; border-color: #ffffff1c;
+        drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
+        Rectangle { x: 40px; y: 0; width: parent.width - 80px; height: 1px;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ff8ab480 50%, #ffffff00 100%); }
+
+        // adım göstergesi: larp → oyun → tamam
+        HorizontalLayout {
+            x: 32px; y: 28px; height: 6px; spacing: 6px; width: 120px;
+            for a in 3: Rectangle {
+                border-radius: 3px;
+                background: a + 1 < kurulum ? T.pembe : a + 1 == kurulum ? @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%) : #ffffff1a;
+                animate background { duration: 300ms; }
+            }
+        }
+        Text { x: 166px; y: 22px; text: kurulum == 3 ? "HAZIR" : "ADIM " + kurulum + " / 2";
+            color: #9d90b6; font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+        TouchArea { // ✕
+            x: parent.width - 52px; y: 14px; width: 36px; height: 36px;
+            mouse-cursor: pointer;
+            clicked => { kurulum-vazgec(); }
+            Rectangle { border-radius: 10px; background: parent.has-hover ? #ffffff12 : transparent; }
+            Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; commands: "M5 5 L19 19 M19 5 L5 19";
+                stroke: #b8abcd; stroke-width: 2.4px; stroke-line-cap: round; fill: transparent; }
+        }
+
+        // simge
+        Rectangle {
+            x: 32px; y: 60px; width: 56px; height: 56px; border-radius: 16px;
+            background: kurulum == 3 ? #7dffb01f : #ff3d7826;
+            border-width: 1px; border-color: kurulum == 3 ? #7dffb055 : #ff6a9a55;
+            Path {
+                width: 26px; height: 26px; viewbox-width: 24; viewbox-height: 24;
+                commands: kurulum == 3 ? "M4 12.5 L9.5 18 L20 6.5"
+                    : kurulum == 1 ? "M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 L12 21"
+                    : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
+                stroke: kurulum == 3 ? T.yesil : #ff8ab4; stroke-width: 2px; stroke-line-cap: round; fill: transparent;
+            }
+        }
+        Text {
+            x: 104px; y: 62px; width: parent.width - 136px;
+            text: kurulum == 1 ? "larp klasörünü göster" : kurulum == 2 ? "Oyun klasörünü göster" : "Hepsi tamam";
+            color: white; font-size: 22px; font-weight: 700;
+        }
+        Text {
+            x: 104px; y: 96px; width: parent.width - 136px; wrap: word-wrap;
+            text: kurulum == 1
+                ? "larp'ın resmi paketini açtığın klasör (içinde bin\\larp.exe olur). Üst klasörü seçsen de içinde ararım."
+                : kurulum == 2
+                ? "Oyun dosyalarının olduğu klasör (game_scarlett_master.exe). Rampa bu dosyalara dokunmaz, yalnız yerini larp'a söyler."
+                : "larp ve oyun bulundu, sistem kontrolü yenilendi. İstersen şimdi başlat.";
+            color: #cdbfe2; font-size: 14px;
+        }
+        // bulunan yol / hata
+        if kurulum-bilgi != "": Rectangle {
+            x: 32px; y: 160px; width: parent.width - 64px; height: 44px; border-radius: 12px;
+            background: kurulum-hata ? #ffb84d14 : #7dffb00f;
+            border-width: 1px; border-color: kurulum-hata ? #ffb84d40 : #7dffb030;
+            Text { x: 14px; width: parent.width - 28px; text: kurulum-bilgi; overflow: elide; vertical-alignment: center;
+                color: kurulum-hata ? #ffcf8a : #bff5d6; font-size: 12.5px; }
+        }
+        // tuşlar
+        HorizontalLayout {
+            x: 32px; y: parent.height - 32px - 50px; height: 50px; spacing: 10px; alignment: start;
+            Rectangle {
+                width: bt.preferred-width + 48px; border-radius: 25px;
+                background: kta2.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
+                    : kta2.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
+                    : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
+                drop-shadow-blur: kta2.has-hover ? 26px : 16px; drop-shadow-offset-y: 8px; drop-shadow-color: #ff2d7590;
+                animate drop-shadow-blur { duration: 200ms; }
+                bt := Text { text: kurulum == 3 ? "OYNA" : "Klasörü seç"; color: white; font-size: kurulum == 3 ? 17px : 15px;
+                    font-weight: 700; letter-spacing: kurulum == 3 ? 2.5px : 0.3px; font-family: kurulum == 3 ? T.sayi : "Segoe UI"; }
+                kta2 := TouchArea { mouse-cursor: pointer; clicked => { if kurulum == 3 { kurulum-oyna(); } else { kurulum-sec(); } } }
+            }
+            Rectangle {
+                width: vt.preferred-width + 36px; border-radius: 25px;
+                background: vta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
+                animate background { duration: 150ms; }
+                vt := Text { text: kurulum == 3 ? "Sonra" : "Vazgeç"; color: #d8cbe9; font-size: 14px; }
+                vta := TouchArea { mouse-cursor: pointer; clicked => { kurulum-vazgec(); } }
+            }
+        }
+    }
+
     // pencere tuşları
     HorizontalLayout {
         x: parent.width - 92px; y: 14px; height: 32px; spacing: 4px;
@@ -557,7 +668,7 @@ export component AppWindow inherits Window {
 
     FocusScope {
         key-pressed(e) => {
-            if (e.text == Key.Return && hal != 2 && !oyun-acik && !kontrol-suruyor) { oyna(); return accept; }
+            if (e.text == Key.Return && kurulum == 0 && !oyun-acik && !kontrol-suruyor) { oyna(); return accept; }
             reject
         }
     }

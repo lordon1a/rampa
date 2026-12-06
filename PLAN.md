@@ -63,6 +63,15 @@ Her madde: ne ölçüldü, neden önemli, tek tuşla düzeltme (izin gerekiyorsa
 - Boş RAM + RAM yiyen programlar (Kapat = normal kapatma, zorla değil), sayfa dosyası boyutu.
 - Önbellek diski boş alan, oyun klasörü SSD mi HDD mi.
 
+### 3b. Tek tık optimize + tahmini fps — F5/F6 (Yiğit 06.12, X'teki istek: "önden sistem taraması,
+optimize, ortalama alınacak fps")
+- "Optimize et": RAM yiyenleri normal kapat, güç planını yükselt, shader heap'i ayarla, VRAM'e göre ön ayarı
+  yaz; her adım ne yaptığını söyler, izin isteyen adım (heap, güç planı) ayrı onaylanır, hepsi geri alınabilir.
+- Tahmini fps yalnız ölçümden: önce kendi geçmişin (aynı ön ayar + Series S/X + çözünürlükteki oturumların
+  ortalaması, kaç oturumdan geldiği yazılır). Geçmiş yoksa "ilk oturumdan sonra" der, uydurmaz.
+- Sonra (karar Yiğit'te, sunucu ister): isteyen kullanıcının anonim özeti (ekran kartı, işlemci, RAM, ön ayar,
+  ort. fps) paylaşması → aynı donanımdaki ortalama. Kişisel veri ve kullanıcı adı gitmez.
+
 ### 4. Grafik — F3
 - Hazır ayarlar: Performans / Dengeli / Kalite / Özel (F10'da kendi yaptığın).
 - `settings.ini`'den otomatik form: her seçenek larp'ın kendi yorumundan ("Values:") okunur, bildiğimiz

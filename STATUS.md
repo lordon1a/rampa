@@ -20,9 +20,14 @@ larp için Türkçe başlatıcı (PLAN.md). Yayın yok; önce tüm özellikler h
 - Açılış animasyonu kare kare görüldü (0,25-1,8 sn): başlık, kartlar sırayla, iskelet → satırlar,
   sayaçlar, şerit. Pencere çerçevesiz, kendi tuşları, Windows 11 yuvarlak köşe.
 
+- 06.12 Oyna akışı: eksik larp/oyun varsa kurulum penceresi (adım 1 larp, adım 2 oyun, "Hepsi tamam" → OYNA).
+  Üst klasör seçilse de arar (larp 3, oyun 4 seviye, en çok 4000 klasör). game-dir.txt BOM'lu da okunur.
+  Birim testleri: 3/3 geçti (cargo test --release). Pencere görüntüleri: adım 1 ve 3.
+
 ## Kanıtsız
 - Oyna tuşunun `cmd /c start "larp" series-s.cmd` ile açtığı (bilerek denenmedi: oyun başlatılmıyor).
 - Başlık çubuğundan sürükleme ve küçült/kapat tuşları elle denenmedi (ekran görüntüsünde görünüyorlar).
+- Kurulumda Windows klasör seçme penceresi elle denenmedi (arama ve yazma testli, tıklama zinciri değil).
 
 ## Park
 - Türkçe oyun metni yaması: Yiğit 06.12 github.com/emretascii/gta6-tr-yama verdi, "bu kalsın" (sonraya).

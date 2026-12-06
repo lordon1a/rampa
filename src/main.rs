@@ -180,7 +180,7 @@ fn kontrol_baslat(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             }
             ui.set_onbellek(sistem::gb(s.onbellek).into());
             let alt = match (hal, uyari) {
-                (2, _) => "Önce larp ve oyun klasörünü seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır.".to_string(),
+                (2, _) => "Oyna'ya bas, eksik olanı birlikte seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır.".to_string(),
                 (1, Some(u)) => format!("Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin.", u.ad, u.deger),
                 _ => format!("Sistemi kontrol ettim, ayarlar {} ekran kartına göre. Pipeline'lar hazır.",
                              vram.map(|g| format!("{g} GB")).unwrap_or_else(|| "senin".into())),
@@ -196,6 +196,37 @@ fn klasor_sec(baslik: &str) -> Option<PathBuf> {
     rfd::FileDialog::new().set_title(baslik).pick_folder()
 }
 
+/// Oynamak için eksik olan ilk adım: 1 larp klasörü, 2 oyun klasörü, 0 eksik yok.
+fn eksik_adim(d: &Durum) -> i32 {
+    match &d.paket {
+        None => 1,
+        Some(p) if !p.oyun_var() => 2,
+        Some(_) => 0,
+    }
+}
+
+fn kurulum_ac(ui: &AppWindow, adim: i32) {
+    ui.set_kurulum_hata(false);
+    ui.set_kurulum_bilgi(SharedString::new());
+    ui.set_kurulum(adim);
+}
+
+fn oyunu_baslat(ui: &AppWindow, d: &Durum) {
+    let Some(p) = &d.paket else { return };
+    if std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some() {
+        ui.set_bildirim("Test modu: oyun başlatılmadı.".into());
+        return;
+    }
+    match p.baslat(d.ayar.series_x) {
+        Ok(()) => {
+            ui.set_oyun_acik(true);
+            ui.set_bildirim(format!("larp açılıyor: Xbox Series {}. Konsol penceresi oyunla birlikte kapanır.",
+                                    if d.ayar.series_x { "X" } else { "S" }).into());
+        }
+        Err(e) => ui.set_bildirim(format!("Açılamadı: {e}").into()),
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let ayar = Ayar::oku();
@@ -208,25 +239,88 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_altyazi("Sistemi kontrol ediyorum…".into());
     kontrol_baslat(&ui, &d);
 
-    // Oyna
+    // Oyna: eksik bir şey varsa önce kurulum penceresi, yoksa başlat
     {
         let (z, d) = (ui.as_weak(), d.clone());
         ui.on_oyna(move || {
             let ui = z.unwrap();
-            let d = d.borrow();
-            let Some(p) = &d.paket else { return };
-            if std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some() {
-                ui.set_bildirim("Test modu: oyun başlatılmadı.".into());
+            let adim = eksik_adim(&d.borrow());
+            if adim != 0 {
+                kurulum_ac(&ui, adim);
                 return;
             }
-            match p.baslat(d.ayar.series_x) {
-                Ok(()) => {
-                    ui.set_oyun_acik(true);
-                    ui.set_bildirim(format!("larp açılıyor: Xbox Series {}. Konsol penceresi oyunla birlikte kapanır.",
-                                            if d.ayar.series_x { "X" } else { "S" }).into());
+            oyunu_baslat(&ui, &d.borrow());
+        });
+    }
+    // Kurulum penceresi
+    {
+        let d0 = d.clone();
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_kurulum_sec(move || {
+            let ui = z.unwrap();
+            let adim = ui.get_kurulum();
+            let baslik = if adim == 1 { "larp klasörünü seç" } else { "Oyun klasörünü seç" };
+            let Some(secilen) = klasor_sec(baslik) else { return };
+            if adim == 1 {
+                match larp::larp_ara(&secilen) {
+                    Some(dir) => {
+                        let mut dd = d.borrow_mut();
+                        dd.ayar.larp = Some(dir.clone());
+                        dd.ayar.yaz();
+                        dd.paket = Paket::ac(&dir);
+                        paket_yaz(&ui, &dd);
+                    }
+                    None => {
+                        ui.set_kurulum_hata(true);
+                        ui.set_kurulum_bilgi(format!("{} içinde larp yok (bin\\larp.exe). larp zip'ini açtığın klasörü seç.",
+                                                     kisalt(&secilen)).into());
+                        return;
+                    }
                 }
-                Err(e) => ui.set_bildirim(format!("Açılamadı: {e}").into()),
+            } else {
+                let bulunan = larp::oyun_ara(&secilen);
+                let dd = d.borrow();
+                match (bulunan, dd.paket.as_ref()) {
+                    (Some(oyun), Some(p)) => {
+                        if let Err(e) = p.oyun_yaz(&oyun) {
+                            ui.set_kurulum_hata(true);
+                            ui.set_kurulum_bilgi(format!("game-dir.txt yazılamadı: {e}").into());
+                            return;
+                        }
+                        paket_yaz(&ui, &dd);
+                    }
+                    _ => {
+                        ui.set_kurulum_hata(true);
+                        ui.set_kurulum_bilgi(format!("{} içinde game_scarlett_master.exe yok. Oyunun ana klasörünü seç.",
+                                                     kisalt(&secilen)).into());
+                        return;
+                    }
+                }
             }
+            // sıradaki eksik adım; hepsi tamamsa "Hepsi tamam" ekranı
+            let sonraki = eksik_adim(&d.borrow());
+            let yol = if adim == 1 {
+                d.borrow().paket.as_ref().map(|p| p.dir.clone())
+            } else {
+                d.borrow().paket.as_ref().and_then(|p| p.oyun_dir())
+            };
+            kurulum_ac(&ui, if sonraki == 0 { 3 } else { sonraki });
+            if let Some(y) = yol {
+                ui.set_kurulum_bilgi(format!("Bulundu: {}", kisalt(&y)).into());
+            }
+            kontrol_baslat(&ui, &d);
+        });
+        let z = ui.as_weak();
+        ui.on_kurulum_vazgec(move || {
+            if let Some(ui) = z.upgrade() {
+                ui.set_kurulum(0);
+            }
+        });
+        let (z, d) = (ui.as_weak(), d0);
+        ui.on_kurulum_oyna(move || {
+            let ui = z.unwrap();
+            ui.set_kurulum(0);
+            oyunu_baslat(&ui, &d.borrow());
         });
     }
     // Series S / X
@@ -274,28 +368,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = c.status();
                 ui.set_bildirim(format!("{exe} kapatılması istendi.").into());
             } else if id == "klasor" {
-                if let Some(dir) = klasor_sec("larp klasörünü seç (içinde bin\\larp.exe olan)") {
-                    let mut d = d.borrow_mut();
-                    match Paket::ac(&dir) {
-                        Some(p) => {
-                            d.ayar.larp = Some(dir);
-                            d.ayar.yaz();
-                            d.paket = Some(p);
-                        }
-                        None => ui.set_bildirim("Bu klasörde bin\\larp.exe yok.".into()),
-                    }
-                    paket_yaz(&ui, &d);
-                }
+                kurulum_ac(&ui, 1);
+                return;
             } else if id == "oyun" {
-                let d = d.borrow();
-                if let (Some(p), Some(dir)) = (&d.paket, klasor_sec("Oyun klasörünü seç (içinde game_scarlett_master.exe olan)")) {
-                    if dir.join("game_scarlett_master.exe").is_file() {
-                        let _ = std::fs::write(p.dir.join("game-dir.txt"), format!("{}\r\n", dir.display()));
-                        paket_yaz(&ui, &d);
-                    } else {
-                        ui.set_bildirim("Bu klasörde game_scarlett_master.exe yok.".into());
-                    }
-                }
+                kurulum_ac(&ui, 2);
+                return;
             } else if id == "heap" {
                 // Yönetici ister: Windows izin penceresini kullanıcı onaylar.
                 if let Some(p) = &d.borrow().paket {
@@ -410,6 +487,10 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = z.upgrade() {
                 kose_yuvarla(&ui);
                 ui.set_yuklendi(true);
+                // ekran görüntüsü için: RAMPA_TEST_KURULUM=1|2|3 kurulum penceresini açık başlatır
+                if let Some(a) = std::env::var("RAMPA_TEST_KURULUM").ok().and_then(|v| v.parse().ok()) {
+                    kurulum_ac(&ui, a);
+                }
             }
         });
     }

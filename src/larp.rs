@@ -31,8 +31,14 @@ impl Paket {
 
     pub fn oyun_dir(&self) -> Option<PathBuf> {
         let s = fs::read_to_string(self.dir.join("game-dir.txt")).ok()?;
-        let s = s.lines().next()?.trim();
+        // configure.ps1 (PowerShell 5.1 Set-Content -Encoding utf8) dosyanın başına BOM koyar
+        let s = s.trim_start_matches('\u{feff}').lines().next()?.trim();
         (!s.is_empty()).then(|| PathBuf::from(s))
+    }
+
+    /// configure.cmd'nin yaptığını yapar: oyun klasörünü game-dir.txt'ye yazar (BOM'suz; launch.ps1 ikisini de okur).
+    pub fn oyun_yaz(&self, oyun: &Path) -> std::io::Result<()> {
+        fs::write(self.dir.join("game-dir.txt"), format!("{}\r\n", oyun.display()))
     }
 
     pub fn oyun_var(&self) -> bool {
@@ -125,4 +131,108 @@ pub fn onayar_yaz(dosya: &Path, i: usize) -> std::io::Result<()> {
         out.push_str(son);
     }
     fs::write(dosya, out)
+}
+
+/// Gezinmeye değmeyen klasörler (oyun ya da larp bunların içinde olmaz, taraması uzun sürer).
+fn atla(ad: &str) -> bool {
+    let a = ad.to_ascii_lowercase();
+    a.starts_with('.')
+        || a.starts_with('$')
+        || ["windows", "node_modules", "programdata", "appdata", "system volume information", "winsxs", "cache", "logs"]
+            .contains(&a.as_str())
+}
+
+/// Katman katman (genişlik öncelikli) arar; ilk uyan klasörü döndürür. En çok `derinlik` alt seviye,
+/// en çok 4000 klasör: yanlışlıkla C:\ seçilse de kısa sürede biter.
+fn ara(kok: &Path, derinlik: usize, uyar: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let mut katman = vec![kok.to_path_buf()];
+    let mut sayac = 0usize;
+    for _ in 0..=derinlik {
+        let mut sonraki = Vec::new();
+        for d in &katman {
+            if uyar(d) {
+                return Some(d.clone());
+            }
+            sayac += 1;
+            if sayac > 4000 {
+                return None;
+            }
+            let Ok(rd) = fs::read_dir(d) else { continue };
+            for e in rd.flatten() {
+                if e.file_type().map(|t| t.is_dir()).unwrap_or(false) && !atla(&e.file_name().to_string_lossy()) {
+                    sonraki.push(e.path());
+                }
+            }
+        }
+        katman = sonraki;
+    }
+    None
+}
+
+/// Seçilen klasörde ya da altında larp paketi (bin\larp.exe + bin\launch.ps1).
+pub fn larp_ara(kok: &Path) -> Option<PathBuf> {
+    ara(kok, 3, |d| Paket::ac(d).is_some())
+}
+
+/// Seçilen klasörde ya da altında oyun (game_scarlett_master.exe).
+pub fn oyun_ara(kok: &Path) -> Option<PathBuf> {
+    ara(kok, 4, |d| d.join("game_scarlett_master.exe").is_file())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn gecici(ad: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rampa-test-{ad}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn larp_ust_klasorden_bulunur() {
+        let k = gecici("larp");
+        let paket = k.join("indirilen").join("Larp");
+        fs::create_dir_all(paket.join("bin")).unwrap();
+        fs::write(paket.join("bin").join("larp.exe"), b"").unwrap();
+        fs::write(paket.join("bin").join("launch.ps1"), b"").unwrap();
+        assert_eq!(larp_ara(&k), Some(paket.clone()));
+        assert_eq!(larp_ara(&paket), Some(paket.clone()));
+        assert_eq!(larp_ara(&paket.join("bin")), None);
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn oyun_bulunur_ve_bomlu_dosya_okunur() {
+        let k = gecici("oyun");
+        let oyun = k.join("a").join("b").join("oyun");
+        fs::create_dir_all(&oyun).unwrap();
+        fs::write(oyun.join("game_scarlett_master.exe"), b"").unwrap();
+        assert_eq!(oyun_ara(&k), Some(oyun.clone()));
+        // configure.ps1'in yazdığı gibi BOM'lu game-dir.txt
+        let p = Paket { dir: k.clone() };
+        fs::write(k.join("game-dir.txt"), format!("\u{feff}{}\r\n", oyun.display())).unwrap();
+        assert_eq!(p.oyun_dir(), Some(oyun.clone()));
+        assert!(p.oyun_var());
+        // bizim yazdığımız da okunur
+        p.oyun_yaz(&oyun).unwrap();
+        assert_eq!(p.oyun_dir(), Some(oyun));
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn onayar_yalniz_degerleri_degistirir() {
+        let k = gecici("ini");
+        let f = k.join("settings.ini");
+        fs::write(&f, "; yorum\r\n[picture]\r\n; upscaler_mode = x\r\nupscaler_mode = default\r\nreflex = on\r\n").unwrap();
+        onayar_yaz(&f, 1).unwrap();
+        let m = fs::read_to_string(&f).unwrap();
+        assert!(m.contains("; upscaler_mode = x\r\n"), "yorum korunmalı");
+        assert!(m.contains("upscaler_mode = balanced\r\n"));
+        assert!(m.contains("reflex = on\r\n"), "ilgisiz anahtar korunmalı");
+        assert_eq!(onayar_bul(&f), None, "eksik anahtarlar varken ön ayar sayılmaz");
+        assert!(f.with_extension("ini.rampa-yedek").exists());
+        let _ = fs::remove_dir_all(&k);
+    }
 }
