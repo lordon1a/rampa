@@ -117,6 +117,24 @@ pub fn bos_ram() -> Option<u64> {
     // SAFETY: MEMORYSTATUSEX, dwLength doldurulmuş
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.bos)
 }
+
+/// Toplam fiziksel RAM (bayt).
+#[cfg(windows)]
+pub fn toplam_ram() -> Option<u64> {
+    #[repr(C)]
+    struct Mse { len: u32, yuk: u32, top: u64, bos: u64, sayfa_top: u64, sayfa_bos: u64, sanal_top: u64, sanal_bos: u64, ek: u64 }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(m: *mut Mse) -> i32;
+    }
+    let mut m = Mse { len: std::mem::size_of::<Mse>() as u32, yuk: 0, top: 0, bos: 0, sayfa_top: 0, sayfa_bos: 0, sanal_top: 0, sanal_bos: 0, ek: 0 };
+    // SAFETY: MEMORYSTATUSEX, dwLength doldurulmuş
+    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.top)
+}
+#[cfg(not(windows))]
+pub fn toplam_ram() -> Option<u64> {
+    None
+}
 #[cfg(not(windows))]
 pub fn bos_ram() -> Option<u64> {
     None

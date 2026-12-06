@@ -1,5 +1,9 @@
 # Rampa — STATUS
 
+## v0.3.3 (06.12 19:00) — Yiğit: "otomatik olarak bu 12 olmalı"
+- Shader derleme "Otomatik" artık Rampa seçer: RAM ≤ 32 GB → işlemcinin 3/4'ü, 4..12 (Yiğit: 20 iş parçacığı → 12).
+  > 32 GB'da larp'a bırakılır; Gimzzy'de otomatikte dokunulmaz (kendi 15'i). "Yavaş (4, larp'ın)" seçeneği eklendi.
+
 ## v0.3.2 (06.12 18:45) — larp 1.1.10/1.1.11 uyumu
 - larp 1.1.10 16 GB RAM'de shader işçisini 15→4 düşürdü (make.rs memory_cap) → Yiğit'te 60k pipeline saatler sürüyordu.
   Grafik'e "Shader derleme hızı" satırı: Otomatik / 8 / 12 / hepsi → LARP_PRELOAD_THREADS. Varsayılan Otomatik (larp'ın kararı).

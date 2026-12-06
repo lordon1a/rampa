@@ -66,9 +66,9 @@ pub const EKLER: &[Ek] = &[
     Ek {
         id: "ek_derleyici",
         ad: ("Shader derleme hızı", "Shader compile speed"),
-        ac: ("Kaç iş parçacığı shader derlesin. larp 1.1.10 16 GB RAM'de 4'e düşürdü; 8 ya da 12 çok daha hızlı, RAM'i doldurursa geri al.",
-             "How many threads compile shaders. larp 1.1.10 uses 4 on 16 GB of RAM; 8 or 12 is much faster, go back if RAM fills up."),
-        degerler: &[("default", "Otomatik", "Automatic"), ("8", "Hızlı (8)", "Fast (8)"), ("12", "Çok hızlı (12)", "Faster (12)"),
+        ac: ("Kaç iş parçacığı shader derlesin. Otomatik: 32 GB'a kadar RAM'de 12 (larp kendisi 16 GB'da 4'e düşürüyor, çok yavaş). Oyun ilk açılışta donarsa 8 dene.",
+             "How many threads compile shaders. Automatic: 12 up to 32 GB of RAM (larp itself drops to 4 on 16 GB, very slow). If the first start freezes, try 8."),
+        degerler: &[("default", "Otomatik (Rampa seçer)", "Automatic (Rampa picks)"), ("4", "Yavaş (4, larp'ın)", "Slow (4, larp's)"), ("8", "Hızlı (8)", "Fast (8)"), ("12", "Çok hızlı (12)", "Faster (12)"),
                     ("max", "En hızlı (hepsi)", "Fastest (all)")],
         yer: Yer::Ortam("LARP_PRELOAD_THREADS"),
     },
@@ -166,7 +166,28 @@ fn gimzzy_oku(dir: &Path, k: &str) -> Option<String> {
 }
 
 /// Rampa'nın sakladığı satırlardan larp'a giden değişkenler (yalnız varsayılandan farklı olanlar).
+/// "Otomatik" shader derleyici sayısı: larp 1.1.10+ RAM'e göre çok düşük tutuyor (16 GB'da 4, 24 GB'da 6).
+/// 32 GB'a kadar işlemcinin 3/4'ü, en çok 12 (Gimzzy 16 GB'da 15 ile sorunsuz derledi); üstünde larp'a bırakılır.
+pub fn otomatik_derleyici(cekirdek: usize, ram_gb: Option<u64>) -> Option<usize> {
+    match ram_gb {
+        Some(gb) if gb <= 32 => Some((cekirdek * 3 / 4).clamp(4, 12)),
+        _ => None,
+    }
+}
+
 pub fn ortam(a: &Ayar) -> Vec<(String, String)> {
+    let mut v = ortam_ekler(a);
+    if !v.iter().any(|(k, _)| k == "LARP_PRELOAD_THREADS") {
+        let c = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let gb = crate::takilma::toplam_ram().map(|b| (b + (1 << 29)) >> 30);
+        if let Some(n) = otomatik_derleyici(c, gb) {
+            v.push(("LARP_PRELOAD_THREADS".into(), n.to_string()));
+        }
+    }
+    v
+}
+
+fn ortam_ekler(a: &Ayar) -> Vec<(String, String)> {
     EKLER
         .iter()
         .filter_map(|e| match e.yer {
@@ -213,12 +234,16 @@ mod test {
     #[test]
     fn ortam_yalniz_degisenler() {
         let mut a = Ayar::default();
-        assert!(ortam(&a).is_empty(), "varsayılanda değişken yok");
+        assert!(ortam_ekler(&a).is_empty(), "varsayılanda değişken yok");
         a.ek.insert("ek_ekran".into(), "borderless".into());
         a.ek.insert("ek_cozunurluk".into(), "3440x1440".into());
         a.ek.insert("ek_hdr".into(), "bozuk".into());
-        let o = ortam(&a);
+        let o = ortam_ekler(&a);
         assert!(o.contains(&("LARP_DISPLAY_MODE".into(), "borderless".into())));
+        assert_eq!(otomatik_derleyici(20, Some(16)), Some(12), "16 GB, 20 iş parçacığı: 12");
+        assert_eq!(otomatik_derleyici(8, Some(16)), Some(6));
+        assert_eq!(otomatik_derleyici(4, Some(8)), Some(4));
+        assert_eq!(otomatik_derleyici(32, Some(64)), None, "64 GB: larp'ın kendisi");
         assert!(o.contains(&("LARP_RESOLUTION".into(), "3440x1440".into())));
         assert!(o.iter().all(|(k, _)| k != "LARP_HDR"), "geçersiz değer verilmez");
         for e in EKLER {

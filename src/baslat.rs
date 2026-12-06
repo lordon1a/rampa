@@ -101,6 +101,10 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         ("LARP_PROMPTS".into(), if a.kol { "auto".to_string() } else { a.istem.clone() }),
     ];
     v.extend(crate::secenek::ortam(a));
+    // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz
+    if p.gimzzy() && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
+        v.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
+    }
     if p.gimzzy() {
         return gimzzy_ortam(p, s, v);
     }
