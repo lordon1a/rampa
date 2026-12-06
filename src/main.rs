@@ -17,11 +17,56 @@ use std::time::Duration;
 
 slint::include_modules!();
 
+/// Pencere önde mi (simge durumunda ya da arkadaysa animasyon durur).
+#[cfg(windows)]
+fn onde(ui: &AppWindow) -> bool {
+    if std::env::var_os("RAMPA_TEST_ODAKTA").is_some() {
+        return true; // ölçüm: arkadayken de "önde" say
+    }
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+    }
+    let pencere = ui.window().window_handle();
+    let Ok(h) = pencere.window_handle() else { return true };
+    match h.as_raw() {
+        // SAFETY: parametresiz Windows çağrısı
+        RawWindowHandle::Win32(w) => (unsafe { GetForegroundWindow() }) == w.hwnd.get(),
+        _ => true,
+    }
+}
+#[cfg(not(windows))]
+fn onde(_: &AppWindow) -> bool {
+    true
+}
+
+/// Çerçevesiz pencerede Windows 11 yuvarlak köşeleri (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND).
+#[cfg(windows)]
+fn kose_yuvarla(ui: &AppWindow) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(h: isize, attr: u32, val: *const u32, size: u32) -> i32;
+    }
+    let pencere = ui.window().window_handle();
+    if let Ok(h) = pencere.window_handle() {
+        if let RawWindowHandle::Win32(w) = h.as_raw() {
+            let yuvarlak: u32 = 2;
+            // SAFETY: geçerli pencere tutamacı, 4 baytlık değer
+            unsafe { DwmSetWindowAttribute(w.hwnd.get(), 33, &yuvarlak, 4) };
+        }
+    }
+}
+#[cfg(not(windows))]
+fn kose_yuvarla(_: &AppWindow) {}
+
 fn larp_acik() -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut s = System::new();
-    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    s.processes().values().any(|p| p.name().eq_ignore_ascii_case("larp.exe"))
+    // ekran görüntüsü/ölçüm için: oyun açıkken de "kapalı" görünümü (Oyna'ya basılmaz, yalnız görüntü)
+    if std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some() {
+        return false;
+    }
+    sistem::surec_var("larp.exe")
 }
 
 /// Ayardaki klasör, yoksa RAMPA_LARP, yoksa exe'nin yanındaki "Larp" klasörü.
@@ -49,20 +94,25 @@ fn kisalt(p: &std::path::Path) -> String {
 struct Durum {
     ayar: Ayar,
     paket: Option<Paket>,
+    /// son gösterilen oturumun imzası (pencere sayısı, donma): değişmediyse arayüz yeniden kurulmaz,
+    /// yoksa şerit her 3 sn'de sıfırdan büyür
+    son_oturum: (usize, u32),
 }
 
-fn oturum_yaz(ui: &AppWindow, p: Option<&Paket>) {
-    let o = p.map(|p| rapor::oku(&p.dir.join("logs"))).unwrap_or_default();
+fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
+    let o = d.paket.as_ref().map(|p| rapor::oku(&p.dir.join("logs"))).unwrap_or_default();
+    let imza = (o.kareler.len(), o.donma);
+    if imza == d.son_oturum && imza != (0, 0) {
+        return;
+    }
+    d.son_oturum = imza;
     ui.set_oturum_var(o.var);
     if !o.var {
         return;
     }
-    ui.set_o_fps(format!("{:.0}", o.ort_fps).into());
-    ui.set_o_donma(o.donma.to_string().into());
-    // 7412 -> "7.412" (Türkçe binlik ayırıcı)
-    let c = o.cizim.to_string();
-    let cizim = if c.len() > 3 { format!("{}.{}", &c[..c.len() - 3], &c[c.len() - 3..]) } else { c };
-    ui.set_o_cizim(cizim.into());
+    ui.set_o_fps(o.ort_fps);
+    ui.set_o_donma(o.donma as i32);
+    ui.set_o_cizim(o.cizim as i32);
     ui.set_o_sure(format!("{} dk", o.dakika).into());
     // en fazla 60 pencere göster (son 5 dk)
     let k: Vec<f32> = o.kareler.iter().rev().take(60).rev().copied().collect();
@@ -86,10 +136,6 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
             ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| "seçilmedi".into()).into());
             let i = larp::onayar_bul(&p.ayar_dosyasi());
             ui.set_onayar(i.map_or(-1, |i| i as i32));
-            ui.set_onayar_ozet(match i {
-                Some(i) => larp::onayar_ozet(i).into(),
-                None => "Senin F10'da yaptığın ayarlar. Birine basarsan o yazılır.".into(),
-            });
         }
         None => {
             ui.set_surum("larp yok".into());
@@ -154,10 +200,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let ayar = Ayar::oku();
     let paket = paket_bul(&ayar);
-    let d = Rc::new(RefCell::new(Durum { ayar, paket }));
+    let d = Rc::new(RefCell::new(Durum { ayar, paket, son_oturum: (0, 0) }));
 
     paket_yaz(&ui, &d.borrow());
-    oturum_yaz(&ui, d.borrow().paket.as_ref());
+    oturum_yaz(&ui, &mut d.borrow_mut());
     ui.set_oyun_acik(larp_acik());
     ui.set_altyazi("Sistemi kontrol ediyorum…".into());
     kontrol_baslat(&ui, &d);
@@ -169,6 +215,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let ui = z.unwrap();
             let d = d.borrow();
             let Some(p) = &d.paket else { return };
+            if std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some() {
+                ui.set_bildirim("Test modu: oyun başlatılmadı.".into());
+                return;
+            }
             match p.baslat(d.ayar.series_x) {
                 Ok(()) => {
                     ui.set_oyun_acik(true);
@@ -276,6 +326,41 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Sürekli hareketin saati: 24 fps, yalnız oyun kapalı ve pencere öndeyken
+    let saat = Rc::new(slint::Timer::default());
+    {
+        let z = ui.as_weak();
+        let bas = std::time::Instant::now();
+        saat.start(slint::TimerMode::Repeated, Duration::from_millis(42), move || {
+            if let Some(ui) = z.upgrade() {
+                if ui.get_odakta() && !ui.get_oyun_acik() {
+                    // 28600 = 2600 (zemin) ile 2200 (halka) döngülerinin ekoku: sarmada atlama olmaz
+                    ui.set_saat_ms((bas.elapsed().as_millis() % 28_600) as f32);
+                }
+            }
+        });
+    }
+
+    // Pencere önde mi: 400 ms'de bir (tek Windows çağrısı)
+    let odak = slint::Timer::default();
+    {
+        let z = ui.as_weak();
+        let saat2 = saat.clone();
+        odak.start(slint::TimerMode::Repeated, Duration::from_millis(400), move || {
+            if let Some(ui) = z.upgrade() {
+                let o = onde(&ui);
+                if ui.get_odakta() != o {
+                    ui.set_odakta(o);
+                }
+                // saat yalnız canlıyken tıkar; durunca 42 ms'lik uyanma da biter
+                let canli = o && !ui.get_oyun_acik();
+                if canli != saat2.running() {
+                    if canli { saat2.restart(); } else { saat2.stop(); }
+                }
+            }
+        });
+    }
+
     // Oyun açık mı + son oturum: 3 sn'de bir (ucuz: süreç listesi + log okuma)
     let zamanlayici = slint::Timer::default();
     {
@@ -283,10 +368,48 @@ fn main() -> Result<(), slint::PlatformError> {
         zamanlayici.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
             let Some(ui) = z.upgrade() else { return };
             let acik = larp_acik();
+            let degisti = ui.get_oyun_acik() != acik;
             ui.set_oyun_acik(acik);
-            oturum_yaz(&ui, d.borrow().paket.as_ref());
+            // oyun açıkken oturum kartı güncellenmez (her güncelleme pencereyi çizdirir, oyun CPU'ya aç);
+            // oyun kapanınca bir kez yazılır
+            if !acik || degisti {
+                oturum_yaz(&ui, &mut d.borrow_mut());
+            }
             if !acik {
                 ui.set_onayar_mesaj(SharedString::new());
+            }
+        });
+    }
+
+    // çerçevesiz pencere: sürükle / küçült / kapat
+    {
+        let z = ui.as_weak();
+        ui.on_surukle(move || {
+            use slint::winit_030::WinitWindowAccessor;
+            if let Some(ui) = z.upgrade() {
+                ui.window().with_winit_window(|w| {
+                    let _ = w.drag_window();
+                });
+            }
+        });
+        let z = ui.as_weak();
+        ui.on_kucult(move || {
+            if let Some(ui) = z.upgrade() {
+                ui.window().set_minimized(true);
+            }
+        });
+        ui.on_kapat(|| {
+            let _ = slint::quit_event_loop();
+        });
+    }
+
+    // giriş animasyonu: pencere görünüp ilk kare çizildikten sonra
+    {
+        let z = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(180), move || {
+            if let Some(ui) = z.upgrade() {
+                kose_yuvarla(&ui);
+                ui.set_yuklendi(true);
             }
         });
     }

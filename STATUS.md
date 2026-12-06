@@ -14,8 +14,18 @@ larp için Türkçe başlatıcı (PLAN.md). Yayın yok; önce tüm özellikler h
   `--lang tr`; launch.ps1 LARP_* değişkenlerini silip kendisininkini koyar; fps satırları 5 sn'de bir
   play.log.err'de, oyun kapanınca play.log'a eklenir.
 
+- 06.12 F0 ölçüm (1280x800, yazılım çizici): özel bellek 12-13 MB. İşlemci: oyun açıkken %0,0
+  (sürekli hareket + oturum güncellemesi durur, saat zamanlayıcısı kapanır); pencere önde ve oyun kapalıyken
+  tek çekirdeğin %23'ü (zemin 24 fps). İlk deneme animation-tick() ile %78'di → saat Rust'tan.
+- Açılış animasyonu kare kare görüldü (0,25-1,8 sn): başlık, kartlar sırayla, iskelet → satırlar,
+  sayaçlar, şerit. Pencere çerçevesiz, kendi tuşları, Windows 11 yuvarlak köşe.
+
 ## Kanıtsız
-- Oyna tuşunun `cmd /c start "larp" series-s.cmd` ile açtığı (oyun açıkken denenmedi, bilerek).
+- Oyna tuşunun `cmd /c start "larp" series-s.cmd` ile açtığı (bilerek denenmedi: oyun başlatılmıyor).
+- Başlık çubuğundan sürükleme ve küçült/kapat tuşları elle denenmedi (ekran görüntüsünde görünüyorlar).
 
 ## Park
-- Türkçe oyun metni yaması: larp metin değiştirme destekliyor mu, bakılmadı.
+- Türkçe oyun metni yaması: Yiğit 06.12 github.com/emretascii/gta6-tr-yama verdi, "bu kalsın" (sonraya).
+  Bilinen: MIT, 11★, v1.0.1 (29.11), winmm.dll proxy + 36.032 satır, exe değiştirmiyor, zip 12,6 MB.
+  Kod okunmadı, çalıştırılmadı. Sırası gelince: güvenlik incelemesi, larp ile çalışıyor mu, Rampa yalnız
+  onların resmi sürümünü kullanıcının onayıyla indirir (biz barındırmayız).

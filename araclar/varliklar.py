@@ -10,7 +10,9 @@ os.makedirs(CIK, exist_ok=True)
 
 html = open(os.path.join(MOCK, "a4.html"), encoding="utf-8").read()
 # sahne: tüm arayüz katmanlarını gizle
-sahne = html.replace("</style>", ".ust,.sol,.kart,.alt-serit{display:none!important}</style>")
+# sahne: arayüz yok; zeminin yatay çizgileri Slint'te hareketli çizilir, burada yalnız dikeyler kalır
+sahne = html.replace("</style>", ".ust,.sol,.kart,.alt-serit{display:none!important}"
+                     ".izgara{background-image:linear-gradient(90deg,rgba(255,61,120,.9) 1.5px,transparent 1.5px)!important}</style>")
 open(os.path.join(CIK, "sahne.html"), "w", encoding="utf-8").write(sahne)
 
 # başlık: a4'teki krom h1 stili, şeffaf zemin

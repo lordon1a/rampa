@@ -10,3 +10,5 @@
 *.key
 *.pem
 .env
+/kare_*.png
+/ekran*.png

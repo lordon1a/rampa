@@ -5,7 +5,8 @@ edition = "2021"
 description = "larp için Türkçe başlatıcı (oyun dosyası içermez)"
 
 [dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
+raw-window-handle = "0.6"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 rfd = "0.15"
 

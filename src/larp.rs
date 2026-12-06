@@ -90,14 +90,6 @@ pub const ONAYAR: [(&str, &[(&str, &str)]); 3] = [
                  ("frame_generator", "default"), ("texture_detail", "full")]),
 ];
 
-pub fn onayar_ozet(i: usize) -> &'static str {
-    match i {
-        0 => "DLSS Performans · FSR 2x · doku −2",
-        1 => "DLSS Dengeli · FSR 2x · doku −1",
-        _ => "DLSS Kalite · kare üretimi kapalı · doku tam",
-    }
-}
-
 fn ini_oku(metin: &str, anahtar: &str) -> Option<String> {
     metin.lines().find_map(|l| {
         let (k, v) = l.split_once('=')?;

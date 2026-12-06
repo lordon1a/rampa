@@ -191,3 +191,47 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     let onbellek = p.map(|p| klasor_boyutu(&p.dir.join("cache")).0).unwrap_or(0);
     Sonuc { maddeler: v, vram, onbellek }
 }
+
+/// Süreç açık mı (ada göre, büyük/küçük harf duyarsız). Toolhelp anlık görüntüsü: yalnız ad listesi,
+/// bellek/CPU toplamaz; 3 sn'de bir çağrılır, sysinfo'nun tam taramasından çok ucuz.
+#[cfg(windows)]
+pub fn surec_var(ad: &str) -> bool {
+    #[repr(C)]
+    struct Pe32 {
+        size: u32, usage: u32, pid: u32, heap: usize, module: u32, threads: u32,
+        parent: u32, prio: i32, flags: u32, exe: [u16; 260],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> isize;
+        fn Process32FirstW(snap: isize, pe: *mut Pe32) -> i32;
+        fn Process32NextW(snap: isize, pe: *mut Pe32) -> i32;
+        fn CloseHandle(h: isize) -> i32;
+    }
+    const TH32CS_SNAPPROCESS: u32 = 0x2;
+    // SAFETY: belgelenmiş Toolhelp çağrıları; yapı boyutu dwSize ile bildirilir, tutamaç kapatılır.
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == -1 {
+            return false;
+        }
+        let mut pe: Pe32 = std::mem::zeroed();
+        pe.size = std::mem::size_of::<Pe32>() as u32;
+        let mut var = false;
+        let mut ok = Process32FirstW(snap, &mut pe) != 0;
+        while ok {
+            let n = pe.exe.iter().position(|&c| c == 0).unwrap_or(pe.exe.len());
+            if String::from_utf16_lossy(&pe.exe[..n]).eq_ignore_ascii_case(ad) {
+                var = true;
+                break;
+            }
+            ok = Process32NextW(snap, &mut pe) != 0;
+        }
+        CloseHandle(snap);
+        var
+    }
+}
+#[cfg(not(windows))]
+pub fn surec_var(_: &str) -> bool {
+    false
+}
