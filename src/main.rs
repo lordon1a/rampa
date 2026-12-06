@@ -2,6 +2,8 @@
 //! Rampa: larp için Türkçe başlatıcı. Oyun ya da larp dosyası içermez.
 
 mod ayar;
+mod indir;
+mod yama;
 mod larp;
 mod rapor;
 mod sistem;
@@ -13,6 +15,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 slint::include_modules!();
@@ -97,6 +101,9 @@ struct Durum {
     /// son gösterilen oturumun imzası (pencere sayısı, donma): değişmediyse arayüz yeniden kurulmaz,
     /// yoksa şerit her 3 sn'de sıfırdan büyür
     son_oturum: (usize, u32),
+    /// Türkçe yamanın son sürüm bilgisi (bir kez sorulur)
+    yama_surum: Option<indir::Surum>,
+    yama_iptal: Arc<AtomicBool>,
 }
 
 fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
@@ -228,10 +235,21 @@ fn oyunu_baslat(ui: &AppWindow, d: &Durum) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Çalıştırdığımız programlar (nvidia-smi, larp nv-profile, powercfg) bozuksa Windows'un modal hata
+    // pencereleri açılmasın: SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetErrorMode(mode: u32) -> u32;
+        }
+        // SAFETY: süreç genelinde bir bayrak; alt süreçler bunu miras alır
+        unsafe { SetErrorMode(0x0001 | 0x0002 | 0x8000) };
+    }
     let ui = AppWindow::new()?;
     let ayar = Ayar::oku();
     let paket = paket_bul(&ayar);
-    let d = Rc::new(RefCell::new(Durum { ayar, paket, son_oturum: (0, 0) }));
+    let d = Rc::new(RefCell::new(Durum { ayar, paket, son_oturum: (0, 0), yama_surum: None, yama_iptal: Arc::new(AtomicBool::new(false)) }));
 
     paket_yaz(&ui, &d.borrow());
     oturum_yaz(&ui, &mut d.borrow_mut());
@@ -458,6 +476,9 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    yama_bagla(&ui, &d);
+    yama_yenile(&ui, &d.borrow());
+
     // çerçevesiz pencere: sürükle / küçült / kapat
     {
         let z = ui.as_weak();
@@ -491,9 +512,251 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(a) = std::env::var("RAMPA_TEST_KURULUM").ok().and_then(|v| v.parse().ok()) {
                     kurulum_ac(&ui, a);
                 }
+                // ekran görüntüsü için: RAMPA_TEST_SAYFA=4 Türkçe sayfasıyla açar
+                if let Some(s) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    ui.set_sayfa(s);
+                    if s == 4 {
+                        ui.invoke_turkce_acildi();
+                    }
+                }
             }
         });
     }
 
     ui.run()
+}
+
+// ---------------------------------------------------------------- Türkçe yama
+
+fn mb(b: u64) -> String {
+    format!("{:.1} MB", b as f64 / 1_048_576.0).replace('.', ",")
+}
+
+/// "2026-11-29T04:04:15Z" -> "29.11.2026"
+fn tarih(iso: &str) -> String {
+    let p: Vec<&str> = iso.get(..10).unwrap_or("").split('-').collect();
+    if p.len() == 3 { format!("{}.{}.{}", p[2], p[1], p[0]) } else { String::new() }
+}
+
+fn yama_yenile(ui: &AppWindow, d: &Durum) {
+    let Some(p) = &d.paket else {
+        ui.set_yama_kurulu(false);
+        ui.set_yama_yer("larp seçilmedi".into());
+        ui.set_yama_calisma(0);
+        ui.set_yama_calisma_metin("—".into());
+        ui.set_yama_ozet("Türkçe yama yok".into());
+        return;
+    };
+    let bin = p.dir.join("bin");
+    let y = yama::durum(&bin);
+    ui.set_yama_kurulu(y.kurulu);
+    ui.set_yama_kurulu_surum(y.surum.clone().unwrap_or_else(|| "elle kurulmuş".into()).into());
+    ui.set_yama_acik(y.acik);
+    ui.set_yama_guvenli_harf(y.guvenli_harf);
+    ui.set_yama_yer(format!("{}\\tr_yama", kisalt(&bin)).into());
+    let (k, metin) = match (&y.calisma, y.kurulu) {
+        (_, false) => (0, "—".to_string()),
+        (yama::Calisma::Calisti, _) => (1, "Evet, Türkçe metin geldi".into()),
+        (yama::Calisma::Kuruldu, _) => (2, "Oyuna bağlandı, çeviri bekleniyor".into()),
+        (yama::Calisma::SurumUyusmadi, _) => (3, "Hayır: oyun sürümü yamanınkiyle uyuşmuyor".into()),
+        (yama::Calisma::Hata(e), _) => (4, format!("Hata: {e}")),
+        (yama::Calisma::Bilinmiyor, _) => (0, "Henüz bilinmiyor: oyunu bir kez aç".into()),
+    };
+    ui.set_yama_calisma(k);
+    ui.set_yama_calisma_metin(metin.into());
+    ui.set_yama_ozet(match (y.kurulu, y.acik) {
+        (true, true) => "Türkçe yama açık",
+        (true, false) => "Türkçe yama kapalı",
+        _ => "Türkçe yama yok",
+    }.into());
+    if y.yabanci_winmm && !y.kurulu {
+        ui.set_yama_mesaj("bin klasöründe başka bir winmm.dll var (başka bir mod). Rampa onun üstüne kurmaz.".into());
+        ui.set_yama_mesaj_hata(true);
+    }
+    let son = d.yama_surum.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default();
+    ui.set_yama_guncel(y.kurulu && !son.is_empty() && y.surum.as_deref() == Some(son.as_str()));
+}
+
+/// Son sürümü arka planda sorar (bir kez; hata olursa sayfa her açılışta yeniden dener).
+fn yama_surum_sor(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
+    if d.borrow().yama_surum.is_some() {
+        return;
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let s = indir::son_surum(yama::REPO, "RAMPA_YAMA_BESLEME");
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = z.upgrade() else { return };
+            match s {
+                Ok(s) => {
+                    ui.set_yama_son_surum(s.tag_name.clone().into());
+                    ui.set_yama_son_tarih(s.published_at.as_deref().map(tarih).unwrap_or_default().into());
+                    if let Some(v) = s.assets.iter().find(|v| v.name == yama::VARLIK) {
+                        ui.set_yama_boyut(mb(v.size).into());
+                    }
+                    ui.invoke_yama_surum_geldi(s.tag_name.clone().into(), serde_json::to_string(&s.assets.iter()
+                        .map(|v| (v.name.clone(), v.size, v.browser_download_url.clone(), v.digest.clone()))
+                        .collect::<Vec<_>>()).unwrap_or_default().into());
+                }
+                Err(e) => {
+                    ui.set_yama_son_surum("".into());
+                    ui.set_yama_mesaj(format!("Son sürüme bakılamadı: {e}").into());
+                    ui.set_yama_mesaj_hata(true);
+                }
+            }
+        });
+    });
+}
+
+fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
+    // sürüm bilgisi gelince Durum'a yaz (iş parçacığından Rc'ye erişilmez; olay döngüsünden geçer)
+    {
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_yama_surum_geldi(move |tag, varliklar| {
+            let v: Vec<(String, u64, String, Option<String>)> = serde_json::from_str(&varliklar).unwrap_or_default();
+            d.borrow_mut().yama_surum = Some(indir::Surum {
+                tag_name: tag.to_string(),
+                published_at: None,
+                assets: v.into_iter().map(|(name, size, browser_download_url, digest)| indir::Varlik { name, size, browser_download_url, digest }).collect(),
+            });
+            if let Some(ui) = z.upgrade() {
+                yama_yenile(&ui, &d.borrow());
+            }
+        });
+    }
+    {
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_turkce_acildi(move || {
+            let ui = z.unwrap();
+            yama_yenile(&ui, &d.borrow());
+            yama_surum_sor(&ui, &d);
+        });
+    }
+    // Kur / güncelle
+    {
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_yama_kur(move || {
+            let ui = z.unwrap();
+            ui.set_yama_mesaj_hata(true);
+            if larp_acik() {
+                ui.set_yama_mesaj("Oyun açıkken kurulmaz (winmm.dll kullanımda). Oyunu kapatıp tekrar bas.".into());
+                return;
+            }
+            let dd = d.borrow();
+            let Some(p) = &dd.paket else {
+                ui.set_yama_mesaj("Önce larp klasörünü seç (Oyna'ya bas, kurulum sorar).".into());
+                return;
+            };
+            let Some(surum) = dd.yama_surum.clone() else {
+                ui.set_yama_mesaj("Son sürüm bilgisi henüz gelmedi; birazdan tekrar bas.".into());
+                drop(dd);
+                yama_surum_sor(&ui, &d);
+                return;
+            };
+            let Some(varlik) = surum.assets.iter().find(|v| v.name == yama::VARLIK).cloned() else {
+                ui.set_yama_mesaj(format!("{} sürümünde {} yok.", surum.tag_name, yama::VARLIK).into());
+                return;
+            };
+            let bin = p.dir.join("bin");
+            let iptal = dd.yama_iptal.clone();
+            iptal.store(false, Ordering::Relaxed);
+            ui.set_yama_mesaj(SharedString::new());
+            ui.set_yama_ilerleme(0.0);
+            ui.set_yama_ilerleme_metin("Bağlanıyor…".into());
+            ui.set_yama_indiriliyor(true);
+            let z2 = ui.as_weak();
+            std::thread::spawn(move || {
+                let mut son_bildirim = std::time::Instant::now();
+                let z3 = z2.clone();
+                let sonuc = indir::indir(&varlik, &indir::indirme_dir(), |al, top| {
+                    if son_bildirim.elapsed() < Duration::from_millis(120) && al < top {
+                        return;
+                    }
+                    son_bildirim = std::time::Instant::now();
+                    let z = z3.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = z.upgrade() {
+                            let oran = if top > 0 { al as f32 / top as f32 } else { 0.0 };
+                            ui.set_yama_ilerleme(oran);
+                            ui.set_yama_ilerleme_metin(format!("İndiriliyor · {} / {} · %{:.0}", mb(al), mb(top), oran * 100.0).into());
+                        }
+                    });
+                }, || iptal.load(Ordering::Relaxed))
+                .and_then(|zip| {
+                    let z = z2.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = z.upgrade() {
+                            ui.set_yama_ilerleme(1.0);
+                            ui.set_yama_ilerleme_metin("Doğrulandı, kuruluyor…".into());
+                        }
+                    });
+                    let r = yama::kur(&bin, &zip, &surum.tag_name);
+                    let _ = std::fs::remove_file(&zip);
+                    r
+                });
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = z2.upgrade() else { return };
+                    ui.set_yama_indiriliyor(false);
+                    match sonuc {
+                        Ok(()) => {
+                            ui.set_yama_mesaj_hata(false);
+                            ui.set_yama_mesaj("Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek.".into());
+                        }
+                        Err(e) => {
+                            ui.set_yama_mesaj_hata(true);
+                            ui.set_yama_mesaj(e.into());
+                        }
+                    }
+                    ui.invoke_turkce_acildi();
+                });
+            });
+        });
+    }
+    {
+        let d = d.clone();
+        ui.on_yama_iptal(move || d.borrow().yama_iptal.store(true, Ordering::Relaxed));
+    }
+    // Kaldır
+    {
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_yama_kaldir(move || {
+            let ui = z.unwrap();
+            if larp_acik() {
+                ui.set_yama_mesaj_hata(true);
+                ui.set_yama_mesaj("Oyun açıkken kaldırılmaz (winmm.dll kullanımda).".into());
+                return;
+            }
+            let dd = d.borrow();
+            let Some(p) = &dd.paket else { return };
+            match yama::kaldir(&p.dir.join("bin")) {
+                Ok(()) => {
+                    ui.set_yama_mesaj_hata(false);
+                    ui.set_yama_mesaj("Yama kaldırıldı. Oyun İngilizce açılır.".into());
+                }
+                Err(e) => {
+                    ui.set_yama_mesaj_hata(true);
+                    ui.set_yama_mesaj(e.into());
+                }
+            }
+            yama_yenile(&ui, &dd);
+        });
+    }
+    // Ayarlar (tr_yama.ini)
+    {
+        let (z, d) = (ui.as_weak(), d.clone());
+        ui.on_yama_ayar(move |k, v| {
+            let ui = z.unwrap();
+            let dd = d.borrow();
+            let Some(p) = &dd.paket else { return };
+            let ini = p.dir.join("bin").join("tr_yama").join("tr_yama.ini");
+            if let Err(e) = yama::ini_yaz(&ini, k.as_str(), if v { "1" } else { "0" }) {
+                ui.set_yama_mesaj_hata(true);
+                ui.set_yama_mesaj(format!("Ayar yazılamadı: {e}").into());
+            }
+            yama_yenile(&ui, &dd);
+        });
+    }
+    ui.on_yama_github(|| {
+        let _ = Command::new("explorer").arg(format!("https://github.com/{}", yama::REPO)).spawn();
+    });
 }

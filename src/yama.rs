@@ -1,0 +1,266 @@
+//! Türkçe yama (topluluk projesi github.com/emretascii/gta6-tr-yama, MIT): kurma, kaldırma, ayar, durum.
+//! Rampa yamayı barındırmaz; kullanıcı isteyince projenin resmi sürümünü indirir ve doğrular.
+//!
+//! larp'ta yer: larp.exe winmm.dll'yi gecikmeli içe aktarır, Windows onu önce exe'nin klasöründe arar.
+//! Bu yüzden `winmm.dll` + `tr_yama\` larp'ın `bin\` klasörüne gider (yamanın kendi belgesi VIctory için
+//! oyun klasörünü söyler; larp'ta exe bin\larp.exe). Yama `tr_yama\`'yı kendi DLL'inin yanında arar.
+//! Çalışıp çalışmadığını yamanın kendi `tr_yama.log`'u söyler; Rampa onu okur, tahmin etmez.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+pub const REPO: &str = "emretascii/gta6-tr-yama";
+pub const VARLIK: &str = "GTA6-TR-Yama.zip";
+const ISARET: &str = ".rampa-kurulum";
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Calisma {
+    /// tr_yama.log yok: oyun yamayla hiç açılmadı ya da winmm.dll yüklenmedi
+    Bilinmiyor,
+    /// "hook installed" + "first Turkish translation served"
+    Calisti,
+    /// "hook installed" ama henüz çeviri istenmedi
+    Kuruldu,
+    /// "skipped large module ... (bytes differ)": oyun sürümü yamanın beklediği değil
+    SurumUyusmadi,
+    Hata(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Durum {
+    pub kurulu: bool,
+    pub surum: Option<String>,
+    pub acik: bool,
+    pub guvenli_harf: bool,
+    pub calisma: Calisma,
+    /// winmm.dll var ama bizim kurduğumuz değil (başka bir mod): üstüne yazılmaz
+    pub yabanci_winmm: bool,
+}
+
+fn ini_deger(ini: &str, anahtar: &str) -> Option<String> {
+    ini.lines().find_map(|l| {
+        let t = l.trim();
+        if t.starts_with('#') || t.starts_with(';') {
+            return None;
+        }
+        let (k, v) = t.split_once('=')?;
+        (k.trim() == anahtar).then(|| v.trim().to_string())
+    })
+}
+
+/// `anahtar = değer` satırını değiştirir (yorumlar korunur); yoksa [tr_yama] sonuna ekler.
+pub fn ini_yaz(ini_yol: &Path, anahtar: &str, deger: &str) -> std::io::Result<()> {
+    let m = fs::read_to_string(ini_yol).unwrap_or_else(|_| "[tr_yama]\r\n".into());
+    let mut bulundu = false;
+    let mut out = String::with_capacity(m.len() + 32);
+    for l in m.split_inclusive('\n') {
+        let govde = l.trim_end_matches(['\r', '\n']);
+        let son = &l[govde.len()..];
+        let t = govde.trim();
+        let eslesti = !t.starts_with('#') && !t.starts_with(';') && t.split_once('=').is_some_and(|(k, _)| k.trim() == anahtar);
+        if eslesti {
+            out.push_str(&format!("{anahtar} = {deger}"));
+            bulundu = true;
+        } else {
+            out.push_str(govde);
+        }
+        out.push_str(son);
+    }
+    if !bulundu {
+        if !out.ends_with('\n') {
+            out.push_str("\r\n");
+        }
+        out.push_str(&format!("{anahtar} = {deger}\r\n"));
+    }
+    fs::write(ini_yol, out)
+}
+
+fn log_oku(log: &Path) -> Calisma {
+    let Ok(m) = fs::read_to_string(log) else { return Calisma::Bilinmiyor };
+    // log birden çok oyun açılışını içerir: son "active" satırından sonrasına bak
+    let son_oturum = m.rfind("[gta6-tr-yama] active").map_or(&m[..], |i| &m[i..]);
+    if son_oturum.contains("first Turkish translation served") {
+        Calisma::Calisti
+    } else if son_oturum.contains("hook installed") {
+        Calisma::Kuruldu
+    } else if let Some(i) = son_oturum.find("ERROR:") {
+        Calisma::Hata(son_oturum[i + 6..].lines().next().unwrap_or("").trim().to_string())
+    } else if son_oturum.contains("bytes differ") {
+        Calisma::SurumUyusmadi
+    } else {
+        Calisma::Bilinmiyor
+    }
+}
+
+pub fn durum(bin: &Path) -> Durum {
+    let dll = bin.join("winmm.dll");
+    let dir = bin.join("tr_yama");
+    let isaret = fs::read_to_string(dir.join(ISARET)).ok();
+    let kurulu = dll.is_file() && dir.is_dir();
+    let ini = fs::read_to_string(dir.join("tr_yama.ini")).unwrap_or_default();
+    Durum {
+        kurulu,
+        surum: isaret.as_deref().and_then(|m| m.lines().next()).map(str::to_string),
+        acik: ini_deger(&ini, "enabled").as_deref() != Some("0"),
+        guvenli_harf: ini_deger(&ini, "safe_font").as_deref() != Some("0"),
+        calisma: if kurulu { log_oku(&dir.join("tr_yama.log")) } else { Calisma::Bilinmiyor },
+        yabanci_winmm: dll.is_file() && isaret.is_none(),
+    }
+}
+
+/// Zip yolunu güvenli göreli yola çevirir: `..`, kök ya da sürücü içeren girdi reddedilir (zip-slip).
+fn guvenli(ad: &str) -> Option<PathBuf> {
+    let p = Path::new(ad);
+    p.components().all(|c| matches!(c, Component::Normal(_))).then(|| p.to_path_buf())
+}
+
+/// Zip'ten yalnız `winmm.dll` ve `tr_yama/` altını `bin`'e açar. Kullanıcının tr_yama.ini ayarları korunur.
+pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
+    let dll_hedef = bin.join("winmm.dll");
+    let dir = bin.join("tr_yama");
+    let eski = durum(bin);
+    if eski.yabanci_winmm {
+        return Err("larp'ın bin klasöründe başka bir winmm.dll var (başka bir mod). Üstüne yazmıyorum.".into());
+    }
+    let f = fs::File::open(zip_yol).map_err(|e| format!("Zip açılamadı: {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| format!("Zip bozuk: {e}"))?;
+    // zip'te dosyalar bir üst klasörün içinde olabilir: tr_yama bileşeninden sonrasını al
+    let mut dll_var = false;
+    let mut yazilacak: Vec<(usize, PathBuf)> = Vec::new();
+    for i in 0..z.len() {
+        let g = z.by_index(i).map_err(|e| format!("Zip okunamadı: {e}"))?;
+        if g.is_dir() {
+            continue;
+        }
+        let Some(yol) = guvenli(g.name()) else { continue };
+        let parca: Vec<String> = yol.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        if parca.last().is_some_and(|s| s.eq_ignore_ascii_case("winmm.dll")) && !parca.iter().any(|s| s.eq_ignore_ascii_case("tr_yama")) {
+            yazilacak.push((i, dll_hedef.clone()));
+            dll_var = true;
+        } else if let Some(k) = parca.iter().position(|s| s.eq_ignore_ascii_case("tr_yama")) {
+            let ic: PathBuf = parca[k + 1..].iter().collect();
+            if !ic.as_os_str().is_empty() {
+                yazilacak.push((i, dir.join(ic)));
+            }
+        }
+    }
+    if !dll_var {
+        return Err("Zip'te winmm.dll yok; bu yamanın beklenen paketi değil.".into());
+    }
+    // güncellemede kullanıcının ayarlarını koru
+    let ini = dir.join("tr_yama.ini");
+    let korunan = eski.kurulu.then(|| (eski.acik, eski.guvenli_harf));
+    for (i, hedef) in yazilacak {
+        let mut g = z.by_index(i).map_err(|e| format!("Zip okunamadı: {e}"))?;
+        if let Some(d) = hedef.parent() {
+            fs::create_dir_all(d).map_err(|e| format!("Klasör açılamadı: {e}"))?;
+        }
+        let mut veri = Vec::with_capacity(g.size() as usize);
+        g.read_to_end(&mut veri).map_err(|e| format!("Zip okunamadı: {e}"))?;
+        fs::write(&hedef, veri).map_err(|e| format!("{} yazılamadı: {e}", hedef.display()))?;
+    }
+    if let Some((acik, guvenli_harf)) = korunan {
+        let _ = ini_yaz(&ini, "enabled", if acik { "1" } else { "0" });
+        let _ = ini_yaz(&ini, "safe_font", if guvenli_harf { "1" } else { "0" });
+    }
+    // Rampa'nın kurduğunu işaretle (kaldırırken yalnız kendi kurduğumuzu sileriz)
+    fs::write(dir.join(ISARET), format!("{surum}\r\n{}\r\n", crate::indir::sha256_dosya(&dll_hedef).unwrap_or_default()))
+        .map_err(|e| format!("İşaret yazılamadı: {e}"))?;
+    Ok(())
+}
+
+/// Yalnız Rampa'nın kurduğu yamayı kaldırır: winmm.dll (özeti işaretle aynıysa) ve tr_yama\.
+pub fn kaldir(bin: &Path) -> Result<(), String> {
+    let dir = bin.join("tr_yama");
+    let dll = bin.join("winmm.dll");
+    let isaret = fs::read_to_string(dir.join(ISARET)).map_err(|_| "Bu yamayı Rampa kurmamış; elle kaldır.".to_string())?;
+    let beklenen = isaret.lines().nth(1).unwrap_or("").trim();
+    if dll.is_file() {
+        let ozet = crate::indir::sha256_dosya(&dll).unwrap_or_default();
+        if !beklenen.is_empty() && ozet != beklenen {
+            return Err("winmm.dll kurulduktan sonra değişmiş; başkasının dosyası olabilir, silmiyorum.".into());
+        }
+        fs::remove_file(&dll).map_err(|e| format!("winmm.dll silinemedi (oyun açık mı?): {e}"))?;
+    }
+    fs::remove_dir_all(&dir).map_err(|e| format!("tr_yama silinemedi: {e}"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use std::io::Write;
+
+    fn gecici(ad: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rampa-yama-{ad}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn zip_yap(yol: &Path, girdiler: &[(&str, &[u8])]) {
+        let mut z = zip::ZipWriter::new(fs::File::create(yol).unwrap());
+        for (ad, veri) in girdiler {
+            z.start_file(*ad, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(veri).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn kur_ayar_koru_kaldir() {
+        let k = gecici("kur");
+        let bin = k.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let zp = k.join("y.zip");
+        zip_yap(&zp, &[
+            ("GTA6-TR-Yama/winmm.dll", b"dll1"),
+            ("GTA6-TR-Yama/tr_yama/tr_yama.ini", b"[tr_yama]\r\n# yorum\r\nenabled = 1\r\nsafe_font = 1\r\n"),
+            ("GTA6-TR-Yama/tr_yama/01.tsv", b"AA\tMerhaba\n"),
+            ("../kacak.txt", b"x"),
+        ]);
+        kur(&bin, &zp, "v1.0.1").unwrap();
+        assert!(bin.join("winmm.dll").is_file());
+        assert!(bin.join("tr_yama").join("01.tsv").is_file());
+        assert!(!k.join("kacak.txt").exists(), "zip-slip girdisi yazılmamalı");
+        let d = durum(&bin);
+        assert!(d.kurulu && d.acik && d.guvenli_harf && !d.yabanci_winmm);
+        assert_eq!(d.surum.as_deref(), Some("v1.0.1"));
+
+        // kullanıcı kapattı, güncelleme ayarı ezmemeli
+        ini_yaz(&bin.join("tr_yama").join("tr_yama.ini"), "enabled", "0").unwrap();
+        kur(&bin, &zp, "v1.0.2").unwrap();
+        let d = durum(&bin);
+        assert!(!d.acik);
+        assert_eq!(d.surum.as_deref(), Some("v1.0.2"));
+        assert!(fs::read_to_string(bin.join("tr_yama").join("tr_yama.ini")).unwrap().contains("# yorum"));
+
+        kaldir(&bin).unwrap();
+        assert!(!bin.join("winmm.dll").exists() && !bin.join("tr_yama").exists());
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn yabanci_winmm_ezilmez() {
+        let k = gecici("yabanci");
+        fs::write(k.join("winmm.dll"), b"baska mod").unwrap();
+        let zp = k.join("y.zip");
+        zip_yap(&zp, &[("winmm.dll", b"dll"), ("tr_yama/a.tsv", b"")]);
+        assert!(kur(&k, &zp, "v1").is_err());
+        assert_eq!(fs::read(k.join("winmm.dll")).unwrap(), b"baska mod");
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn log_durumlari() {
+        let k = gecici("log");
+        let l = k.join("l.log");
+        fs::write(&l, "[gta6-tr-yama] active | x\n[gta6-tr-yama] hook installed | base=0x1\n").unwrap();
+        assert_eq!(log_oku(&l), Calisma::Kuruldu);
+        fs::write(&l, "[gta6-tr-yama] active\n[gta6-tr-yama] hook installed\n[gta6-tr-yama] first Turkish translation served (hash=1)\n[gta6-tr-yama] active\n[gta6-tr-yama] skipped large module base=0x1 size=0x2 (bytes differ)\n").unwrap();
+        assert_eq!(log_oku(&l), Calisma::SurumUyusmadi, "son oturum sayılır");
+        assert_eq!(log_oku(&k.join("yok.log")), Calisma::Bilinmiyor);
+        let _ = fs::remove_dir_all(&k);
+    }
+}

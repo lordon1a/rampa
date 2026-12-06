@@ -10,6 +10,14 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Dosya bir Windows programı mı (MZ başlığı). Bozuk ya da yarım inmiş larp.exe'yi çalıştırmak
+/// Windows'un "16 bit uygulama" hata penceresini açtırıyordu.
+fn pe_mi(yol: &Path) -> bool {
+    use std::io::Read;
+    let mut b = [0u8; 2];
+    fs::File::open(yol).and_then(|mut f| f.read_exact(&mut b)).is_ok() && &b == b"MZ"
+}
+
 pub struct Paket {
     pub dir: PathBuf,
 }
@@ -18,7 +26,7 @@ impl Paket {
     /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı.
     pub fn ac(dir: &Path) -> Option<Paket> {
         let bin = dir.join("bin");
-        (bin.join("larp.exe").is_file() && bin.join("launch.ps1").is_file()).then(|| Paket { dir: dir.to_path_buf() })
+        (pe_mi(&bin.join("larp.exe")) && bin.join("launch.ps1").is_file()).then(|| Paket { dir: dir.to_path_buf() })
     }
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
@@ -195,7 +203,7 @@ mod test {
         let k = gecici("larp");
         let paket = k.join("indirilen").join("Larp");
         fs::create_dir_all(paket.join("bin")).unwrap();
-        fs::write(paket.join("bin").join("larp.exe"), b"").unwrap();
+        fs::write(paket.join("bin").join("larp.exe"), b"MZ").unwrap();
         fs::write(paket.join("bin").join("launch.ps1"), b"").unwrap();
         assert_eq!(larp_ara(&k), Some(paket.clone()));
         assert_eq!(larp_ara(&paket), Some(paket.clone()));

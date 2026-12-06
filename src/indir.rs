@@ -1,0 +1,178 @@
+//! GitHub sürümleri: son sürümü sor, dosyayı indir (ilerlemeli), SHA-256'yı GitHub'ın verdiği özetle
+//! karşılaştır. Özet uyuşmayan ya da özeti olmayan dosya kullanılmaz, silinir.
+//! Rampa hiçbir şeyi kendisi barındırmaz: yalnız projenin kendi resmi sürüm sayfasından indirir.
+
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const UA: &str = concat!("Rampa/", env!("CARGO_PKG_VERSION"));
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Varlik {
+    pub name: String,
+    pub size: u64,
+    pub browser_download_url: String,
+    /// "sha256:..." (GitHub 2025'ten beri her sürüm dosyası için verir)
+    #[serde(default)]
+    pub digest: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Surum {
+    pub tag_name: String,
+    #[serde(default)]
+    pub published_at: Option<String>,
+    pub assets: Vec<Varlik>,
+}
+
+fn ajan() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
+        .user_agent(UA)
+        .build()
+}
+
+/// `RAMPA_<AD>_BESLEME` ile test beslemesi verilebilir (sahte sunucu, gerçek ağ yok).
+pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
+    let url = std::env::var(besleme_env).unwrap_or_else(|_| format!("https://api.github.com/repos/{repo}/releases/latest"));
+    let yanit = ajan()
+        .get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| match e {
+            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => "GitHub şu an çok istek aldı, biraz sonra dene.".to_string(),
+            ureq::Error::Status(k, _) => format!("GitHub {k} döndü."),
+            ureq::Error::Transport(t) => format!("İnternete ulaşılamadı ({}).", t.kind()),
+        })?;
+    yanit.into_json::<Surum>().map_err(|e| format!("Sürüm bilgisi okunamadı: {e}"))
+}
+
+pub fn sha256_dosya(yol: &Path) -> std::io::Result<String> {
+    let mut f = File::open(yol)?;
+    let mut h = Sha256::new();
+    let mut tampon = vec![0u8; 1 << 16];
+    loop {
+        let n = f.read(&mut tampon)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&tampon[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Dosyayı `hedef_dir`'e indirir. `ilerleme(alinan, toplam)` arada çağrılır. `iptal()` true dönerse durur.
+/// İndirme `.parca` adıyla yapılır, özet tutunca asıl adına taşınır.
+pub fn indir(
+    v: &Varlik,
+    hedef_dir: &Path,
+    mut ilerleme: impl FnMut(u64, u64),
+    iptal: impl Fn() -> bool,
+) -> Result<PathBuf, String> {
+    let beklenen = v
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(str::to_ascii_lowercase)
+        .ok_or("Bu sürüm dosyasının SHA-256 özeti yok; doğrulanamayan dosyayı indirmiyorum.")?;
+    fs::create_dir_all(hedef_dir).map_err(|e| format!("Klasör açılamadı: {e}"))?;
+    let son = hedef_dir.join(&v.name);
+    let parca = hedef_dir.join(format!("{}.parca", v.name));
+
+    let yanit = ajan().get(&v.browser_download_url).call().map_err(|e| format!("İndirme başlamadı: {e}"))?;
+    let toplam = yanit.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(v.size);
+    let mut oku = yanit.into_reader();
+    let mut yaz = File::create(&parca).map_err(|e| format!("Dosya yazılamadı: {e}"))?;
+    let mut h = Sha256::new();
+    let mut tampon = vec![0u8; 1 << 16];
+    let mut alinan = 0u64;
+    loop {
+        if iptal() {
+            drop(yaz);
+            let _ = fs::remove_file(&parca);
+            return Err("İptal edildi.".into());
+        }
+        let n = oku.read(&mut tampon).map_err(|e| format!("Bağlantı koptu: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        yaz.write_all(&tampon[..n]).map_err(|e| format!("Diske yazılamadı: {e}"))?;
+        h.update(&tampon[..n]);
+        alinan += n as u64;
+        ilerleme(alinan, toplam);
+    }
+    drop(yaz);
+    let ozet: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if ozet != beklenen {
+        let _ = fs::remove_file(&parca);
+        return Err("İndirilen dosya GitHub'daki özetle uyuşmuyor; silindi. Tekrar dene.".into());
+    }
+    let _ = fs::remove_file(&son);
+    fs::rename(&parca, &son).map_err(|e| format!("Dosya taşınamadı: {e}"))?;
+    Ok(son)
+}
+
+/// Rampa'nın indirme klasörü: %LOCALAPPDATA%\Rampa\indirilen
+pub fn indirme_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Rampa")
+        .join("indirilen")
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    /// Tek istek cevaplayan yerel sunucu (gerçek ağ yok).
+    fn sunucu(govde: Vec<u8>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let adres = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut satir = String::new();
+                while r.read_line(&mut satir).unwrap_or(0) > 2 {
+                    satir.clear();
+                }
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", govde.len());
+                let _ = s.write_all(&govde);
+            }
+        });
+        format!("http://{adres}/dosya.zip")
+    }
+
+    fn ozet(b: &[u8]) -> String {
+        Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn dogru_ozet_indirilir_yanlis_silinir() {
+        let dir = std::env::temp_dir().join(format!("rampa-indir-{}", std::process::id()));
+        let veri: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+
+        let v = Varlik { name: "a.zip".into(), size: veri.len() as u64, browser_download_url: sunucu(veri.clone()),
+                         digest: Some(format!("sha256:{}", ozet(&veri))) };
+        let mut son = (0, 0);
+        let yol = indir(&v, &dir, |a, t| son = (a, t), || false).unwrap();
+        assert_eq!(fs::read(&yol).unwrap(), veri);
+        assert_eq!(son, (veri.len() as u64, veri.len() as u64));
+
+        let v = Varlik { name: "b.zip".into(), size: veri.len() as u64, browser_download_url: sunucu(veri.clone()),
+                         digest: Some(format!("sha256:{}", "0".repeat(64))) };
+        assert!(indir(&v, &dir, |_, _| {}, || false).is_err());
+        assert!(!dir.join("b.zip").exists() && !dir.join("b.zip.parca").exists());
+
+        let v = Varlik { name: "c.zip".into(), size: 1, browser_download_url: "http://127.0.0.1:9/x".into(), digest: None };
+        assert!(indir(&v, &dir, |_, _| {}, || false).is_err(), "özetsiz dosya indirilmez");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

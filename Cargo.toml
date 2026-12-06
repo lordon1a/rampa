@@ -9,6 +9,12 @@ slint = { version = "1.19", default-features = false, features = ["std", "compat
 raw-window-handle = "0.6"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 rfd = "0.15"
+# indirme: GitHub sürümleri (rustls, sistem OpenSSL yok), SHA-256 doğrulama, zip açma
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 slint-build = "1.19"

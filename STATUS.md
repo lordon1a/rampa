@@ -24,13 +24,20 @@ larp için Türkçe başlatıcı (PLAN.md). Yayın yok; önce tüm özellikler h
   Üst klasör seçilse de arar (larp 3, oyun 4 seviye, en çok 4000 klasör). game-dir.txt BOM'lu da okunur.
   Birim testleri: 3/3 geçti (cargo test --release). Pencere görüntüleri: adım 1 ve 3.
 
+- 06.12 Türkçe sayfası: topluluk yaması (emretascii/gta6-tr-yama v1.0.1, MIT) kur/güncelle/kaldır, enabled ve
+  safe_font anahtarları, yamanın kendi tr_yama.log'undan "çalıştı mı". Yer larpin (larp.exe winmm.dll'yi
+  gecikmeli içe aktarıyor, import tablosundan okundu; larp oyunu LoadLibraryExW ile eşliyor → yamanın
+  LdrRegisterDllNotification kancası tetiklenebilir). İndirme yalnız GitHub SHA-256 özetiyle; zip'ten yalnız
+  winmm.dll + tr_yama/, zip-slip reddi, başka modun winmm.dll'si ezilmez, güncellemede ayarlar korunur.
+  Testler 7/7 (yerel sahte sunucuyla indirme dahil). Gerçek GitHub sürüm bilgisi sayfada göründü (12,0 MB).
+- larp.exe MZ başlığı yoksa paket kabul edilmez; SetErrorMode ile Windows hata pencereleri bastırılır
+  (sahte larp.exe testinde "16 bit uygulama" penceresi çıkmıştı).
+
 ## Kanıtsız
+- Yamanın larp altında gerçekten çevirdiği (oyun açılmadı; kurunca ilk oyunda tr_yama.log söyleyecek).
+- Gerçek yama zip'inin indirilip kurulması (yalnız sahte sunucuyla denendi; Yiğit'in larp'ına kurulmadı).
 - Oyna tuşunun `cmd /c start "larp" series-s.cmd` ile açtığı (bilerek denenmedi: oyun başlatılmıyor).
 - Başlık çubuğundan sürükleme ve küçült/kapat tuşları elle denenmedi (ekran görüntüsünde görünüyorlar).
 - Kurulumda Windows klasör seçme penceresi elle denenmedi (arama ve yazma testli, tıklama zinciri değil).
 
 ## Park
-- Türkçe oyun metni yaması: Yiğit 06.12 github.com/emretascii/gta6-tr-yama verdi, "bu kalsın" (sonraya).
-  Bilinen: MIT, 11★, v1.0.1 (29.11), winmm.dll proxy + 36.032 satır, exe değiştirmiyor, zip 12,6 MB.
-  Kod okunmadı, çalıştırılmadı. Sırası gelince: güvenlik incelemesi, larp ile çalışıyor mu, Rampa yalnız
-  onların resmi sürümünü kullanıcının onayıyla indirir (biz barındırmayız).
