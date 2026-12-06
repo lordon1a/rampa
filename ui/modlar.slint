@@ -64,7 +64,7 @@ export component ModlarSayfa inherits Rectangle {
         for a[i] in [
             { n: "1", m: @tr("Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar.") },
             { n: "2", m: @tr("\"DLSS 3x'e geç\" kare üretimini DLSS 3x yapar (ölçekleyici de DLSS olur).") },
-            { n: "3", m: @tr("Oyunda Backspace modun menüsünü açar: 2x-6x arası seçebilirsin.") }]: Rectangle {
+            { n: "3", m: @tr("RTX 20/30: oyunda Backspace modun menüsünü açar. RTX 40/50: larp'ın kendisi açar, F10 → Kare üretimi'nden 2x-6x seç.") }]: Rectangle {
             x: 26px; y: 178px + i * 40px; width: parent.width - 52px; height: 34px;
             Rectangle { x: 0; y: 5px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff0d;
                 Text { text: a.n; color: T.pembe-acik; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }

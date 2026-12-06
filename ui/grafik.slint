@@ -37,7 +37,9 @@ export component GrafikSayfa inherits Rectangle {
     in property <bool> mesaj-hata;
     in property <bool> oyun-acik;
     in-out property <int> sekme;             // 0 ana, 1 tüm
+    in property <bool> klasik;               // bütün ayarlar oyunun/larp'ın kendi değerinde
     callback sec(int);
+    callback klasik-sec();
     callback degistir(string, int);
     callback duzelt();
 
@@ -103,6 +105,27 @@ export component GrafikSayfa inherits Rectangle {
                 text: o.olculen ? @tr("senin ölçümün") : @tr("yaklaşık {}", o.aralik); color: o.olculen ? #bff5d6 : T.sonuk; font-size: 11px; }
             ta := TouchArea { mouse-cursor: pointer; clicked => { sec(i); } }
         }
+        // Klasik: Rampa hiçbir grafik ayarına dokunmaz, oyunun kendi değerleri
+        Rectangle {
+            x: gorun ? 0 : -20px; y: parent.bas + onayarlar.length * 80px; width: 580px; height: 46px;
+            opacity: gorun ? 1 : 0;
+            animate x { duration: 700ms; delay: 460ms; easing: T.yay; }
+            animate opacity { duration: 450ms; delay: 460ms; }
+            border-radius: 14px;
+            background: klasik ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : kta.has-hover ? #ffffff0e : #0d0817d8;
+            border-width: 1px; border-color: klasik ? #ff6a9acc : kta.has-hover ? #ffffff26 : #ffffff12;
+            animate background, border-color { duration: 220ms; }
+            Path { x: 18px; y: 13px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; fill: transparent;
+                stroke: klasik ? T.pembe-acik : #c9a6ff; stroke-width: 1.8px;
+                commands: "M4 12 A8 8 0 1 0 7 5.6 M4 4 L4 9 L9 9"; }
+            HorizontalLayout { x: 62px; y: 12px; height: 22px; spacing: 10px; alignment: start;
+                Text { text: @tr("Klasik"); color: white; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                Text { text: @tr("Oyunun kendi ayarları: Rampa hiçbir grafik ayarına dokunmaz."); color: T.soluk; font-size: 12px; vertical-alignment: center; }
+            }
+            if klasik: Rectangle { x: parent.width - self.width - 16px; y: 14px; height: 18px; width: kst.preferred-width + 14px; border-radius: 9px; background: #ff3d7826;
+                kst := Text { text: @tr("SEÇİLİ"); color: T.pembe-acik; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } }
+            kta := TouchArea { mouse-cursor: pointer; clicked => { klasik-sec(); } }
+        }
     }
 
     // ---------- sağ: ayarlar ----------
@@ -110,8 +133,8 @@ export component GrafikSayfa inherits Rectangle {
         x: 652px; yer-y: 70px; width: 588px; height: 690px;
         gorun: gorun; gecikme: 150ms;
         baslik: @tr("AYARLAR");
-        rozet: secili >= 0 ? onayarlar[secili].ad : @tr("senin ayarın");
-        rozet-renk: secili >= 0 ? T.pembe-acik : T.soluk;
+        rozet: secili >= 0 ? onayarlar[secili].ad : klasik ? @tr("Klasik") : @tr("senin ayarın");
+        rozet-renk: secili >= 0 || klasik ? T.pembe-acik : T.soluk;
         // sekmeler
         Rectangle {
             x: 150px; y: 11px; width: 224px; height: 26px; border-radius: 13px; background: #ffffff08;

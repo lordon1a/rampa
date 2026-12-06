@@ -687,3 +687,12 @@ msgstr "ready"
 
 msgid "Başka klasör seç…"
 msgstr "Pick another folder…"
+
+msgid "RTX 20/30: oyunda Backspace modun menüsünü açar. RTX 40/50: larp'ın kendisi açar, F10 → Kare üretimi'nden 2x-6x seç."
+msgstr "RTX 20/30: in game, Backspace opens the mod's menu. RTX 40/50: larp unlocks it itself, pick 2x-6x in F10 → Frame generation."
+
+msgid "Klasik"
+msgstr "Classic"
+
+msgid "Oyunun kendi ayarları: Rampa hiçbir grafik ayarına dokunmaz."
+msgstr "The game's own settings: Rampa touches no graphics setting."

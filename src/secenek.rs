@@ -73,6 +73,15 @@ pub const EKLER: &[Ek] = &[
         yer: Yer::Ortam("LARP_PRELOAD_THREADS"),
     },
     Ek {
+        id: "ek_bekleme",
+        ad: ("Sürüşte shader bekleme", "Shader wait while driving"),
+        ac: ("Yeni bir shader hazır değilken oyun onu bekler (1-4 sn donma). 4 ms: en çok 4 ms bekler, nesne bir an geç görünür ama donmaz.",
+             "When a new shader isn't ready the game waits for it (1-4 s freeze). 4 ms: waits at most 4 ms; the object shows a moment late but nothing freezes."),
+        degerler: &[("default", "Bekle (larp'ın)", "Wait (larp's)"), ("4", "Donma yerine atla (4 ms)", "Skip instead of freezing (4 ms)"),
+                    ("8", "Atla (8 ms)", "Skip (8 ms)")],
+        yer: Yer::Ortam("LARP_PIPELINE_WAIT_MS"),
+    },
+    Ek {
         id: "ek_isin",
         ad: ("Işın izleme", "Ray tracing"),
         ac: ("Azaltılmış: ışın izlemeli gölgeler en düşükte, daha çok fps. Kapalı: hepsi kapalı.",

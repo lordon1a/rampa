@@ -163,6 +163,8 @@ pub struct Bilgisayar {
     pub onbellek: String,
     /// seçili ayar önerilenden ağır mı
     pub agir_ayar: bool,
+    /// oyunun diski SSD mi (None: bilinmiyor)
+    pub ssd: Option<bool>,
 }
 
 /// Bir neden: önem 2 büyük etken, 1 olası etken, 0 bilgi.
@@ -259,12 +261,28 @@ pub fn teshis(o: &Oturum, orn: &Ornekler, b: &Bilgisayar) -> Vec<Neden> {
         });
     }
     if o.var && o.donma > 0 && v.iter().all(|n| n.onem < 2) && o.donma > o.derleme_donma + 1 {
-        v.push(Neden {
-            onem: 1,
-            baslik: t!("Diskten yükleme", "Loading from disk"),
-            aciklama: t!("Bazı donmalar ne shader ne RAM kaynaklı görünüyor. Oyun ve larp HDD'deyse SSD'ye taşımak yükleme takılmalarını keser.",
-                         "Some freezes look like neither shaders nor RAM. If the game and larp are on a hard disk, moving them to an SSD stops loading stutters."),
-            eylem: None,
+        v.push(if b.ssd == Some(true) {
+            // SSD'de disk şüphesi yersiz: kalan olağan sebepler akış (VRAM) ve arka plan
+            Neden {
+                onem: 1,
+                baslik: t!("Akış takılması", "Streaming hitch"),
+                aciklama: t!("Bazı donmalar ne shader ne RAM kaynaklı; oyun SSD'de. Genelde oyun dünyayı yüklerken ekran kartı belleği dolunca olur: Grafik'te \"Kart belleği sınırı\"nı kartının bir altına çek ya da doku ayrıntısını bir kademe düşür. Arka plandaki tarayıcı ve Discord da etkiler.",
+                             "Some freezes are neither shaders nor RAM; the game is on an SSD. Usually the graphics card's memory fills while the world streams in: set \"Graphics memory limit\" one step below your card on the Graphics page, or lower texture detail a step. Browsers and Discord in the background matter too."),
+                eylem: None,
+            }
+        } else {
+            Neden {
+                onem: 1,
+                baslik: t!("Diskten yükleme", "Loading from disk"),
+                aciklama: if b.ssd == Some(false) {
+                    t!("Bazı donmalar ne shader ne RAM kaynaklı ve oyun HDD'de. Oyunu ve larp'ı SSD'ye taşımak bu yükleme takılmalarını keser.",
+                       "Some freezes are neither shaders nor RAM, and the game is on a hard disk. Moving the game and larp to an SSD stops these loading stutters.")
+                } else {
+                    t!("Bazı donmalar ne shader ne RAM kaynaklı görünüyor. Oyun ve larp HDD'deyse SSD'ye taşımak yükleme takılmalarını keser.",
+                       "Some freezes look like neither shaders nor RAM. If the game and larp are on a hard disk, moving them to an SSD stops loading stutters.")
+                },
+                eylem: None,
+            }
         });
     }
     if v.is_empty() {
@@ -290,7 +308,7 @@ mod test {
     use super::*;
 
     fn pc(ram_gb: u64, heap: Option<bool>) -> Bilgisayar {
-        Bilgisayar { ram_toplam: ram_gb << 30, nvidia: true, heap_ayarli: heap, onbellek: "5,4 GB".into(), agir_ayar: false }
+        Bilgisayar { ram_toplam: ram_gb << 30, nvidia: true, heap_ayarli: heap, onbellek: "5,4 GB".into(), agir_ayar: false, ssd: None }
     }
 
     #[test]

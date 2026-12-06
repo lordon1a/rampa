@@ -280,6 +280,16 @@ pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
         .all(|(_, k, v)| deger_bul(&m, k).as_deref() == Some(v.as_str())))
 }
 
+/// Klasik: Rampa'nın hazır ayarlarda değiştirdiği her anahtar "default" (oyunun/larp'ın kendi değeri).
+pub fn klasik_degerleri() -> Vec<(&'static str, &'static str, String)> {
+    onayar_degerleri(0, Kart::Rtx, 8.0).into_iter().map(|(b, k, _)| (b, k, "default".to_string())).collect()
+}
+
+pub fn klasik_mi(dosya: &Path) -> bool {
+    let m = fs::read_to_string(dosya).unwrap_or_default();
+    klasik_degerleri().iter().all(|(_, k, _)| deger_bul(&m, k).map_or(true, |v| v == "default"))
+}
+
 pub fn onayar_yaz(dosya: &Path, i: usize, kart: Kart, vram_gb: f32) -> std::io::Result<()> {
     yaz(dosya, &onayar_degerleri(i, kart, vram_gb))
 }
@@ -417,6 +427,17 @@ mod test {
     }
 
     const ORNEK: &str = "; baş\r\n[picture]\r\n\r\n; Upscaler. What upscales the picture.\r\n; Values: default, off, dlss, fsr. Takes effect at once.\r\nupscaler = default\r\n\r\n; Gamma. The picture's gamma.\r\n; Values: default, 0 to 3. Takes effect at once.\r\ngamma = default\r\n\r\n[untested]\r\n\r\n; Tree quality. Quality of trees.\r\n; Values: default, low, medium, high, ultra. Takes effect at once.\r\ntree_quality = low\r\n";
+
+    #[test]
+    fn klasik_her_seyi_varsayilana_alir() {
+        let f = gecici("klasik");
+        onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
+        assert!(!klasik_mi(&f));
+        yaz(&f, &klasik_degerleri()).unwrap();
+        assert!(klasik_mi(&f));
+        assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none(), "Klasik hiçbir hazır ayara benzemez");
+        assert_eq!(deger(&f, "frame_generation"), "default");
+    }
 
     #[test]
     fn rtx30_6x_mvfg_olur() {

@@ -130,6 +130,7 @@ struct SistemBilgi {
     heap: Option<bool>,
     onbellek: u64,
     disk_bos: Option<u64>,
+    ssd: Option<bool>,
     intel_monitor: bool,
 }
 
@@ -349,6 +350,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let simdi = onayar_simdi(d);
     let oneri = oneri(d);
     ui.set_onayar(simdi.map_or(-1, |i| i as i32));
+    ui.set_grafik_klasik(simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi())));
     let kartlar: Vec<OnayarKart> = (0..grafik::ONAYAR.len())
         .map(|i| {
             let t = tahmin::hesapla(&h, i, d.ayar.series_x, sinir, &d.gecmis);
@@ -545,6 +547,7 @@ fn teshis_yaz(ui: &AppWindow, d: &Durum) {
         heap_ayarli: b.heap,
         onbellek: sistem::gb(b.onbellek),
         agir_ayar: agir,
+        ssd: b.ssd,
     };
     let n = takilma::teshis(&o, &d.ornek, &bil);
     ui.set_teshis(model(n.into_iter().map(|n| NedenSatir {
@@ -733,6 +736,7 @@ fn kontrol_baslat(ui: &AppWindow) {
                 heap: s.heap,
                 onbellek: s.onbellek,
                 disk_bos: s.disk_bos,
+                ssd: s.ssd,
                 intel_monitor: s.maddeler.iter().any(|m| m.eylem.is_none() && m.durum == sistem::Durum::Uyari && m.deger.contains("HDMI")),
             });
             paket_yaz(&ui, &dd);
@@ -1235,6 +1239,36 @@ fn onayar_uygula(ui: &AppWindow, i: usize) {
             grafik_yaz(ui, &dd);
         }
         Err(e) => ui.set_onayar_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into()),
+    }
+}
+
+/// Klasik: Rampa'nın değiştirdiği bütün grafik ayarları oyunun/larp'ın kendi değerine döner.
+fn klasik_uygula(ui: &AppWindow) {
+    if larp_acik() {
+        ui.set_grafik_mesaj(t!("Oyun açıkken yazmıyorum. Kapatınca tekrar seç.", "Not while the game runs. Pick again after closing it.").into());
+        ui.set_grafik_mesaj_hata(true);
+        return;
+    }
+    let d = durum();
+    let dd = d.borrow();
+    let Some(p) = &dd.paket else { return };
+    if p.gimzzy() {
+        let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", "full");
+        let _ = baslat::secenek_yaz(&p.dir, "graphics", "default");
+    }
+    match grafik::yaz(&p.ayar_dosyasi(), &grafik::klasik_degerleri()) {
+        Ok(()) => {
+            let m = t!("Klasik seçildi: oyunun kendi grafik ayarları. Önceki ayarların settings.ini.rampa-yedek'te.",
+                       "Classic selected: the game's own graphics settings. Your old settings are in settings.ini.rampa-yedek.");
+            ui.set_grafik_mesaj(m.clone().into());
+            ui.set_grafik_mesaj_hata(false);
+            ui.set_bildirim(m.into());
+            grafik_yaz(ui, &dd);
+        }
+        Err(e) => {
+            ui.set_grafik_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
+            ui.set_grafik_mesaj_hata(true);
+        }
     }
 }
 
@@ -2233,6 +2267,7 @@ fn main() -> Result<(), slint::PlatformError> {
         grafik_yaz(&ui, &dd);
     });
     bagla!(on_onayar_sec, |ui, i| { onayar_uygula(&ui, i as usize); });
+    bagla!(on_klasik_sec, |ui| { klasik_uygula(&ui); });
     bagla!(on_onbellek_temizle, |ui| { onbellek_temizle_sor(&ui); });
     bagla!(on_onay_evet, |ui| { onay_evet(&ui); });
     bagla!(on_onay_hayir, |ui| {
@@ -2457,8 +2492,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
                   ("picture", "frame_generator", "dlss".to_string())];
         if grafik::yaz(&p.ayar_dosyasi(), &kv).is_ok() {
-            ui.set_mfg_mesaj(t!("Kare üretimi DLSS 3x oldu. Oyunda Backspace ile modun menüsünden 2x-6x arası seçebilirsin.",
-                                "Frame generation set to DLSS 3x. In game, Backspace opens the mod's menu for 2x to 6x.").into());
+            ui.set_mfg_mesaj(if baslat::YENI_KART.load(Ordering::Relaxed) {
+                t!("Kare üretimi DLSS 3x oldu. RTX 40/50'de larp'ın kendi kilit açıcısı çalışır: oyunda F10 → Kare üretimi'nden 2x-6x.",
+                   "Frame generation set to DLSS 3x. On RTX 40/50 larp's own unlocker works: in game, F10 → Frame generation for 2x to 6x.")
+            } else {
+                t!("Kare üretimi DLSS 3x oldu. Oyunda Backspace ile modun menüsünden 2x-6x arası seçebilirsin.",
+                   "Frame generation set to DLSS 3x. In game, Backspace opens the mod's menu for 2x to 6x.")
+            }.into());
             ui.set_mfg_mesaj_hata(false);
         }
         mfg_yaz(&ui, &dd);

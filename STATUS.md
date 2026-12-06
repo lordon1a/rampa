@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.3.6 (06.12 20:05) — Yiğit: "klasik ayarı koy", "hepsini yayınla, yatıyorum"
+- Grafik: "Klasik" satırı (Ultra'nın altında): Rampa'nın yönettiği bütün anahtarlar default; Gimzzy'de ray_tracing full,
+  graphics default. Seçiliyse rozet "Klasik". Ekranda görüldü (ekran_036.png), test klasik_her_seyi_varsayilana_alir.
+- Grafik: "Sürüşte shader bekleme" → LARP_PIPELINE_WAIT_MS (Varsayılan / 4 / 8 ms; larp'ın resmi opt-in'i, Discord önerisi).
+- Takılma teşhisi: oyunun diski SSD ise "Diskten yükleme" yerine "Akış takılması" (VRAM sınırı/doku önerisi);
+  disk türü Get-Partition → Get-PhysicalDisk MediaType (bu PC: SSD).
+- MFG ekranı: RTX 40/50'de Backspace yerine F10 → Kare üretimi.
+Sıradaki: kayıt yedekle/geri yükle/içe aktar (Yiğit "save olayı"), Streamline ayrı kur düğmesi, Vertex incelemesi.
+
 ## v0.3.5 (06.12 19:40) — Discord: FG bozuk (4060), RX 7700 XT "?", tahmin yanlış
 - Tahmin: oturum ölçümü yalnız dünyada (≥500 çizim/kare, ≥10 fps, derleme yok) pencerelerden; eski kayıtlarda cizim<500 sayılmaz.
   Ekranda görüldü: Patates ~24 önerilen (önce menüdeki derleme oturumu 60 fps "ölçüm" → Ultra öneriyordu).

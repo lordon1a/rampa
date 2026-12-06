@@ -189,6 +189,18 @@ fn bilinen_vram(ad: &str) -> Option<u64> {
     T.iter().find(|(k, _)| a.contains(k)).map(|(_, g)| *g)
 }
 
+/// Klasörün sürücüsü SSD mi: Windows'un fiziksel disk türü (SSD/HDD; "Unspecified" → bilinmiyor).
+fn ssd_mi(d: &Path) -> Option<bool> {
+    let harf = d.to_string_lossy().chars().next().filter(|c| c.is_ascii_alphabetic())?;
+    let k = format!("$n=(Get-Partition -DriveLetter {harf} -ErrorAction Stop).DiskNumber; (Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq \"$n\" }}).MediaType");
+    let s = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", &k])?;
+    match s.trim() {
+        "SSD" => Some(true),
+        "HDD" => Some(false),
+        _ => None,
+    }
+}
+
 pub enum Guc {
     Iyi,
     Pilde,
@@ -318,6 +330,8 @@ pub struct Sonuc {
     pub is_parcacigi: usize,
     /// larp'ın diskinde boş yer
     pub disk_bos: Option<u64>,
+    /// oyunun diski SSD mi (None: bilinmiyor)
+    pub ssd: Option<bool>,
     /// NVIDIA shader belleği ayarlı mı (NVIDIA değilse ya da larp yoksa None)
     pub heap: Option<bool>,
 }
@@ -390,7 +404,8 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
         }
     }
     let (islemci, is_parcacigi, ram_toplam) = islemci();
-    Sonuc { maddeler: v, vram, onbellek, kart: kart_adi, nvidia, ram_toplam, islemci, is_parcacigi, disk_bos: bos, heap }
+    let ssd = p.and_then(|p| p.oyun_dir().or_else(|| Some(p.dir.clone()))).and_then(|d| ssd_mi(&d));
+    Sonuc { maddeler: v, vram, onbellek, kart: kart_adi, nvidia, ram_toplam, islemci, is_parcacigi, disk_bos: bos, heap, ssd }
 }
 
 /// Süreç açık mı (ada göre, büyük/küçük harf duyarsız). Toolhelp anlık görüntüsü: yalnız ad listesi,

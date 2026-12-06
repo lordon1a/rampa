@@ -79,6 +79,8 @@ export component AppWindow inherits Window {
     callback paket-sec(int);
     callback paket-degistir();
     callback onayar-sec(int);
+    callback klasik-sec();
+    in property <bool> grafik-klasik;
     callback konsol-sec(bool);
     callback klasor-ac(string);
     // kurulum: 0 kapalı, 1 larp klasörü, 2 oyun klasörü, 3 tamam
@@ -719,7 +721,9 @@ export component AppWindow inherits Window {
         gorun: yuklendi && sayfa == 2; yalniz-larp: port-ozel;
         onayarlar: onayarlar; secili: onayar; satirlar: grafik-satirlar; tum: grafik-tum; gerekce: gerekce; oneri-ad: oneri-ad; genel-seviye: genel-seviye; genel-seviye-ad: genel-seviye-ad; not: tahmin-not;
         sorun: grafik-sorun; mesaj: grafik-mesaj; mesaj-hata: grafik-mesaj-hata; oyun-acik: oyun-acik;
+        klasik: grafik-klasik;
         sec(i) => { onayar-sec(i); }
+        klasik-sec => { root.klasik-sec(); }
         degistir(k, y) => { grafik-degistir(k, y); }
         duzelt => { grafik-duzelt(); }
     }
