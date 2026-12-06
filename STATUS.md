@@ -1,5 +1,11 @@
 # Rampa — STATUS
 
+## v0.3.2 (06.12 18:45) — larp 1.1.10/1.1.11 uyumu
+- larp 1.1.10 16 GB RAM'de shader işçisini 15→4 düşürdü (make.rs memory_cap) → Yiğit'te 60k pipeline saatler sürüyordu.
+  Grafik'e "Shader derleme hızı" satırı: Otomatik / 8 / 12 / hepsi → LARP_PRELOAD_THREADS. Varsayılan Otomatik (larp'ın kararı).
+- 1:1 fare kapalıyken LARP_MOUSE_CAMERA=stick (1.1.10'da direct varsayılan oldu).
+- 1.1.11: drawn-pipelines.txt (önbellekte, Rampa'ya dokunmuyor), çakışma yok. Shader önbelleği 1.1.7+ ile uyumlu.
+
 ## v0.3.1 (06.12 18:05) — Discord şikâyetleri, Yiğit: "bi an önce hallet ve update i at"
 - Paket seçici: 2+ larp/zip bulunursa sorar (CFN mi Gimzzy mi); her pakette "X GB shader hazır" yazar, larp kartında
   "Paket değiştir". Ekranda görüldü (gerçek PC: Gimzzy-Larp1 4.0 GB + 4 zip). Sebep: Rampa kendi kurduğu/seçtiği

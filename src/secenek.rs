@@ -64,6 +64,15 @@ pub const EKLER: &[Ek] = &[
         yer: Yer::Ortam("LARP_HDR"),
     },
     Ek {
+        id: "ek_derleyici",
+        ad: ("Shader derleme hızı", "Shader compile speed"),
+        ac: ("Kaç iş parçacığı shader derlesin. larp 1.1.10 16 GB RAM'de 4'e düşürdü; 8 ya da 12 çok daha hızlı, RAM'i doldurursa geri al.",
+             "How many threads compile shaders. larp 1.1.10 uses 4 on 16 GB of RAM; 8 or 12 is much faster, go back if RAM fills up."),
+        degerler: &[("default", "Otomatik", "Automatic"), ("8", "Hızlı (8)", "Fast (8)"), ("12", "Çok hızlı (12)", "Faster (12)"),
+                    ("max", "En hızlı (hepsi)", "Fastest (all)")],
+        yer: Yer::Ortam("LARP_PRELOAD_THREADS"),
+    },
+    Ek {
         id: "ek_isin",
         ad: ("Işın izleme", "Ray tracing"),
         ac: ("Azaltılmış: ışın izlemeli gölgeler en düşükte, daha çok fps. Kapalı: hepsi kapalı.",
