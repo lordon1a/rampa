@@ -1,5 +1,13 @@
 # Rampa — STATUS
 
+## v0.5.9 (07.12) — Discord (emrebroz): "Araçta kamera ortalansın / Klavye ile sürüş Gimzzy'de çalışmıyor"
+- Gimzzy 3.0 (ve COPYRIGHT-GIMZZY.txt'siz KeyboardFix+Stability yeniden derlemesi) klavyeyi Darner'dan alır
+  (`binindings.ini`, CHANGES.txt); larp'ın controls.ini araç ayarları orada yok. Tuşlar sayfasında
+  `binindings.ini` olan pakette bu iki satır kapalı ve "Gimzzy'de yok" açıklamalı (`paket-bindings`,
+  `ui/tuslar.slint`). Ekran görüntüsüyle doğrulandı (target/ekran/tuslar_gimzzy.png).
+- Not: KeyboardFix'te COPYRIGHT-GIMZZY.txt yok → Rampa onu resmi larp sanıyor (CREDITS.txt "GIMZZY" diyor).
+  `gimzzy()` tanımını genişletmek veri klasörünü (%APPDATA%\GimzzyLarp) değiştirir: kayıt taşıma riski, ayrı iş.
+
 ## v0.5.8 (07.12) — WASD yürümüyor (larp)
 - Kök: larp Otomatik kontrol modunda son 300 ms'de herhangi bir XInput kol (sanal/hayalet: ViGEm, Steam) kıpırdadıysa
   klavyeyi oyuna vermez (`PadActivity::maps_keys`); WASD ölü, fare kamerası (ayrı kanca) çalışır.

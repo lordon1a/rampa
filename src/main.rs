@@ -1243,6 +1243,8 @@ fn varsayilan_mi(d: &Durum) -> bool {
 }
 
 fn tus_yaz(ui: &AppWindow, d: &Durum) {
+    // Gimzzy ve KeyboardFix: klavyesi Darner'dan (bin/bindings.ini); larp'ın araç ayarları orada yok
+    ui.set_paket_bindings(d.paket.as_ref().map_or(false, |p| p.gimzzy() || p.dir.join("bin").join("bindings.ini").is_file()));
     let a = &d.ayar;
     ui.set_kol(a.kol);
     ui.set_istem_metin(istem_adi(&a.istem).into());

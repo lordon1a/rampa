@@ -16,6 +16,7 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> tekerlek-ters;
     in property <bool> arac-ortala;
     in property <bool> klavye-surus;
+    in property <bool> gimzzy;                // Gimzzy 3: klavyesi Darner'dan (bindings.ini); araç ayarları yok
     in property <[TusSatir]> tuslar;
     in property <int> dinle: -1;             // tuşa basılması beklenen satır
     in property <string> mesaj;
@@ -80,8 +81,9 @@ export component TuslarSayfa inherits Rectangle {
                          { id: "arac", ad: @tr("Araçta kamera ortalansın"), ac: @tr("Sürerken kamera kendiliğinden arkaya döner."), deger: arac-ortala },
                          { id: "surus", ad: @tr("Klavye ile sürüş"), ac: @tr("Araçta W ile gaz, S ile fren ve geri. Kapalıysa araç kolla sürülür."), deger: klavye-surus }]: AyarSatir {
                 y: 116px + i * 52px; width: parent.width; sag: 44px;
-                ad: a.ad; aciklama: a.ac;
-                Anahtar { y: 14px; acik: a.deger; etkin: !oyun-acik && !(kol && i == 0); degisti(v) => { anahtar(a.id, v); } }
+                property <bool> gimzzy-yok: gimzzy && i >= 3;
+                ad: a.ad; aciklama: gimzzy-yok ? @tr("Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor.") : a.ac;
+                Anahtar { y: 14px; acik: a.deger && !gimzzy-yok; etkin: !oyun-acik && !(kol && i == 0) && !gimzzy-yok; degisti(v) => { anahtar(a.id, v); } }
             }
             HorizontalLayout { y: 382px; height: 30px; spacing: 10px; alignment: start;
                 Tus { metin: @tr("Rampa'nın düzenine dön"); simge: "M4 12 A8 8 0 1 0 7 6 M4 4 L4 9 L9 9"; renk: varsayilan ? #8d80a6 : T.pembe-acik;

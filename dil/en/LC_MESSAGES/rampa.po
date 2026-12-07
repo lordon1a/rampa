@@ -1051,3 +1051,6 @@ msgstr "I AM OVER 18"
 
 msgid "8 GB için"
 msgstr "for 8 GB"
+
+msgid "Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor."
+msgstr "Not in Gimzzy: its keyboard runs on its own bindings.ini layout."

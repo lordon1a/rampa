@@ -318,6 +318,7 @@ export component AppWindow inherits Window {
     in property <bool> mfg-3x-hazir;
     in property <bool> mfg-yerlesik;
     in property <bool> paket-gimzzy;
+    in property <bool> paket-bindings;           // bin\bindings.ini (Gimzzy, KeyboardFix): Darner klavyesi, larp'ın araç ayarları yok
     callback mfg-kur();
     callback mfg-kaldir();
     callback mfg-3x();
@@ -903,7 +904,7 @@ export component AppWindow inherits Window {
         opacity: sayfa == 3 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 3; yalniz-larp: port-ozel;
         kol: kol; istem: istem-metin; fare-1e1: fare-1e1; hassasiyet: hassasiyet-metin; y-ters: y-ters; tekerlek-ters: tekerlek-ters;
-        arac-ortala: arac-ortala; klavye-surus: klavye-surus; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
+        arac-ortala: arac-ortala; klavye-surus: klavye-surus; gimzzy: paket-bindings; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
         varsayilan: tus-varsayilan;
         giris-sec(k) => { root.giris-sec(k); }
         istem-degistir(y) => { root.istem-degistir(y); }
