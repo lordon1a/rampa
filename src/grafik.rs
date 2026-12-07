@@ -403,8 +403,12 @@ pub fn vram_tahmin(dosya: &Path, series_x: bool, res: &str, gimzzy_rt: &str) -> 
         gb += 1.9;
     } else if r.contains("2560") || r.contains("1440") {
         gb += 0.7;
+    } else if r.contains("960") || r.contains("540") || r.contains("1024") || r.contains("576") {
+        gb -= 0.6;
     } else if r.contains("1280") || r.contains("720") {
         gb -= 0.4;
+    } else if r.contains("1366") || r.contains("1600") {
+        gb -= 0.2;
     }
     let olc = al("upscaler");
     if olc != "off" && olc != "default" {

@@ -328,6 +328,10 @@ fn mod_simge(id: &str) -> &'static str {
         "menyoo" => "M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z M12 12 L20 7.5 M12 12 L4 7.5 M12 12 L12 21",
         // VISE: kod / script eklentisi
         "vise" => "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17 M14 4 L10 20",
+        // OptiScaler: ölçekleme / katmanlı yükseltme okları
+        "optiscaler" => "M4 17 L10 11 L14 15 L20 7 M15 7 L20 7 L20 12",
+        // DelusionFix: performans şimşeği
+        "delusionfix" => "M13 2 L4 14 L11 14 L10 22 L20 10 L13 10 Z",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -371,8 +375,8 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
 
         let gorun = match d.mod_filtre {
             0 => true,
-            1 => true,
-            2 => false,
+            1 => t.kategori != 3,
+            2 => t.kategori == 3,
             3 => md.kurulu,
             _ => true,
         };
@@ -397,6 +401,8 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "protagonist_swap" => 1,
                 "menyoo" => 2,
                 "vise" => 3,
+                "optiscaler" => 4,
+                "delusionfix" => 5,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -539,7 +545,7 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                 dd.mod_mesaj.insert(
                     id,
                     (
-                        t!("{} sürümünde uygun zip bulunamadı.", "No matching zip in {} release.", t.ad),
+                        t!("{} sürümünde uygun arşiv bulunamadı.", "No matching archive in {} release.", t.ad),
                         true,
                     ),
                 );
@@ -580,13 +586,17 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             dd.mod_son.insert(id.clone(), s.clone());
             match sonuc {
                 Ok(()) => {
-                    dd.mod_mesaj.insert(
-                        id,
-                        (
-                            t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus),
-                            false,
-                        ),
-                    );
+                    let msg = if t.id == "delusionfix" {
+                        t!(
+                            "{} {} kuruldu (orijinal larp.exe yedeklendi). Oyunu başlatabilirsin.",
+                            "{} {} installed (original larp.exe backed up). Ready to play.",
+                            t.ad,
+                            s.tag_name
+                        )
+                    } else {
+                        t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
+                    };
+                    dd.mod_mesaj.insert(id, (msg, false));
                 }
                 Err(e) => {
                     dd.mod_mesaj.insert(id, (e, true));
@@ -695,7 +705,25 @@ fn donanim(d: &Durum) -> tahmin::Donanim {
 }
 
 fn kare_siniri(d: &Durum) -> f32 {
-    d.paket.as_ref().map(|p| baslat::secenekler(&p.dir).kare_hizi.parse().unwrap_or(60.0)).unwrap_or(60.0)
+    d.paket.as_ref().map(|p| kare_hizi(p).parse().unwrap_or(60.0)).unwrap_or(60.0)
+}
+
+/// Kare sınırı. Resmi larp'ta yeri larp'ın kendi settings.ini'si (F10 → Picture → Frame-rate cap): Rampa onu
+/// ortam değişkeniyle verirse larp F10'da kilitler. Gimzzy'de options.ini (ortamla verilir).
+fn kare_hizi(p: &larp::Paket) -> String {
+    let eski = baslat::secenekler(&p.dir).kare_hizi;
+    if p.gimzzy() {
+        return eski;
+    }
+    let v = grafik::deger(&p.ayar_dosyasi(), "frame_rate");
+    if ["30", "40", "60"].contains(&v.as_str()) { v } else { eski }
+}
+
+fn kare_yaz(p: &larp::Paket, v: &str) {
+    let _ = baslat::secenek_yaz(&p.dir, "frame_rate", v);
+    if !p.gimzzy() {
+        let _ = grafik::yaz(&p.ayar_dosyasi(), &[("picture", "frame_rate", v.to_string())]);
+    }
 }
 
 fn onayar_simdi(d: &Durum) -> Option<usize> {
@@ -987,7 +1015,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let dosya = p.ayar_dosyasi();
     let satirlar = grafik::satirlar(&dosya);
     let sec = baslat::secenekler(&p.dir);
-    let kare = sec.kare_hizi.clone();
+    let kare = kare_hizi(p);
     let vram_satir = GrafikSatir {
         anahtar: "rampa_vram".into(),
         ad: t!("Kart belleği sınırı", "Graphics memory limit").into(),
@@ -1642,6 +1670,11 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         let Some(p) = dd.paket.as_ref() else { return };
         let dosya = p.ayar_dosyasi();
+        // Eski Rampa kare sınırını ortamla verirdi (F10'da kilitliydi): larp'ın dosyasında yoksa bir kez oraya taşı,
+        // bundan sonra F10 değiştirir
+        if !p.gimzzy() && grafik::deger(&dosya, "frame_rate") == "default" {
+            let _ = grafik::yaz(&dosya, &[("picture", "frame_rate", baslat::secenekler(&p.dir).kare_hizi)]);
+        }
         // ilk açılış (settings.ini yok): bu bilgisayar için önerilen hazır ayar kendiliğinden yazılır,
         // oyun "her şey varsayılan" (Series X kalitesi) ile açılmaz
         if !dosya.exists() && dd.bilgi.is_some() {
@@ -1993,8 +2026,8 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
     }
     if anahtar == "rampa_kare" {
         let v: Vec<String> = ["30", "40", "60"].iter().map(|s| s.to_string()).collect();
-        let yeni = dondur(&v, &baslat::secenekler(&p.dir).kare_hizi);
-        let _ = baslat::secenek_yaz(&p.dir, "frame_rate", &yeni);
+        let yeni = dondur(&v, &kare_hizi(p));
+        kare_yaz(p, &yeni);
         ui.set_grafik_mesaj(t!("Kare sınırı {yeni} fps. Oyunu bir sonraki açışında geçerli.", "Frame-rate cap {yeni} fps. Applies the next time you start the game.").into());
         ui.set_grafik_mesaj_hata(false);
         grafik_yaz(ui, &dd);

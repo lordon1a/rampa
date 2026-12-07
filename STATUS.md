@@ -1,5 +1,33 @@
 # Rampa — STATUS
 
+## v0.5.4 (07.12) — Discord (Birlo): "F10'dan grafik ayarı değişmiyor"
+- **Kök sebep (larp 1.2.3 kaynağı, `crates/larp-hle/src/settings.rs` `env()`)**: ortam değişkeniyle verilen ayarı
+  larp F10'da kilitler ("fixed by the environment"). Rampa her açılışta `LARP_FRAME_RATE` veriyordu → kare sınırı
+  F10'da değişmiyordu. Rampa'da seçildiyse `LARP_RESOLUTION` da aynı şekilde kilitler (ek çözünürlükler larp listesinde
+  olmadığı için ortamla kalıyor; "Otomatik" seçilirse F10 serbest).
+- **Düzeltme (`src/baslat.rs`, `src/main.rs`)**: resmi larp'ta `LARP_FRAME_RATE` verilmez; Rampa'nın kare sınırı
+  larp'ın `settings.ini` `[picture] frame_rate` satırına yazılır ve oradan okunur (`kare_hizi`/`kare_yaz`). Eski değer
+  Oyna'da dosyada yoksa bir kez taşınır (kimsenin fps'i değişmez). Gimzzy'de ortam değişkeni kalır. Test güncellendi.
+
+## v0.5.3 (07.12) — Yiğit: Resmi OptiScaler (`v0.9.5`) + DelusionFix (`v1.6.0` 8 GB VRAM & CPU) + ekstra çözünürlükler
+- **DelusionFix (`DelusionalWizard/DelusionFix`) Modlar Merkezi'nde (`src/modlar.rs`, `ui/modlar.slint`)**:
+  - Resmi `DelusionFix8GB.zip` (UMFIX 8 GB düşük VRAM modu, AVX2 doku çözme, CPU/takılma optimizasyonu) tek tıkla
+    resmi `larp` paketine kurulur; `options.ini`, kayıtlar ve önbelleğe dokunmaz.
+  - İlk kurulumda orijinal `bin\larp.exe` ve `bin\shader-replace` otomatik yedeklenir; tek tık **Aç/Kapa (toggle)**
+    veya **Kaldır** orijinal `larp`'ı kayıpsız geri yükler. Gimzzy ve özel portlara kurulum güvenlik için engellenir.
+  - Özel kapak görseli (`ui/img/mod_delusionfix.png`) ile Modlar Merkezi tam 3×2 dengeli ızgara oldu.
+- **Resmi OptiScaler (`optiscaler/OptiScaler`) Modlar Merkezi'nde (`src/modlar.rs`, `ui/modlar.slint`, `Cargo.toml`)**:
+  - Saf-Rust `.7z` desteği (`sevenz-rust2`) eklendi; resmi `Optiscaler_0.9.5-*.7z` paketi dış program gerektirmeden
+    SHA-256 doğrulamalı indirilip açılır.
+  - `OptiScaler.dll` → `bin\dxgi.dll` + DX12 FSR 3.1/4, XeSS 2, Nukem `dlssg_to_fsr3` ve `fakenvapi` dosyaları
+    kurulur (`D3D12_Optiscaler/D3D12Core.dll` ve Vulkan DLL'leri güvenli olarak atlanır).
+  - `OptiScaler.ini` larp uyumlu ayarlarla (`FsrAgilitySDKUpgrade=false`, `Dxgi=false`, `EnableHotSwapping=true`,
+    `OverlayMenu=true`) hazırlanır; tek tık Aç/Kapa (toggle), Ayar (`OptiScaler.ini`) ve HelixSR FG / Menyoo DX12
+    `dxgi.dll` çakışma korumasıyla çalışır.
+  - Özel kapak görseli (`ui/img/mod_optiscaler.png`) eklendi; "Tümü" ve "Kare Üretimi" filtrelerinde görünür.
+- **Ekstra ara çözünürlükler (`src/secenek.rs`, `src/grafik.rs`)**: `Grafik → Ana ayarlar → Çözünürlük` listesine
+  `960×540`, `1024×576`, `1366×768` ve `1600×900` eklendi; VRAM tahmin modeli alt çözünürlükleri de hesaplar.
+
 ## v0.5.2 (07.12) — Yiğit: Gerçek larp/Gimzzy shader & VICBLOB1 önbellek aktarımı
 - **Önbellek aktarımı yükseltmesi (`src/bakim.rs`)**:
   - `larp` ve Gimzzy'nin asıl derlenmiş shader (`cache\shaders\00..ff\<62hex>`) ve `VICBLOB1` pipeline
@@ -196,7 +224,8 @@
 
 ## v0.3.9 (06.12 21:20) — Discord mehmett: RTX 40'ta "MFG kullanılamıyor"; larp 1.1.12 BUILD.txt
 - MFG, RTX 40/50: Rampa artık dış MFG Unlocker indirmez; "Tek tıkla aç" yalnız larp'ın yerleşik açıcısını açar
-  (iz binampa-mfg-yerlesik.txt → LARP_MFG_UNLOCKER=1) + DLSS 3x. Kök: larp bin\mfg'de DLL görünce yerleşik yolu
+  (iz bin
+ampa-mfg-yerlesik.txt → LARP_MFG_UNLOCKER=1) + DLSS 3x. Kök: larp bin\mfg'de DLL görünce yerleşik yolu
   bırakıp dış modu yüklüyor (mods.rs should_use_builtin_unlocker); Rampa RTX 40'ta da DLL kuruyordu. Oyun açılırken
   Rampa'nın eski DLL'i kaldırılıp yerleşiğe geçilir (bildirimle). Gimzzy'ye dokunulmaz. Test rtx40_yerlesik_eski_dllyi_kaldirir,
   ekran RAMPA_TEST_KART="NVIDIA GeForce RTX 4070" (ekran_mfg40.png).
@@ -220,7 +249,8 @@ vidia-od  alt klasörü Rampa'nın açıcısıyla çıkar; shader önbelleği uy
 - Modlar: sağdaki "Bakımda" kartı yerine "HelixSR FG (deneysel)": tek tık kur/kaldır/güncelle. Kaynak lonewolf0622/HelixSR
   son sürüm zip'i (v3.4.1, 295 MB), GitHub SHA-256 ile doğrulanır; içinden yalnız helixsr-scaler/ alınır:
   OptiScaler.dll → bin\dxgi.dll, OptiScaler.ini (semiadam ayarları: FGInput=nvngxfg, HelixSR-FG, Dxgi=false,
-  FsrAgilitySDKUpgrade=false …), OptiScaler\ klasörü; iz binampa-helixsr.txt. larp'ın D3D12Core'una dokunmaz.
+  FsrAgilitySDKUpgrade=false …), OptiScaler\ klasörü; iz bin
+ampa-helixsr.txt. larp'ın D3D12Core'una dokunmaz.
 - Kurunca larp ayarı: upscaler dlss, frame_generation 3x, frame_generator dlss. Başlatırken LARP_FG_BACKEND=ngx.
   Kuruluyken kart RtxYeni sayılır (MVFG/FSR kuralı ezmesin); kaldırınca tutarlılık kartına göre düzeltir.
 - MFG Unlocker ile karşılıklı dışlama; başka modun dxgi.dll'i varsa kurmaz. Kart: yalnız RTX 20/30 (40/50'ye gerek yok).

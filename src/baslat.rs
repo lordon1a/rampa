@@ -95,7 +95,6 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     let mut v = vec![
         ("LARP_CACHE_DIR".to_string(), yol(p.cache_dir())),
         ("LARP_DATA_DIR".into(), yol(p.data_dir())),
-        ("LARP_FRAME_RATE".into(), s.kare_hizi.clone()),
         ("LARP_DLSS_PATH".into(), yol(bin.join("dlss"))),
         ("LARP_FSR_PATH".into(), yol(bin.join("fsr"))),
         ("LARP_DS_TRIGGERS".into(), "1".into()),
@@ -137,6 +136,9 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
 fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS");
+    // Gimzzy eski larp tabanı: kare sınırı yalnız ortamdan. Resmi larp'ta F10 kilitlenmesin diye ortam verilmez,
+    // Rampa değeri larp'ın kendi settings.ini'sine yazar (main::kare_yaz).
+    v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
     // Rampa standardı: klavyeyle oynayana oyunda klavye tuşları. Gimzzy bunu LARP_PROMPTS'tan değil kendi
     // LARP_KEY_PROMPTS'undan okur (varsayılanı kapalı: Xbox simgeleri).
     if klavye_simgesi(&v) {
@@ -782,7 +784,7 @@ Scale=1
         let bul = |k: &str| o.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str());
         assert_eq!(bul("LARP_MOUSE_CAMERA"), Some("direct"), "1:1 fare varsayılan");
         assert_eq!(bul("LARP_PROMPTS"), Some("keys"), "oyunda klavye tuşları varsayılan");
-        assert_eq!(bul("LARP_FRAME_RATE"), Some("60"));
+        assert!(bul("LARP_FRAME_RATE").is_none(), "resmi larp'ta F10 kare sınırı kilitlenmez");
         // kol seçilince fare kamerası verilmez, tuş simgeleri kola göre
         let mut k = Ayar::default();
         k.kol = true;

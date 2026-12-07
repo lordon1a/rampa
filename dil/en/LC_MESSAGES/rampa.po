@@ -1016,5 +1016,8 @@ msgstr "calculating…"
 msgid "bakılıyor…"
 msgstr "checking…"
 
+msgid "ÖLÇEKLEME / FG"
+msgstr "UPSCALER / FG"
+
 msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Gimzzy ve resmi larp), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür."
 msgstr "Raises the power mode, sets NVIDIA shader memory (Gimzzy and official larp), picks the preset for your hardware, fixes clashing graphics settings, and lowers the stream budget on low VRAM."

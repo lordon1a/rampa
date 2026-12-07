@@ -76,7 +76,7 @@ export component ModlarSayfa inherits Rectangle {
     callback helix-kaldir();
     callback helix-3x();
 
-    property <bool> topluluk-goster: filtre != 2 && topluluk.length > 0;
+    property <bool> topluluk-goster: topluluk.length > 0;
     property <int> topluluk-satir: Math.ceil(topluluk.length / 2);
     property <length> topluluk-yukseklik: topluluk-goster ? (32px + topluluk-satir * 354px) : 0px;
     property <bool> fps-goster: filtre == 0 || filtre == 2 || (filtre == 3 && (mfg-durum == 1 || mfg-durum == 3 || helix-durum == 1));
@@ -175,7 +175,9 @@ export component ModlarSayfa inherits Rectangle {
                         source: m.kapak-no == 0 ? @image-url("img/mod_kerosene.png")
                               : m.kapak-no == 1 ? @image-url("img/mod_swap.png")
                               : m.kapak-no == 2 ? @image-url("img/mod_menyoo.png")
-                              : @image-url("img/mod_vise.png");
+                              : m.kapak-no == 3 ? @image-url("img/mod_vise.png")
+                              : m.kapak-no == 4 ? @image-url("img/mod_optiscaler.png")
+                              : @image-url("img/mod_delusionfix.png");
                     }
                     // üst rozet okunurluğu için hafif gölge
                     Rectangle {
@@ -201,7 +203,7 @@ export component ModlarSayfa inherits Rectangle {
                               c: m.kurulu ? (m.pasif ? T.amber : T.yesil) : #d6c9ea },
                             { t: m.guncelleme ? @tr("YENİ SÜRÜM · {}", m.son) : (m.son != "" && !m.kurulu ? @tr("SON SÜRÜM {}", m.son) : ""),
                               c: m.guncelleme ? T.amber : #9fd4ff },
-                            { t: m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
+                            { t: m.kategori == 3 ? @tr("ÖLÇEKLEME / FG") : m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
                               c: m.renk }
                         ]: Rectangle {
                             visible: r.t != "";

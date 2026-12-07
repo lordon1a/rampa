@@ -157,6 +157,38 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Rampa'nın ortak xinput1_4.dll yükleyicisiyle başlar; Türkçe Yama, Kerosene ve klavye tuş simgeleriyle çakışmaz.",
         uyari_en: "Bootstrapped through Rampa's shared xinput1_4.dll loader; works alongside Turkish Patch, Kerosene and keyboard prompts.",
     },
+    ModTanim {
+        id: "optiscaler",
+        ad: "OptiScaler",
+        yazar: "cdozdil / OptiScaler",
+        repo: "optiscaler/OptiScaler",
+        besleme_env: "RAMPA_MOD_OPTISCALER_BESLEME",
+        lisans: "MIT",
+        tus: "Insert",
+        kategori: 3,
+        renk_hex: "#4dffb8",
+        yer: Yer::BinDir,
+        aciklama_tr: "AMD, Intel ve NVIDIA kartlarda FSR 3.1/4, XeSS 2 ve DLSS arasında canlı geçiş + OptiFG ve Nukem kare üretimi (resmi OptiScaler).",
+        aciklama_en: "Swap between FSR 3.1/4, XeSS 2 and DLSS live on AMD, Intel and NVIDIA + OptiFG & Nukem frame generation (official OptiScaler).",
+        uyari_tr: "Insert ile açılır. bin\\dxgi.dll kullandığı için HelixSR FG ve Menyoo DX12 ile aynı anda kurulmaz.",
+        uyari_en: "Opens with Insert. Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG or Menyoo DX12.",
+    },
+    ModTanim {
+        id: "delusionfix",
+        ad: "DelusionFix (VRAM & CPU)",
+        yazar: "DelusionalWizard",
+        repo: "DelusionalWizard/DelusionFix",
+        besleme_env: "RAMPA_MOD_DELUSIONFIX_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "8 GB+",
+        kategori: 3,
+        renk_hex: "#ffaa3b",
+        yer: Yer::BinDir,
+        aciklama_tr: "8 GB ekran kartları için UMFIX bellek yaması, AVX2 doku çözme ve CPU/takılma optimizasyonu. Orijinal larp.exe otomatik yedeklenir.",
+        aciklama_en: "UMFIX low-VRAM patch for 8 GB GPUs, AVX2 texture decoding and CPU/stutter optimizations. Original larp.exe is backed up automatically.",
+        uyari_tr: "Yalnız resmi larp paketi içindir (Gimzzy'ye dokunmaz). Kaldırınca orijinal larp.exe ve shader-replace otomatik geri gelir.",
+        uyari_en: "Official larp package only (never touches Gimzzy). Removing restores the original larp.exe and shader-replace automatically.",
+    },
 ];
 
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
@@ -214,6 +246,7 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "vise" => &["vise.ini"],
         "protagonist_swap" => &["protagonist-swap.ini"],
         "kerosene" => &["Kerosene/config.json", "Kerosene/settings.ini", "Kerosene/kerosene.ini"],
+        "optiscaler" => &["OptiScaler.ini", "fakenvapi.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -253,7 +286,12 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         }
     }
     let mut cakisma = String::new();
-    if t.id == "menyoo" {
+    if t.id == "delusionfix" && h.port_ad != "larp" {
+        cakisma = t!(
+            "DelusionFix yalnız resmi larp paketi içindir; Gimzzy veya özel portun üstüne kurulmaz.",
+            "DelusionFix is for the official larp package only; it will not overwrite Gimzzy or custom ports."
+        );
+    } else if matches!(t.id, "menyoo" | "optiscaler") {
         if crate::helix::durum(&h.bin_dir).kurulu {
             cakisma = t!(
                 "HelixSR FG kurulu (aynı dxgi.dll slotunu kullanır). Önce HelixSR FG'yi kaldır.",
@@ -261,8 +299,8 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
             );
         } else if h.bin_dir.join("dxgi.dll").exists() {
             cakisma = t!(
-                "bin klasöründe başka bir modun dxgi.dll'i var. Önce onu kaldır.",
-                "Another mod's dxgi.dll is in bin. Remove it first."
+                "bin klasöründe başka bir modun dxgi.dll'i var (Menyoo / OptiScaler / ReShade). Önce onu kaldır.",
+                "Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first."
             );
         }
     }
@@ -275,17 +313,83 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     }
 }
 
-/// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`).
+fn klasor_kopyala(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for e in fs::read_dir(src)? {
+        let e = e?;
+        let sp = e.path();
+        let dp = dst.join(e.file_name());
+        if sp.is_dir() {
+            klasor_kopyala(&sp, &dp)?;
+        } else {
+            fs::copy(&sp, &dp)?;
+        }
+    }
+    Ok(())
+}
+
+fn delusionfix_yedek_dir(bin: &Path) -> PathBuf {
+    bin.join(".rampa-delusionfix-yedek")
+}
+
+fn delusionfix_pasif_dir(bin: &Path) -> PathBuf {
+    bin.join(".rampa-delusionfix-pasif")
+}
+
+/// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`, DelusionFix'te `larp.exe` yedek/pasif takası).
 pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     let iz_p = iz_yolu(t, h);
     let m = fs::read_to_string(&iz_p)
         .map_err(|_| t!("Mod kurulu görünmüyor.", "Mod does not appear to be installed."))?;
     let mut iz: Iz = serde_json::from_str(&m).map_err(|e| e.to_string())?;
     let kok = hedef_kok(t, h);
-    if acik && t.id == "menyoo" && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
+    if t.id == "delusionfix" {
+        let yedek = delusionfix_yedek_dir(&kok);
+        let pasif = delusionfix_pasif_dir(&kok);
+        if acik && iz.pasif {
+            let p_exe = pasif.join("larp.exe");
+            if !p_exe.is_file() {
+                return Err(t!("DelusionFix pasif kopyası bulunamadı; kaldırıp yeniden kur.", "Disabled DelusionFix copy missing; remove and reinstall."));
+            }
+            let _ = fs::remove_file(kok.join("larp.exe"));
+            fs::rename(&p_exe, kok.join("larp.exe"))
+                .or_else(|_| fs::copy(&p_exe, kok.join("larp.exe")).map(|_| ()))
+                .map_err(|e| t!("Etkinleştirilemedi (oyun açık olabilir): {e}", "Could not enable (game may be running): {e}"))?;
+            let p_sr = pasif.join("shader-replace");
+            if p_sr.is_dir() {
+                let _ = fs::remove_dir_all(kok.join("shader-replace"));
+                klasor_kopyala(&p_sr, &kok.join("shader-replace"))
+                    .map_err(|e| t!("shader-replace geri alınamadı: {e}", "Could not restore shader-replace: {e}"))?;
+            }
+            let _ = fs::remove_dir_all(&pasif);
+        } else if !acik && !iz.pasif {
+            let y_exe = yedek.join("larp.exe");
+            if !y_exe.is_file() {
+                return Err(t!("Orijinal larp.exe yedeği bulunamadı.", "Original larp.exe backup not found."));
+            }
+            let _ = fs::remove_dir_all(&pasif);
+            fs::create_dir_all(&pasif).map_err(|e| e.to_string())?;
+            fs::rename(kok.join("larp.exe"), pasif.join("larp.exe"))
+                .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
+            if kok.join("shader-replace").is_dir() {
+                let _ = klasor_kopyala(&kok.join("shader-replace"), &pasif.join("shader-replace"));
+                let _ = fs::remove_dir_all(kok.join("shader-replace"));
+            }
+            fs::copy(&y_exe, kok.join("larp.exe"))
+                .map_err(|e| t!("Orijinal larp.exe geri yazılamadı: {e}", "Could not restore original larp.exe: {e}"))?;
+            if yedek.join("shader-replace").is_dir() {
+                let _ = klasor_kopyala(&yedek.join("shader-replace"), &kok.join("shader-replace"));
+            }
+        }
+        iz.pasif = !acik;
+        let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+        fs::write(&iz_p, json).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    if acik && matches!(t.id, "menyoo" | "optiscaler") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
         return Err(t!(
-            "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG) var. Önce onu kaldır.",
-            "Another dxgi.dll (e.g. HelixSR FG) is in bin. Remove it first."
+            "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG, Menyoo veya OptiScaler) var. Önce onu kaldır.",
+            "Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first."
         ));
     }
     for rel in &iz.dosyalar {
@@ -368,6 +472,21 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".zip") && n.contains("runner-bundle") && n.contains("windows-x64")
         }),
+        "optiscaler" => s.assets.iter().find(|v| {
+            let n = v.name.to_ascii_lowercase();
+            (n.ends_with(".7z") || n.ends_with(".zip")) && n.contains("optiscaler")
+        }),
+        "delusionfix" => s
+            .assets
+            .iter()
+            .find(|v| v.name.eq_ignore_ascii_case("DelusionFix8GB.zip"))
+            .or_else(|| s.assets.iter().find(|v| v.name.eq_ignore_ascii_case("DelusionFix.zip")))
+            .or_else(|| {
+                s.assets.iter().find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && n.contains("delusionfix")
+                })
+            }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
 }
@@ -439,6 +558,43 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
                 None
             }
         }
+        "optiscaler" => {
+            let r = guvenli_yol(&norm)?;
+            // Yalnız kök seviyedeki DX12 OptiScaler DLL ve ini dosyaları (D3D12_Optiscaler/ ve *_vk.dll atlanır)
+            if r.contains('/') {
+                return None;
+            }
+            let lc = r.to_ascii_lowercase();
+            if lc == "optiscaler.dll" {
+                Some("dxgi.dll".into())
+            } else if matches!(
+                lc.as_str(),
+                "optiscaler.ini"
+                    | "fakenvapi.ini"
+                    | "amd_fidelityfx_dx12.dll"
+                    | "amd_fidelityfx_framegeneration_dx12.dll"
+                    | "amd_fidelityfx_upscaler_dx12.dll"
+                    | "dlssg_to_fsr3_amd_is_better.dll"
+                    | "fakenvapi.dll"
+                    | "libxell.dll"
+                    | "libxess.dll"
+                    | "libxess_fg.dll"
+            ) {
+                Some(r)
+            } else {
+                None
+            }
+        }
+        "delusionfix" => {
+            // Yalnız bin/larp.exe ve bin/shader-replace/* (options.ini, bindings.ini, SDL3, D3D12, saves, cache korunur)
+            let rel = norm.strip_prefix("bin/")?;
+            let r = guvenli_yol(rel)?;
+            if r.eq_ignore_ascii_case("larp.exe") || r.starts_with("shader-replace/") {
+                Some(r)
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -446,13 +602,94 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
 /// Güncelleme sırasında kullanıcının kendi ayar dosyası korunur.
 fn kullanici_ayari_mi(rel: &str) -> bool {
     let lc = rel.to_ascii_lowercase();
-    lc.ends_with("menyooConfig.ini".to_ascii_lowercase().as_str())
+    lc.ends_with("menyooconfig.ini")
         || lc == "vise.ini"
         || lc == "protagonist-swap.ini"
+        || lc == "optiscaler.ini"
+        || lc == "fakenvapi.ini"
 }
 
-/// Doğrulanmış zip'ten modu hedef klasöre kurar (veya günceller).
-pub fn kur(t: &ModTanim, zip_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+/// OptiScaler.ini'de larp uyumlu güvenli ön-ayarlar (Agility SDK'ya dokunmaz, Insert menüsü açık).
+const OPTISCALER_INI: &[(&str, &str, &str)] = &[
+    ("Inputs", "EnableFfxInputs", "true"),
+    ("Inputs", "EnableHotSwapping", "true"),
+    ("FSR", "FsrAgilitySDKUpgrade", "false"),
+    ("Spoofing", "Dxgi", "false"),
+    ("Menu", "OverlayMenu", "true"),
+];
+
+fn optiscaler_ini_duzenle(metin: &str) -> String {
+    let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut satir: Vec<String> = metin.lines().map(str::to_string).collect();
+    for (bolum, k, v) in OPTISCALER_INI {
+        let bas = satir
+            .iter()
+            .position(|s| s.trim().eq_ignore_ascii_case(&format!("[{bolum}]")));
+        let Some(bas) = bas else {
+            satir.push(format!("[{bolum}]"));
+            satir.push(format!("{k}={v}"));
+            continue;
+        };
+        let son = satir
+            .iter()
+            .enumerate()
+            .skip(bas + 1)
+            .find(|(_, s)| s.trim_start().starts_with('['))
+            .map_or(satir.len(), |(i, _)| i);
+        let var = (bas + 1..son).find(|&i| {
+            let t = satir[i].trim();
+            !t.starts_with(';')
+                && t.split_once('=')
+                    .is_some_and(|(a, _)| a.trim().eq_ignore_ascii_case(k))
+        });
+        match var {
+            Some(i) => satir[i] = format!("{k}={v}"),
+            None => satir.insert(son, format!("{k}={v}")),
+        }
+    }
+    let mut out = satir.join(nl);
+    out.push_str(nl);
+    out
+}
+
+fn dosya_geciciye_yaz(
+    t: &ModTanim,
+    gecici: &Path,
+    rel: String,
+    b: Vec<u8>,
+    dosyalar: &mut Vec<String>,
+    mz_goruldu: &mut bool,
+) -> Result<(), String> {
+    let dst = gecici.join(&rel);
+    if let Some(u) = dst.parent() {
+        fs::create_dir_all(u)
+            .map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+    }
+    let lc = rel.to_ascii_lowercase();
+    let pe = lc.ends_with(".dll") || lc.ends_with(".asi") || lc.ends_with(".exe");
+    if pe && (b.len() < 2 || &b[..2] != b"MZ") {
+        return Err(t!(
+            "{} geçerli bir Windows çalıştırılabilir/DLL dosyası değil.",
+            "{} is not a valid Windows executable/DLL file.",
+            rel
+        ));
+    }
+    if pe {
+        *mz_goruldu = true;
+    }
+    if t.id == "optiscaler" && lc == "optiscaler.ini" {
+        let s = String::from_utf8_lossy(&b);
+        let duzenli = optiscaler_ini_duzenle(&s);
+        fs::write(&dst, duzenli).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+    } else {
+        fs::write(&dst, &b).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+    }
+    dosyalar.push(rel);
+    Ok(())
+}
+
+/// Doğrulanmış zip veya .7z arşivinden modu hedef klasöre kurar (veya günceller).
+pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
     let d = durum(t, h);
     if !d.kurulu && !d.cakisma.is_empty() {
         return Err(d.cakisma);
@@ -465,59 +702,99 @@ pub fn kur(t: &ModTanim, zip_yol: &Path, h: &ModHedef, surum: &str) -> Result<()
     fs::create_dir_all(hedef_kok)
         .map_err(|e| t!("Klasör oluşturulamadı: {e}", "Could not create folder: {e}"))?;
 
-    let f = fs::File::open(zip_yol)
-        .map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
-    let mut z = zip::ZipArchive::new(f)
-        .map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
-
     // Önce geçici klasöre aç (yarım kurulum bırakmamak için)
     let gecici = hedef_kok.join(format!(".rampa-mod-{}.yeni", t.id));
     let _ = fs::remove_dir_all(&gecici);
     let mut dosyalar: Vec<String> = Vec::new();
     let mut mz_goruldu = false;
 
-    for i in 0..z.len() {
-        let mut g = z
-            .by_index(i)
-            .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
-        let Some(rel) = zip_hedef(t, g.name()) else {
-            continue;
-        };
-        let dst = gecici.join(&rel);
-        if let Some(u) = dst.parent() {
-            fs::create_dir_all(u)
-                .map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
-        }
-        let mut b = Vec::new();
-        g.read_to_end(&mut b)
-            .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
-        let lc = rel.to_ascii_lowercase();
-        if (lc.ends_with(".dll") || lc.ends_with(".asi")) && (b.len() < 2 || &b[..2] != b"MZ") {
+    let yedi_z = arsiv_yol
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("7z"));
+
+    if yedi_z {
+        let mut r = sevenz_rust2::ArchiveReader::open(arsiv_yol, sevenz_rust2::Password::empty())
+            .map_err(|e| t!("7z arşivi açılamadı: {e}", "Could not open 7z archive: {e}"))?;
+        let mut hata: Option<String> = None;
+        let res = r.for_each_entries(|girdi, okuyucu| {
+            if girdi.is_directory() {
+                return Ok(true);
+            }
+            let Some(rel) = zip_hedef(t, girdi.name()) else {
+                // Atlanan girdiyi tüket (solid 7z blokları için şart)
+                let _ = std::io::copy(okuyucu, &mut std::io::sink());
+                return Ok(true);
+            };
+            let mut b = Vec::new();
+            okuyucu.read_to_end(&mut b)?;
+            if let Err(e) = dosya_geciciye_yaz(t, &gecici, rel, b, &mut dosyalar, &mut mz_goruldu) {
+                hata = Some(e);
+                return Ok(false);
+            }
+            Ok(true)
+        });
+        if let Some(e) = hata {
             let _ = fs::remove_dir_all(&gecici);
-            return Err(t!(
-                "{} geçerli bir Windows DLL/ASI dosyası değil.",
-                "{} is not a valid Windows DLL/ASI file.",
-                rel
-            ));
+            return Err(e);
         }
-        if lc.ends_with(".dll") || lc.ends_with(".asi") {
-            mz_goruldu = true;
+        if let Err(e) = res {
+            let _ = fs::remove_dir_all(&gecici);
+            return Err(t!("7z arşivi okunamadı: {e}", "Could not read 7z archive: {e}"));
         }
-        fs::write(&dst, &b).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
-        dosyalar.push(rel);
+    } else {
+        let f = fs::File::open(arsiv_yol)
+            .map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+        let mut z = zip::ZipArchive::new(f)
+            .map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
+
+        for i in 0..z.len() {
+            let mut g = z
+                .by_index(i)
+                .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+            let Some(rel) = zip_hedef(t, g.name()) else {
+                continue;
+            };
+            let mut b = Vec::new();
+            g.read_to_end(&mut b)
+                .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+            if let Err(e) = dosya_geciciye_yaz(t, &gecici, rel, b, &mut dosyalar, &mut mz_goruldu) {
+                let _ = fs::remove_dir_all(&gecici);
+                return Err(e);
+            }
+        }
     }
 
     if dosyalar.is_empty() || !mz_goruldu {
         let _ = fs::remove_dir_all(&gecici);
         return Err(t!(
-            "{} zip paketinde beklenen mod dosyaları bulunamadı.",
-            "Expected mod files were not found in the {} zip.",
+            "{} arşivinde beklenen mod dosyaları bulunamadı.",
+            "Expected mod files were not found in the {} archive.",
             t.ad
         ));
     }
 
+    // DelusionFix: ilk kurulumda orijinal bin\larp.exe ve bin\shader-replace yedeklenir (kaldırınca geri gelir)
+    if t.id == "delusionfix" {
+        let yedek = delusionfix_yedek_dir(hedef_kok);
+        if !yedek.join("larp.exe").is_file() {
+            if !hedef_kok.join("larp.exe").is_file() {
+                let _ = fs::remove_dir_all(&gecici);
+                return Err(t!("bin\\larp.exe bulunamadı.", "bin\\larp.exe not found."));
+            }
+            fs::create_dir_all(&yedek).map_err(|e| e.to_string())?;
+            fs::copy(hedef_kok.join("larp.exe"), yedek.join("larp.exe"))
+                .map_err(|e| t!("Orijinal larp.exe yedeklenemedi: {e}", "Could not back up original larp.exe: {e}"))?;
+            if hedef_kok.join("shader-replace").is_dir() {
+                let _ = klasor_kopyala(&hedef_kok.join("shader-replace"), &yedek.join("shader-replace"));
+            }
+        }
+        let _ = fs::remove_dir_all(delusionfix_pasif_dir(hedef_kok));
+        let _ = fs::remove_dir_all(hedef_kok.join("shader-replace"));
+    }
+
     // Güncellemede eski sürümün artık dosyalarını temizle (kullanıcı ayarları hariç)
-    if d.kurulu {
+    if d.kurulu && t.id != "delusionfix" {
         let _ = eski_dosyalari_sil(t, h, true);
     }
 
@@ -608,6 +885,24 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    if t.id == "delusionfix" {
+        let kok = &h.bin_dir;
+        let yedek = delusionfix_yedek_dir(kok);
+        let pasif = delusionfix_pasif_dir(kok);
+        if yedek.join("larp.exe").is_file() {
+            let _ = fs::remove_file(kok.join("larp.exe"));
+            fs::copy(yedek.join("larp.exe"), kok.join("larp.exe"))
+                .map_err(|e| t!("Orijinal larp.exe geri yüklenemedi (oyun açık olabilir): {e}", "Could not restore original larp.exe (game may be running): {e}"))?;
+            let _ = fs::remove_dir_all(kok.join("shader-replace"));
+            if yedek.join("shader-replace").is_dir() {
+                let _ = klasor_kopyala(&yedek.join("shader-replace"), &kok.join("shader-replace"));
+            }
+            let _ = fs::remove_dir_all(&yedek);
+        }
+        let _ = fs::remove_dir_all(&pasif);
+        let _ = fs::remove_file(iz_yolu(t, h));
+        return Ok(());
+    }
     eski_dosyalari_sil(t, h, false)?;
     // Kaldırılınca boş kalan mods klasörüne dokunmayız; yalnız modun log dosyaları temizlenir
     if t.id == "protagonist_swap" {
@@ -790,6 +1085,138 @@ mod test {
         kaldir(vt, &h).unwrap();
         assert!(!durum(vt, &h).kurulu);
         assert!(!h.bin_dir.join("vise_core.dll.kapali").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn optiscaler_kur_ini_yama_cakisma_ve_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-opti-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let oz = d.join("Optiscaler_0.9.5.zip");
+        sahte_zip(
+            &oz,
+            &[
+                ("OptiScaler.dll", b"MZ_OPTI"),
+                (
+                    "OptiScaler.ini",
+                    b"[Inputs]\r\nEnableFfxInputs=auto\r\nEnableHotSwapping=auto\r\n[FSR]\r\nFsrAgilitySDKUpgrade=auto\r\n[Spoofing]\r\nDxgi=auto\r\n[Menu]\r\nOverlayMenu=auto\r\n",
+                ),
+                ("amd_fidelityfx_dx12.dll", b"MZ_FFX"),
+                ("amd_fidelityfx_vk.dll", b"MZ_VK"),
+                ("D3D12_Optiscaler/D3D12Core.dll", b"MZ_D3D"),
+            ],
+        );
+        let ot = bul("optiscaler").unwrap();
+        kur(ot, &oz, &h, "v0.9.5").unwrap();
+        assert!(h.bin_dir.join("dxgi.dll").is_file(), "OptiScaler.dll -> dxgi.dll");
+        assert!(h.bin_dir.join("amd_fidelityfx_dx12.dll").is_file());
+        assert!(!h.bin_dir.join("amd_fidelityfx_vk.dll").exists(), "Vulkan DLL atlanır");
+        assert!(!h.bin_dir.join("D3D12_Optiscaler").exists(), "D3D12Core atlanır");
+        let ini = fs::read_to_string(h.bin_dir.join("OptiScaler.ini")).unwrap();
+        assert!(ini.contains("FsrAgilitySDKUpgrade=false"));
+        assert!(ini.contains("Dxgi=false"));
+        assert!(ini.contains("EnableHotSwapping=true"));
+        assert!(ini.contains("OverlayMenu=true"));
+        // Menyoo ile dxgi.dll çakışması korunur
+        assert!(!durum(bul("menyoo").unwrap(), &h).cakisma.is_empty());
+        // Toggle ve kaldır
+        ac_kapa(ot, &h, false).unwrap();
+        assert!(!h.bin_dir.join("dxgi.dll").exists());
+        assert!(h.bin_dir.join("dxgi.dll.kapali").is_file());
+        kaldir(ot, &h).unwrap();
+        assert!(!durum(ot, &h).kurulu);
+        assert!(!h.bin_dir.join("dxgi.dll.kapali").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[ignore]
+    fn gercek_optiscaler_7z() {
+        let Ok(yol) = std::env::var("RAMPA_TEST_OPTI_7Z") else { return };
+        let d = std::env::temp_dir().join(format!("rampa-opti-real-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let ot = bul("optiscaler").unwrap();
+        kur(ot, Path::new(&yol), &h, "v0.9.5").unwrap();
+        assert!(h.bin_dir.join("dxgi.dll").is_file());
+        assert!(h.bin_dir.join("OptiScaler.ini").is_file());
+        assert!(h.bin_dir.join("amd_fidelityfx_dx12.dll").is_file());
+        assert!(h.bin_dir.join("libxess.dll").is_file());
+        assert!(h.bin_dir.join("dlssg_to_fsr3_amd_is_better.dll").is_file());
+        assert!(!h.bin_dir.join("D3D12_Optiscaler").exists());
+        assert!(!h.bin_dir.join("amd_fidelityfx_vk.dll").exists());
+        let ini = fs::read_to_string(h.bin_dir.join("OptiScaler.ini")).unwrap();
+        assert!(ini.contains("FsrAgilitySDKUpgrade=false"));
+        assert!(ini.contains("Dxgi=false"));
+        kaldir(ot, &h).unwrap();
+        assert!(!h.bin_dir.join("dxgi.dll").exists());
+        assert!(!h.bin_dir.join("libxess.dll").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn delusionfix_yedek_kur_ac_kapa_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-dfix-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(h.bin_dir.join("shader-replace")).unwrap();
+        fs::write(h.bin_dir.join("larp.exe"), b"MZ_ORIG_LARP").unwrap();
+        fs::write(h.bin_dir.join("shader-replace").join("orig.dxil"), b"ORIG_SHDR").unwrap();
+
+        // Gimzzy'de kurulum reddedilir
+        let hg = ModHedef { port_ad: "Gimzzy".into(), ..h.clone() };
+        let dt = bul("delusionfix").unwrap();
+        assert!(!durum(dt, &hg).cakisma.is_empty());
+
+        let dz = d.join("DelusionFix8GB.zip");
+        sahte_zip(
+            &dz,
+            &[
+                ("bin/larp.exe", b"MZ_DELUSION_160"),
+                ("bin/shader-replace/new.dxil", b"NEW_SHDR"),
+                ("options.ini", b"should_not_touch=1"),
+            ],
+        );
+        kur(dt, &dz, &h, "v1.6.0").unwrap();
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_160");
+        assert!(h.bin_dir.join("shader-replace").join("new.dxil").is_file());
+        assert!(!h.bin_dir.join("options.ini").exists());
+
+        // Toggle kapat -> orijinal larp.exe geri gelir
+        ac_kapa(dt, &h, false).unwrap();
+        assert!(durum(dt, &h).pasif);
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_ORIG_LARP");
+        assert!(h.bin_dir.join("shader-replace").join("orig.dxil").is_file());
+
+        // Toggle aç -> DelusionFix geri gelir
+        ac_kapa(dt, &h, true).unwrap();
+        assert!(!durum(dt, &h).pasif);
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_160");
+
+        // Kaldır -> orijinal tamamen geri gelir, yedek klasörleri temizlenir
+        kaldir(dt, &h).unwrap();
+        assert!(!durum(dt, &h).kurulu);
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_ORIG_LARP");
+        assert!(h.bin_dir.join("shader-replace").join("orig.dxil").is_file());
+        assert!(!delusionfix_yedek_dir(&h.bin_dir).exists());
         let _ = fs::remove_dir_all(&d);
     }
 }
