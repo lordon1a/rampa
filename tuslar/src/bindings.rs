@@ -7,7 +7,7 @@ use larp_core::pad::{
     PadControl, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
 };
 
-/// `LARP_MNK_BINDINGS` veya `larp.exe` yanındaki `bindings.ini` yolunu bulur.
+/// `LARP_MNK_BINDINGS`, `exe_dir\bindings.ini` veya `controls.ini` (resmi larp / çatallar) yolunu bulur.
 pub fn find_bindings_file() -> Option<PathBuf> {
     if let Some(env_path) = std::env::var_os("LARP_MNK_BINDINGS") {
         let p = PathBuf::from(env_path);
@@ -16,8 +16,18 @@ pub fn find_bindings_file() -> Option<PathBuf> {
         }
     }
     let exe = std::env::current_exe().ok()?;
-    let beside = exe.parent()?.join("bindings.ini");
-    beside.is_file().then_some(beside)
+    let bin = exe.parent()?;
+    for candidate in [
+        bin.join("bindings.ini"),
+        bin.join("controls.ini"),
+        bin.parent().map_or_else(|| bin.join("controls.ini"), |p| p.join("controls.ini")),
+        bin.parent().map_or_else(|| bin.join("bindings.ini"), |p| p.join("bindings.ini")),
+    ] {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 /// Dosyadan `PadControl → Vec<u8>` listesi okur. Dosya yoksa veya hiç bağ yoksa `None`.
@@ -60,22 +70,22 @@ pub fn parse_bindings(text: &str) -> Vec<(PadControl, Vec<u8>)> {
 fn parse_control(name: &str) -> Option<PadControl> {
     use PadControl as C;
     match name.to_ascii_lowercase().as_str() {
-        "a" => Some(C::A),
-        "b" => Some(C::B),
-        "x" => Some(C::X),
-        "y" => Some(C::Y),
-        "lb" | "leftshoulder" | "left_shoulder" => Some(C::LeftShoulder),
-        "rb" | "rightshoulder" | "right_shoulder" => Some(C::RightShoulder),
-        "ls" | "leftstick" | "left_stick" => Some(C::LeftStick),
-        "rs" | "rightstick" | "right_stick" => Some(C::RightStick),
-        "lt" | "lefttrigger" | "left_trigger" => Some(C::LeftTrigger),
-        "rt" | "righttrigger" | "right_trigger" => Some(C::RightTrigger),
-        "menu" | "start" => Some(C::Menu),
+        "a" | "confirm" => Some(C::A),
+        "b" | "reload" | "cancel" => Some(C::B),
+        "x" | "jump" | "melee" => Some(C::X),
+        "y" | "enter_vehicle" => Some(C::Y),
+        "lb" | "leftshoulder" | "left_shoulder" | "weapon_wheel" => Some(C::LeftShoulder),
+        "rb" | "rightshoulder" | "right_shoulder" | "cover" => Some(C::RightShoulder),
+        "ls" | "leftstick" | "left_stick" | "crouch" => Some(C::LeftStick),
+        "rs" | "rightstick" | "right_stick" | "look_behind" => Some(C::RightStick),
+        "lt" | "lefttrigger" | "left_trigger" | "aim_key" => Some(C::LeftTrigger),
+        "rt" | "righttrigger" | "right_trigger" | "shoot_key" => Some(C::RightTrigger),
+        "menu" | "start" | "pause" => Some(C::Menu),
         "view" | "back" | "select" => Some(C::View),
         "dpadup" | "dpad_up" | "up" => Some(C::Up),
         "dpaddown" | "dpad_down" | "down" => Some(C::Down),
         "dpadleft" | "dpad_left" | "left" => Some(C::Left),
-        "dpadright" | "dpad_right" | "right" => Some(C::Right),
+        "dpadright" | "dpad_right" | "right" | "interact" => Some(C::Right),
         "moveup" | "move_up" | "leftstickup" => Some(C::LeftStickUp),
         "movedown" | "move_down" | "leftstickdown" => Some(C::LeftStickDown),
         "moveleft" | "move_left" | "leftstickleft" => Some(C::LeftStickLeft),

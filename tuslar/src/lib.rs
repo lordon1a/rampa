@@ -4,6 +4,7 @@
 mod bindings;
 mod hook;
 mod log;
+mod mods;
 mod pe;
 mod prompts;
 pub mod proxy;

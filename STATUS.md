@@ -1,5 +1,22 @@
 # Rampa — STATUS
 
+## v0.4.0 (07.12) — Modlar Merkezi (Kerosene, Protagonist Swap, Menyoo DX12, VISE) + Evrensel Çakışmasız Mod/Tuş Yükleyici
+- Yeni veri-güdümlü Modlar Merkezi (`src/modlar.rs`, `ui/modlar.slint` baştan yenilendi): kaydırılabilir 2 sütunlu
+  kart ızgarası, kategori filtreleri (Tümü / Oynanış & Menü / Kare Üretimi / Kurulu), hedef port/klasör rozeti,
+  Mods klasörü kısayolu, GitHub linki, SHA-256 doğrulamalı tek tık Kur/Güncelle/Kaldır, JSON iz dosyaları (kaldırınca
+  sıfır artık, güncellemede kullanıcı ayarları korunur).
+- İlk topluluk modu seti: **Kerosene** (`ACDevkit/Kerosene`, F5/F6/F7), **Protagonist Swap** (`Sweet-Victory/protagonist-swap-mod`,
+  F5, `mods\protagonist-swap.dll` olarak kurulur → Türkçe Yama `winmm.dll` ile sıfır çakışma!), **Menyoo DX12**
+  (`joeplenty/menyoo-dx12`, F7, `dxgi.dll` çakışma korumalı), **VISE** (`letilav0/VISE`, F8/Insert) + mevcut
+  **MFG Unlocker** ve **HelixSR FG**.
+- `rampa-tuslar` v2 (`tuslar/`): tek ortak `bin\xinput1_4.dll` yükleyicisi hem `bin\vise_core.dll` (`vise_core_bootstrap`)
+  hem `mods\*.dll` (önce `ViceHook.dll`, sonra diğerleri: `protagonist-swap.dll` vb.) yükler → Türkçe Yama + Kerosene
+  + Protagonist Swap + VISE + Klavye Tuş Simgeleri aynı anda çakışmasız çalışır.
+- Yeni Gimzzy/larp sürümlerine ve diğer portlara dayanıklılık: `RAMPA_TUSLAR=1|0` ile yeni sürümler kendi simgesini
+  çizerse çift kanca olmaz; komut satırında `run <exe>` yoksa bile (Darner, VIctory, Vertex, özel port) bellekte
+  PE başlığı + `string_assign` (+`0xebba60`) kod imzasıyla oyun görüntüsü bulunur; hem `bindings.ini` hem `controls.ini`
+  okunur; `Port::Ozel` için Darner/VIctory/özel port `mods\` hedefleri ve `xinput1_4.dll` desteği eklendi.
+
 ## v0.3.16 (07.12) — Yiğit: üst çubuğa Discord ikonu
 - Üst sağ çubukta `port-cip` (`larp …`) rozetinin hemen soluna tıklanınca `https://discord.gg/ssYqQsQ3gp` adresini
   açan Discord ikonu düğmesi eklendi (`ui/app.slint` `discord-tus`, `src/main.rs` `on_discord_ac`). Yeni sürüm

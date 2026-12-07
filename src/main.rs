@@ -15,6 +15,7 @@ mod indir;
 mod larp;
 mod larp_indir;
 mod mfg;
+mod modlar;
 mod rapor;
 mod secenek;
 mod sistem;
@@ -168,6 +169,12 @@ struct Durum {
     mfg_son: Option<indir::Surum>,
     /// HelixSR'ın GitHub'daki son sürümü
     helix_son: Option<indir::Surum>,
+    /// Topluluk modları (Modlar Merkezi): son sürüm, indirme ilerlemesi, mesaj, filtre
+    mod_son: std::collections::HashMap<String, indir::Surum>,
+    mod_suruyor: std::collections::HashMap<String, f32>,
+    mod_mesaj: std::collections::HashMap<String, (String, bool)>,
+    mod_filtre: i32,
+    mod_sorgulandi: bool,
     /// bu oyunda sıradaki en yüksek shader sayısı (ilk açılışta toplam yerine)
     derleme_tepe: u32,
     /// paket seçme penceresindeki adaylar
@@ -290,6 +297,324 @@ fn helix_yaz(ui: &AppWindow, d: &Durum) {
     let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "2x" | "3x" | "4x" | "5x" | "6x")
         && grafik::deger(&f, "frame_generator") == "dlss";
     ui.set_helix_hazir(h.kurulu && hazir);
+}
+
+fn mod_renk(hex: &str) -> slint::Color {
+    let s = hex.trim_start_matches('#');
+    if s.len() == 6 {
+        let r = u8::from_str_radix(&s[0..2], 16).unwrap_or(255);
+        let g = u8::from_str_radix(&s[2..4], 16).unwrap_or(120);
+        let b = u8::from_str_radix(&s[4..6], 16).unwrap_or(180);
+        return slint::Color::from_rgb_u8(r, g, b);
+    }
+    slint::Color::from_rgb_u8(255, 120, 180)
+}
+
+fn mod_simge(id: &str) -> &'static str {
+    match id {
+        // Kerosene: alev
+        "kerosene" => "M12 3 C14 7 18 9 18 14 C18 17.5 15.3 20 12 20 C8.7 20 6 17.5 6 14 C6 11 8 8.5 9.5 7 C9.5 9.5 11 10.5 12 10.5 C11.5 8 12.5 5.5 12 3 Z",
+        // Protagonist Swap: iki yönlü değişim / karakter
+        "protagonist_swap" => "M7 7 L17 7 M14 4 L17 7 L14 10 M17 17 L7 17 M10 14 L7 17 L10 20",
+        // Menyoo DX12: 3B küp
+        "menyoo" => "M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z M12 12 L20 7.5 M12 12 L4 7.5 M12 12 L12 21",
+        // VISE: kod / script eklentisi
+        "vise" => "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17 M14 4 L10 20",
+        _ => "M12 3 L21 12 L12 21 L3 12 Z",
+    }
+}
+
+fn modlar_yaz(ui: &AppWindow, d: &Durum) {
+    let hedef = modlar::hedef_bul(d.paket.as_ref(), &d.ayar);
+    ui.set_mod_hedef_hazir(hedef.is_some());
+    ui.set_mod_hedef_etiket(
+        hedef
+            .as_ref()
+            .map(|h| format!("{} · {}", h.port_ad, kisalt(&h.mods_dir)))
+            .unwrap_or_default()
+            .into(),
+    );
+
+    let ing = dil::en();
+    let mut liste: Vec<ToplulukMod> = Vec::new();
+    let mut kurulu_toplam = 0i32;
+
+    for t in modlar::KATALOG {
+        let md = hedef
+            .as_ref()
+            .map(|h| modlar::durum(t, h))
+            .unwrap_or_default();
+        if md.kurulu {
+            kurulu_toplam += 1;
+        }
+        let son = d
+            .mod_son
+            .get(t.id)
+            .map(|s| s.tag_name.clone())
+            .unwrap_or_default();
+        let guncelleme = md.kurulu && !son.is_empty() && son != md.surum;
+        let suruyor = d.mod_suruyor.contains_key(t.id);
+        let ilerleme = d.mod_suruyor.get(t.id).copied().unwrap_or(0.0);
+        let (mesaj, mesaj_hata) = d
+            .mod_mesaj
+            .get(t.id)
+            .cloned()
+            .unwrap_or_else(|| (String::new(), false));
+
+        let gorun = match d.mod_filtre {
+            0 => true,
+            1 => true,
+            2 => false,
+            3 => md.kurulu,
+            _ => true,
+        };
+        if !gorun {
+            continue;
+        }
+
+        let tus = if t.id == "kerosene" {
+            match hedef.as_ref().map(|h| h.port_ad.as_str()) {
+                Some("Darner") => "F6",
+                Some("VIctory") => "F7",
+                _ => t.tus,
+            }
+        } else {
+            t.tus
+        };
+
+        liste.push(ToplulukMod {
+            id: t.id.into(),
+            ad: t.ad.into(),
+            yazar: t.yazar.into(),
+            lisans: t.lisans.into(),
+            tus: tus.into(),
+            kategori: t.kategori,
+            renk: mod_renk(t.renk_hex),
+            simge: mod_simge(t.id).into(),
+            aciklama: if ing { t.aciklama_en } else { t.aciklama_tr }.into(),
+            uyari: if ing { t.uyari_en } else { t.uyari_tr }.into(),
+            kurulu: md.kurulu,
+            surum: md.surum.into(),
+            son: son.into(),
+            guncelleme,
+            suruyor,
+            ilerleme,
+            mesaj: mesaj.into(),
+            mesaj_hata,
+            cakisma: md.cakisma.into(),
+        });
+    }
+
+    // FPS modları kurulu sayısını da toplam "Kurulu (N)" rozetine ekle
+    if let Some(p) = d.paket.as_ref().filter(|_| d.ayar.port == Port::Larp) {
+        let bin = p.dir.join("bin");
+        let yerlesik = baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy();
+        let m = mfg::durum(&bin);
+        if (m.kurulu && m.yabanci) || (if yerlesik { mfg::yerlesik(&bin) || (m.kurulu && !m.yabanci) } else { m.kurulu && mfg::streamline_var(&bin) }) {
+            kurulu_toplam += 1;
+        }
+        if helix::durum(&bin).kurulu {
+            kurulu_toplam += 1;
+        }
+    }
+
+    ui.set_topluluk_modlar(model(liste));
+    ui.set_mod_kurulu_sayi(kurulu_toplam);
+}
+
+fn mod_surumleri_sorgula(ui: &AppWindow) {
+    let d = durum();
+    {
+        let mut dd = d.borrow_mut();
+        if dd.mod_sorgulandi {
+            return;
+        }
+        dd.mod_sorgulandi = true;
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        for t in modlar::KATALOG {
+            if let Ok(s) = indir::son_surum(t.repo, t.besleme_env) {
+                let id = t.id.to_string();
+                ana(&z, move |ui| {
+                    let d = durum();
+                    let mut dd = d.borrow_mut();
+                    dd.mod_son.insert(id, s);
+                    modlar_yaz(&ui, &dd);
+                });
+            }
+        }
+    });
+}
+
+fn topluluk_mod_kur(ui: &AppWindow, id: String) {
+    let Some(t) = modlar::bul(&id) else { return };
+    let d = durum();
+    let (hedef, on_surum) = {
+        let mut dd = d.borrow_mut();
+        if dd.mod_suruyor.contains_key(&id) {
+            return;
+        }
+        if larp_acik() {
+            dd.mod_mesaj.insert(
+                id,
+                (
+                    t!("Oyun açıkken kurmuyorum. Kapatınca tekrar bas.", "Not installing while the game is running. Close it and press again."),
+                    true,
+                ),
+            );
+            modlar_yaz(ui, &dd);
+            return;
+        }
+        let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else {
+            dd.mod_mesaj.insert(
+                id,
+                (
+                    t!("Önce Oyna sayfasından larp veya port klasörünü seç.", "Choose a larp or port folder on the Play page first."),
+                    true,
+                ),
+            );
+            modlar_yaz(ui, &dd);
+            return;
+        };
+        let md = modlar::durum(t, &h);
+        if !md.kurulu && !md.cakisma.is_empty() {
+            dd.mod_mesaj.insert(id, (md.cakisma, true));
+            modlar_yaz(ui, &dd);
+            return;
+        }
+        dd.mod_suruyor.insert(id.clone(), 0.02);
+        dd.mod_mesaj.insert(
+            id.clone(),
+            (
+                t!("{} indiriliyor ve SHA-256 doğrulanıyor…", "Downloading and verifying {}…", t.ad),
+                false,
+            ),
+        );
+        modlar_yaz(ui, &dd);
+        (h, dd.mod_son.get(&id).cloned())
+    };
+
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let surum = match on_surum {
+            Some(s) => Ok(s),
+            None => indir::son_surum(t.repo, t.besleme_env),
+        };
+        let s = match surum {
+            Ok(s) => s,
+            Err(e) => {
+                ana(&z, move |ui| {
+                    let d = durum();
+                    let mut dd = d.borrow_mut();
+                    dd.mod_suruyor.remove(&id);
+                    dd.mod_mesaj.insert(id, (e, true));
+                    modlar_yaz(&ui, &dd);
+                });
+                return;
+            }
+        };
+        let Some(v) = modlar::varlik(t, &s).cloned() else {
+            ana(&z, move |ui| {
+                let d = durum();
+                let mut dd = d.borrow_mut();
+                dd.mod_suruyor.remove(&id);
+                dd.mod_mesaj.insert(
+                    id,
+                    (
+                        t!("{} sürümünde uygun zip bulunamadı.", "No matching zip in {} release.", t.ad),
+                        true,
+                    ),
+                );
+                modlar_yaz(&ui, &dd);
+            });
+            return;
+        };
+        let z2 = z.clone();
+        let id2 = id.clone();
+        let mut son_g = Instant::now() - Duration::from_secs(1);
+        let zip_res = indir::indir(
+            &v,
+            &indir::indirme_dir(),
+            move |al, top| {
+                if son_g.elapsed() >= Duration::from_millis(120) {
+                    son_g = Instant::now();
+                    let oran = if top > 0 { (al as f32 / top as f32).clamp(0.02, 0.96) } else { 0.5 };
+                    let id3 = id2.clone();
+                    ana(&z2, move |ui| {
+                        let d = durum();
+                        let mut dd = d.borrow_mut();
+                        dd.mod_suruyor.insert(id3, oran);
+                        modlar_yaz(&ui, &dd);
+                    });
+                }
+            },
+            || false,
+        );
+        let sonuc = zip_res.and_then(|zip_yol| {
+            let r = modlar::kur(t, &zip_yol, &hedef, &s.tag_name);
+            let _ = std::fs::remove_file(&zip_yol);
+            r
+        });
+        ana(&z, move |ui| {
+            let d = durum();
+            let mut dd = d.borrow_mut();
+            dd.mod_suruyor.remove(&id);
+            dd.mod_son.insert(id.clone(), s.clone());
+            match sonuc {
+                Ok(()) => {
+                    dd.mod_mesaj.insert(
+                        id,
+                        (
+                            t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus),
+                            false,
+                        ),
+                    );
+                }
+                Err(e) => {
+                    dd.mod_mesaj.insert(id, (e, true));
+                }
+            }
+            helix_yaz(&ui, &dd);
+            modlar_yaz(&ui, &dd);
+        });
+    });
+}
+
+fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
+    let Some(t) = modlar::bul(&id) else { return };
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    if larp_acik() {
+        dd.mod_mesaj.insert(
+            id,
+            (
+                t!("Oyun açıkken kaldırmıyorum. Kapatınca tekrar bas.", "Not removing while the game is running. Close it and press again."),
+                true,
+            ),
+        );
+        modlar_yaz(ui, &dd);
+        return;
+    }
+    let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else {
+        return;
+    };
+    match modlar::kaldir(t, &h) {
+        Ok(()) => {
+            dd.mod_mesaj.insert(
+                id,
+                (
+                    t!("{} kaldırıldı.", "{} removed.", t.ad),
+                    false,
+                ),
+            );
+        }
+        Err(e) => {
+            dd.mod_mesaj.insert(id, (e, true));
+        }
+    }
+    helix_yaz(ui, &dd);
+    modlar_yaz(ui, &dd);
 }
 
 fn vram(d: &Durum) -> f32 {
@@ -1212,7 +1537,7 @@ fn oyunu_baslat(ui: &AppWindow) {
             ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
             return;
         }
-        baslat::ozel(&exe, &dd.ayar.ozel_arg)
+        baslat::ozel(&exe, &dd.ayar.ozel_arg, &dd.ayar)
     } else {
         let Some(p) = dd.paket.as_ref() else { return };
         // Rampa'nın klavye/fare düzeni: controls.ini yoksa yazılır (hassasiyet 3)
@@ -2486,6 +2811,11 @@ fn main() -> Result<(), slint::PlatformError> {
         onay: None,
         mfg_son: None,
         helix_son: None,
+        mod_son: std::collections::HashMap::new(),
+        mod_suruyor: std::collections::HashMap::new(),
+        mod_mesaj: std::collections::HashMap::new(),
+        mod_filtre: 0,
+        mod_sorgulandi: false,
         derleme_tepe: 0,
         adaylar: Vec::new(),
         kayit_yollar: Vec::new(),
@@ -2501,6 +2831,7 @@ fn main() -> Result<(), slint::PlatformError> {
         oturum_yaz(&ui, &mut dd);
         tus_yaz(&ui, &dd);
         rapor_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
         yardim_yaz(&ui, &dd);
     }
     ui.set_oyun_acik(larp_acik());
@@ -2715,6 +3046,9 @@ fn main() -> Result<(), slint::PlatformError> {
             6 => {
                 mfg_yaz(&ui, &dd);
                 helix_yaz(&ui, &dd);
+                modlar_yaz(&ui, &dd);
+                drop(dd);
+                mod_surumleri_sorgula(&ui);
             }
             7 => yardim_yaz(&ui, &dd),
             _ => {}
@@ -2947,6 +3281,28 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         helix_yaz(&ui, &dd);
         grafik_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
+    });
+    bagla!(on_mod_filtre_sec, |ui, f| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.mod_filtre = f;
+        modlar_yaz(&ui, &dd);
+    });
+    bagla!(on_mod_kur, |ui, id| { topluluk_mod_kur(&ui, id.to_string()); });
+    bagla!(on_mod_kaldir, |ui, id| { topluluk_mod_kaldir(&ui, id.to_string()); });
+    bagla!(on_mod_github, |_ui, id| {
+        if let Some(t) = modlar::bul(id.as_str()) {
+            let _ = Command::new("explorer").arg(format!("https://github.com/{}", t.repo)).spawn();
+        }
+    });
+    bagla!(on_mod_klasor_ac, |_ui| {
+        let d = durum();
+        let dd = d.borrow();
+        if let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) {
+            let _ = std::fs::create_dir_all(&h.mods_dir);
+            let _ = Command::new("explorer").arg(&h.mods_dir).spawn();
+        }
     });
 
     // ---------- port
@@ -2956,6 +3312,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.port = if ozel { Port::Ozel } else { Port::Larp };
         dd.ayar.yaz();
         paket_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
         if ozel && dd.ayar.ozel_exe.is_none() {
             drop(dd);
             ui.invoke_ozel_exe_sec();
@@ -3081,6 +3438,7 @@ fn main() -> Result<(), slint::PlatformError> {
         yama_yenile(&ui, &dd);
         tus_yaz(&ui, &dd);
         rapor_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
         yardim_yaz(&ui, &dd);
         drop(dd);
         ui.set_bildirim("".into());

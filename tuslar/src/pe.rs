@@ -16,6 +16,7 @@ use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
 const PE32_PLUS_MAGIC: u16 = 0x20B;
+const AMD64_MACHINE: u16 = 0x8664;
 
 #[derive(Clone, Debug)]
 pub struct Section {
@@ -114,8 +115,8 @@ pub fn parse_pe_headers(bytes: &[u8]) -> Option<(u32, u32, Vec<Section>)> {
     Some((time_date_stamp, size_of_image, sections))
 }
 
-/// Eşlenmiş başlık bloğundan yalnız TimeDateStamp ve SizeOfImage okur (sections gerekmez).
-fn parse_header_identity(bytes: &[u8]) -> Option<(u32, u32)> {
+/// Eşlenmiş başlık bloğundan (Machine, TimeDateStamp, SizeOfImage) okur.
+fn parse_header_identity(bytes: &[u8]) -> Option<(u16, u32, u32)> {
     if bytes.get(0..2) != Some(b"MZ") {
         return None;
     }
@@ -124,6 +125,7 @@ fn parse_header_identity(bytes: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     let coff = e_lfanew + 4;
+    let machine = read_u16(bytes, coff)?;
     let time_date_stamp = read_u32(bytes, coff + 4)?;
     let opt_size = usize::from(read_u16(bytes, coff + 16)?);
     let opt = coff + 20;
@@ -131,7 +133,7 @@ fn parse_header_identity(bytes: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     let size_of_image = read_u32(bytes, opt + 56)?;
-    Some((time_date_stamp, size_of_image))
+    Some((machine, time_date_stamp, size_of_image))
 }
 
 fn is_readable_protect(protect: u32) -> bool {
@@ -150,17 +152,35 @@ fn is_readable_protect(protect: u32) -> bool {
     )
 }
 
-/// Süreç sanal belleğini VirtualQuery ile tarayıp eşlenmiş oyun görüntüsünün taban adresini bulur.
-/// Bellek okuması ReadProcessMemory ile yapılır; erişim ihlali (AV) riski yoktur.
+fn read_bytes_safe(addr: usize, buf: &mut [u8]) -> bool {
+    let mut read = 0usize;
+    let ok = unsafe {
+        ReadProcessMemory(
+            GetCurrentProcess(),
+            addr as *const c_void,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            &raw mut read,
+        )
+    };
+    ok != 0 && read == buf.len()
+}
+
+/// Süreç sanal belleğini VirtualQuery ile tarayıp eşlenmiş oyun görüntüsünü bulur.
+/// Yalnız AllocationBase değil büyük rezervasyon içi eşlemeleri (Darner/VIctory) de tarar;
+/// `sig_rva` + `sig_bytes` ile disk kopyalarını gerçek eşlenmiş görüntüden ayırır.
 pub fn find_mapped_image(
     expected_ts: u32,
     expected_size: u32,
+    sig_rva: u32,
+    sig_bytes: &[u8],
     exclude_bases: &[usize],
-) -> Option<usize> {
+) -> Option<(usize, Vec<Section>)> {
     let process = unsafe { GetCurrentProcess() };
     let mut addr: usize = 0x10000;
     const MAX_USER_ADDR: usize = 0x0000_7FFF_FFFF_0000;
     let mut header_buf = [0u8; 4096];
+    let mut sig_buf = vec![0u8; sig_bytes.len()];
 
     while addr < MAX_USER_ADDR {
         let mut mbi = MEMORY_BASIC_INFORMATION::default();
@@ -182,7 +202,6 @@ pub fn find_mapped_image(
         addr = next;
 
         if mbi.State != MEM_COMMIT
-            || mbi.AllocationBase != mbi.BaseAddress
             || mbi.RegionSize < 0x400
             || !is_readable_protect(mbi.Protect)
             || exclude_bases.contains(&base)
@@ -201,14 +220,25 @@ pub fn find_mapped_image(
                 &raw mut read,
             )
         };
-        if ok == 0 || read < 0x100 {
+        if ok == 0 || read < 0x200 {
             continue;
         }
-        if let Some((ts, size)) = parse_header_identity(&header_buf[..read]) {
-            if ts == expected_ts && size == expected_size {
-                return Some(base);
-            }
+        let Some((machine, ts, size)) = parse_header_identity(&header_buf[..read]) else {
+            continue;
+        };
+        if machine != AMD64_MACHINE || ts != expected_ts || size != expected_size {
+            continue;
         }
+        let Some(sig_addr) = base.checked_add(sig_rva as usize) else {
+            continue;
+        };
+        if !read_bytes_safe(sig_addr, &mut sig_buf) || sig_buf.as_slice() != sig_bytes {
+            continue;
+        }
+        let Some((_, _, sections)) = parse_pe_headers(&header_buf[..read]) else {
+            continue;
+        };
+        return Some((base, sections));
     }
     None
 }
@@ -221,11 +251,11 @@ pub struct MappedImage {
 }
 
 impl MappedImage {
-    pub fn new(base: usize, info: &DiskImageInfo) -> Self {
+    pub fn from_parts(base: usize, size_of_image: u32, sections: Vec<Section>) -> Self {
         Self {
             base,
-            size_of_image: info.size_of_image,
-            sections: info.sections.clone(),
+            size_of_image,
+            sections,
         }
     }
 

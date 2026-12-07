@@ -823,3 +823,120 @@ msgstr "Export (zip)"
 
 msgid "Zip'ten al…"
 msgstr "From zip…"
+
+msgid "MODLAR MERKEZİ"
+msgstr "MODS HUB"
+
+msgid "Tek tıkla kur, çakışmasız oyna."
+msgstr "One-click install, conflict-free play."
+
+msgid "Resmi GitHub sürümlerinden SHA-256 doğrulamalı kurulur. Oyun dosyasına dokunulmaz; Türkçe Yama ile uyumludur."
+msgstr "Installed from official GitHub releases with SHA-256 verification. Game files stay untouched; compatible with Turkish Patch."
+
+msgid "Hedef: {}"
+msgstr "Target: {}"
+
+msgid "Mods klasörü"
+msgstr "Mods folder"
+
+msgid "Tümü"
+msgstr "All"
+
+msgid "Oynanış & Menü"
+msgstr "Gameplay & Menus"
+
+msgid "Kare Üretimi"
+msgstr "Frame Gen"
+
+msgid "Kurulu ({})"
+msgstr "Installed ({})"
+
+msgid "Kurulu"
+msgstr "Installed"
+
+msgid "Henüz kurulu mod yok."
+msgstr "No mods installed yet."
+
+msgid "\"Tümü\" sekmesinden Kerosene, Protagonist Swap, Menyoo DX12, VISE veya kare üretimi modlarını tek tıkla kurabilirsin."
+msgstr "Install Kerosene, Protagonist Swap, Menyoo DX12, VISE or frame generation mods in one click from the \"All\" tab."
+
+msgid "OYNANIŞ, MENÜ VE ALTYAPI MODLARI"
+msgstr "GAMEPLAY, MENU & FRAMEWORK MODS"
+
+msgid "KURULU"
+msgstr "INSTALLED"
+
+msgid "YENİ SÜRÜM · {}"
+msgstr "UPDATE · {}"
+
+msgid "ALTYAPI"
+msgstr "FRAMEWORK"
+
+msgid "OYNANIŞ"
+msgstr "GAMEPLAY"
+
+msgid "Önce Oyna sayfasından larp veya port klasörünü seç."
+msgstr "Choose a larp or port folder on the Play page first."
+
+msgid "KARE ÜRETİMİ VE PERFORMANS (NVIDIA RTX)"
+msgstr "FRAME GENERATION & PERFORMANCE (NVIDIA RTX)"
+
+msgid "NVIDIA'nın 3x ve 4x kare üretimini RTX 20, 30 ve 40'ta açmayı dener: aynı kartla ekranda daha akıcı görüntü."
+msgstr "Unlocks NVIDIA 3x and 4x frame generation on RTX 20, 30 and 40 for smoother motion on the same card."
+
+msgid "Rampa modu indirir, doğrular ve Gimzzy'nin beklediği mfg klasörüne koyar."
+msgstr "Rampa downloads and verifies the mod and puts it into Gimzzy's mfg folder."
+
+msgid "Rampa modu ve NVIDIA Streamline'ı indirir, doğrular, larp'ın klasörüne koyar."
+msgstr "Rampa downloads and verifies the mod and NVIDIA Streamline into larp's folder."
+
+msgid "Kurunca kare üretimi DLSS 3x olur (ölçekleyici de DLSS)."
+msgstr "Installing sets frame generation to DLSS 3x (and upscaler to DLSS)."
+
+msgid "Gimzzy'de F10 → MFG unlocker'ı aç, Kare üretimi'nden 2x-6x seç."
+msgstr "On Gimzzy: F10 → enable MFG unlocker, then pick 2x-6x under Frame generation."
+
+msgid "Oyunda Backspace menüsünden 2x-6x seç. F10'da kare üretimi DLSS kalmalı."
+msgstr "Press Backspace in game to pick 2x-6x. Keep frame generation on DLSS in F10."
+
+msgid "Ekran kartın NVIDIA RTX değil ({}). Bu mod yalnız RTX 20-40 için; kartında FSR kare üretimi kullan."
+msgstr "Your GPU isn't NVIDIA RTX ({}). This mod is for RTX 20-40 only; use FSR frame generation."
+
+msgid "Kartın RTX 50 ({}): 3x ve 4x zaten açık. Grafik'ten seçmen yeterli."
+msgstr "Your GPU is RTX 50 ({}): 3x and 4x are already unlocked. Just pick them in Graphics."
+
+msgid "Bu larp paketi MFG Unlocker'la geliyor. Rampa oyunu onunla başlatır."
+msgstr "This larp package ships with MFG Unlocker. Rampa launches the game with it."
+
+msgid "RTX 40/50: larp'ın kendi kilit açıcısı, dış mod gerekmez."
+msgstr "RTX 40/50: uses larp's built-in unlocker, no external mod needed."
+
+msgid "Deneysel: görüntü bozulur ya da oyun çökerse buradan kaldır, her şey eski haline döner."
+msgstr "Experimental: if visuals break or the game crashes, remove it here to restore defaults."
+
+msgid "RTX 20 ve 30 için çoklu kare üretimi (OptiScaler / HelixSR-FG). 3x, FSR'ın 2x'inden akıcı; 4x'te hafif gölgelenme olabilir."
+msgstr "Multi frame generation for RTX 20 and 30 (OptiScaler / HelixSR-FG). 3x is smoother than FSR 2x; 4x may ghost slightly."
+
+msgid "Resmi GitHub sayfasından indirir, doğrular; yalnız kare üretimi kısmını bin'e koyar."
+msgstr "Downloads and verifies from official GitHub; installs only the frame generation files into bin."
+
+msgid "Kurunca kare üretimini DLSS 3x yapar. MFG Unlocker ve Menyoo DX12 ile aynı anda kurulmaz."
+msgstr "Sets frame generation to DLSS 3x. Cannot be installed alongside MFG Unlocker or Menyoo DX12."
+
+msgid "Ekran kartın NVIDIA RTX değil ({}). Bu mod RTX 20 ve 30 için."
+msgstr "Your GPU isn't NVIDIA RTX ({}). This mod is for RTX 20 and 30."
+
+msgid "Kartın RTX 40/50 ({}): larp'ın kendi DLSS kare üretimi var."
+msgstr "Your GPU is RTX 40/50 ({}): larp already has native DLSS frame generation."
+
+msgid "HelixSR yalnız resmi larp'ta denendi; Gimzzy'de soldaki MFG Unlocker'ı kullan."
+msgstr "HelixSR was only tested on official larp; use MFG Unlocker on the left for Gimzzy."
+
+msgid "bin'de başka bir modun dxgi.dll'i var (ör. Menyoo DX12). Önce onu kaldır."
+msgstr "Another mod's dxgi.dll is in bin (e.g. Menyoo DX12). Remove it first."
+
+msgid "MFG Unlocker kurulu. HelixSR'ı denemek için soldan MFG Unlocker'ı kaldır."
+msgstr "MFG Unlocker is installed. Remove it on the left before installing HelixSR."
+
+msgid "Deneysel topluluk modu. Sorun olursa buradan kaldır; her şey eski haline döner."
+msgstr "Experimental community mod. Remove it here if anything goes wrong."

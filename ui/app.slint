@@ -10,7 +10,7 @@ import { TuslarSayfa, TusSatir } from "tuslar.slint";
 import { SistemSayfa, Bilgi, Adim } from "sistem.slint";
 import { RaporSayfa, OturumSatir, NedenSatir } from "rapor.slint";
 import { YardimSayfa, Soru } from "yardim.slint";
-import { ModlarSayfa } from "modlar.slint";
+import { ModlarSayfa, ToplulukMod } from "modlar.slint";
 export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru }
 
 component Nav inherits Rectangle {
@@ -248,6 +248,17 @@ export component AppWindow inherits Window {
     callback ram-yenile();
     // Rust iç kullanımı: iş parçacığından olay döngüsüne (oyun kapandı: çıkış kodu, kod var mı)
     callback oyun-bitti(int, bool);
+    // ---- Topluluk Modları (Modlar Merkezi)
+    in property <bool> mod-hedef-hazir;
+    in property <string> mod-hedef-etiket;
+    in-out property <int> mod-filtre;
+    in property <[ToplulukMod]> topluluk-modlar;
+    in property <int> mod-kurulu-sayi;
+    callback mod-filtre-sec(int);
+    callback mod-kur(string);
+    callback mod-kaldir(string);
+    callback mod-github(string);
+    callback mod-klasor-ac();
     // ---- MFG Unlocker (Modlar)
     in property <int> mfg-durum;
     in property <string> mfg-surum;
@@ -341,7 +352,7 @@ export component AppWindow inherits Window {
         Nav { ad: @tr("Tuşlar"); acik: sayfa == 3; tik => { sayfa = 3; sayfa-acildi(3); } }
         Nav { ad: @tr("Türkçe"); acik: sayfa == 4; tik => { sayfa = 4; turkce-acildi(); } }
         Nav { ad: @tr("Rapor"); acik: sayfa == 5; tik => { sayfa = 5; sayfa-acildi(5); } }
-        Nav { ad: @tr("Modlar"); acik: sayfa == 6; tik => { sayfa = 6; } }
+        Nav { ad: @tr("Modlar"); acik: sayfa == 6; tik => { sayfa = 6; sayfa-acildi(6); } }
         Nav { ad: @tr("Yardım"); acik: sayfa == 7; tik => { sayfa = 7; sayfa-acildi(7); } }
     }
     port-cip := Rectangle {
@@ -809,6 +820,13 @@ export component AppWindow inherits Window {
         opacity: sayfa == 6 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 6; saat-ms: canli && sayfa == 6 ? saat-ms : 0;
         yalniz-larp: !port-ozel; oyun-acik: oyun-acik;
+        hedef-hazir: mod-hedef-hazir; hedef-etiket: mod-hedef-etiket;
+        filtre <=> mod-filtre; topluluk: topluluk-modlar; kurulu-sayi: mod-kurulu-sayi;
+        mod-filtre-sec(f) => { root.mod-filtre-sec(f); }
+        mod-kur(id) => { root.mod-kur(id); }
+        mod-kaldir(id) => { root.mod-kaldir(id); }
+        mod-github(id) => { root.mod-github(id); }
+        mod-klasor-ac => { root.mod-klasor-ac(); }
         mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
         mfg-3x-hazir: mfg-3x-hazir; mfg-yerlesik: mfg-yerlesik; gimzzy: paket-gimzzy;
