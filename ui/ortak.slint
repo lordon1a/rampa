@@ -42,11 +42,13 @@ export component Kart inherits Rectangle {
     // başlık
     Rectangle { x: 20px; y: 21px; width: 6px; height: 6px; border-radius: 3px; background: nokta; }
     Text { x: 34px; y: 16px; text: baslik; color: #b9a9d4; font-size: 11.5px; font-weight: 700; letter-spacing: 2px; }
-    if rozet != "": Rectangle {
-        y: 12px; height: 22px; width: rt.preferred-width + 18px; x: parent.width - self.width - 16px;
+    rozet-kutu := Rectangle {
+        visible: rozet != "";
+        y: 12px; height: 22px; width: rozet == "" ? 0px : rt.preferred-width + 18px; x: parent.width - self.width - 16px;
         border-radius: 11px; background: rozet-renk.with-alpha(0.12);
         rt := Text { text: rozet; color: rozet-renk; font-size: 11.5px; font-weight: 600; }
     }
+    out property <length> rozet-x: rozet != "" ? rozet-kutu.x : self.width - 16px;
     Rectangle { x: 0; y: 46px; width: parent.width; height: 1px; background: #ffffff0c; }
     @children
 }
@@ -66,7 +68,7 @@ export component Tus inherits Rectangle {
     border-color: dolu ? renk.with-alpha(0.45) : ta.has-hover ? #ffffff26 : #ffffff14;
     animate background, border-color { duration: 160ms; }
     ic := HorizontalLayout {
-        x: 12px; spacing: 7px;
+        x: 12px; width: self.preferred-width; height: parent.height; spacing: 7px;
         if simge != "": VerticalLayout { alignment: center;
             Path { width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24; commands: simge;
                 stroke: renk; stroke-width: 2px; fill: transparent; stroke-line-cap: round; }

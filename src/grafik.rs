@@ -392,6 +392,59 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
     v
 }
 
+/// Mevcut ayarların tahmini VRAM kullanımı (GB) — Vertex bellek sayım modeli:
+/// hedefler + dokular/sürücü tabanı + çözünürlük + ölçekleyici + kare üretimi + ışın izleme.
+pub fn vram_tahmin(dosya: &Path, series_x: bool, res: &str, gimzzy_rt: &str) -> f32 {
+    let m = fs::read_to_string(dosya).unwrap_or_default();
+    let al = |k: &str| deger_bul(&m, k).unwrap_or_else(|| "default".into());
+    let mut gb = if series_x { 5.4f32 } else { 4.2 };
+    let r = res.to_ascii_lowercase();
+    if r.contains("3840") || r.contains("2160") {
+        gb += 1.9;
+    } else if r.contains("2560") || r.contains("1440") {
+        gb += 0.7;
+    } else if r.contains("1280") || r.contains("720") {
+        gb -= 0.4;
+    }
+    let olc = al("upscaler");
+    if olc != "off" && olc != "default" {
+        gb += 0.65;
+    }
+    let fg = al("frame_generation");
+    if fg != "off" && fg != "default" {
+        gb += 0.45;
+    }
+    let rt_kapali = gimzzy_rt == "off"
+        || (al("rt_reflections") == "off" && al("rt_directional_shadows") == "off");
+    if !rt_kapali {
+        gb += if gimzzy_rt == "reduced" { 0.45 } else { 0.9 };
+    }
+    match al("texture_mip_bias").as_str() {
+        "1 level down" => gb -= 0.7,
+        "2 levels down" => gb -= 1.3,
+        _ => {}
+    }
+    gb.max(2.5)
+}
+
+/// Tahmini VRAM kartın %90'ını aşıyorsa sade Türkçe/İngilizce uyarı döner.
+pub fn vram_uyari(dosya: &Path, series_x: bool, res: &str, gimzzy_rt: &str, kart_vram_gb: f32) -> Option<String> {
+    if kart_vram_gb <= 0.5 {
+        return None;
+    }
+    let t_gb = vram_tahmin(dosya, series_x, res, gimzzy_rt);
+    if t_gb <= kart_vram_gb * 0.90 {
+        return None;
+    }
+    let fmt = |v: f32| format!("{v:.1}").replace('.', if crate::dil::en() { "." } else { "," });
+    Some(t!(
+        "VRAM uyarısı: bu ayarlar yaklaşık {} GB ister, kartın {:.0} GB (%90 üstü). Takılma olursa Series S, daha düşük çözünürlük ya da 1 seviye düşük doku seç.",
+        "VRAM warning: these settings need about {} GB on your {:.0} GB card (over 90%). If it stutters, switch to Series S, lower resolution, or 1 level down textures.",
+        fmt(t_gb),
+        kart_vram_gb
+    ))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

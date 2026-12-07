@@ -1,7 +1,7 @@
 // Modlar Merkezi: topluluk modları (veri güdümlü katalog: Kerosene, Protagonist Swap, Menyoo DX12, VISE...)
 // ve kare üretimi modları (MFG Unlocker, HelixSR FG). Tek tık kur, güncelle, kaldır.
 
-import { T, BuyukTus, Tus, Kutu } from "ortak.slint";
+import { T, BuyukTus, Tus, Kutu, Anahtar } from "ortak.slint";
 
 export struct ToplulukMod {
     id: string,
@@ -16,6 +16,8 @@ export struct ToplulukMod {
     aciklama: string,
     uyari: string,
     kurulu: bool,
+    pasif: bool,
+    ayar-var: bool,
     surum: string,
     son: string,
     guncelleme: bool,
@@ -40,6 +42,8 @@ export component ModlarSayfa inherits Rectangle {
     callback mod-filtre-sec(int);
     callback mod-kur(string);
     callback mod-kaldir(string);
+    callback mod-ac-kapa(string, bool);
+    callback mod-ayar-ac(string);
     callback mod-github(string);
     callback mod-klasor-ac();
     // MFG Unlocker
@@ -193,8 +197,8 @@ export component ModlarSayfa inherits Rectangle {
                     HorizontalLayout {
                         x: 14px; y: 12px; height: 22px; spacing: 6px; alignment: start;
                         for r in [
-                            { t: m.kurulu ? (m.surum != "" ? @tr("KURULU · {}", m.surum) : @tr("KURULU")) : @tr("KURULU DEĞİL"),
-                              c: m.kurulu ? T.yesil : #d6c9ea },
+                            { t: m.kurulu ? (m.pasif ? @tr("KAPALI · {}", m.surum) : (m.surum != "" ? @tr("KURULU · {}", m.surum) : @tr("KURULU"))) : @tr("KURULU DEĞİL"),
+                              c: m.kurulu ? (m.pasif ? T.amber : T.yesil) : #d6c9ea },
                             { t: m.guncelleme ? @tr("YENİ SÜRÜM · {}", m.son) : (m.son != "" && !m.kurulu ? @tr("SON SÜRÜM {}", m.son) : ""),
                               c: m.guncelleme ? T.amber : #9fd4ff },
                             { t: m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
@@ -279,6 +283,22 @@ export component ModlarSayfa inherits Rectangle {
                     if m.kurulu && m.guncelleme && !m.suruyor: VerticalLayout {
                         alignment: center;
                         Tus { metin: @tr("Kaldır"); tik => { if !oyun-acik { mod-kaldir(m.id); } } }
+                    }
+                    if m.kurulu && !m.suruyor: VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout { spacing: 6px; alignment: center;
+                            Anahtar { acik: !m.pasif; etkin: !oyun-acik; degisti(v) => { mod-ac-kapa(m.id, v); } }
+                            Text { text: m.pasif ? @tr("Kapalı") : @tr("Açık"); color: m.pasif ? T.amber : #bff5d6; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+                    if m.kurulu && m.ayar-var && !m.suruyor: VerticalLayout {
+                        alignment: center;
+                        Tus {
+                            height: 28px;
+                            metin: @tr("Ayar");
+                            simge: "M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8 M12 2 L12 5 M12 19 L12 22 M2 12 L5 12 M19 12 L22 12";
+                            tik => { mod-ayar-ac(m.id); }
+                        }
                     }
                 }
                 if m.suruyor: Rectangle {

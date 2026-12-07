@@ -2,16 +2,17 @@
 //! karşılaştır. Özet uyuşmayan ya da özeti olmayan dosya kullanılmaz, silinir.
 //! Rampa hiçbir şeyi kendisi barındırmaz: yalnız projenin kendi resmi sürüm sayfasından indirir.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 const UA: &str = concat!("Rampa/", env!("CARGO_PKG_VERSION"));
+const API_ONBELLEK_SN: u64 = 900;
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Varlik {
     pub name: String,
     pub size: u64,
@@ -21,12 +22,38 @@ pub struct Varlik {
     pub digest: Option<String>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Surum {
     pub tag_name: String,
     #[serde(default)]
     pub published_at: Option<String>,
     pub assets: Vec<Varlik>,
+}
+
+fn api_onbellek_yolu(repo: &str, tur: &str) -> PathBuf {
+    let ad = format!("{}_{}.json", repo.replace(['/', '\\', ':'], "_"), tur);
+    indirme_dir().join("api-cache").join(ad)
+}
+
+fn api_onbellek_oku<T: serde::de::DeserializeOwned>(yol: &Path, taze_sart: bool) -> Option<T> {
+    if taze_sart {
+        let m = fs::metadata(yol).ok()?.modified().ok()?;
+        let yas = SystemTime::now().duration_since(m).ok()?.as_secs();
+        if yas > API_ONBELLEK_SN {
+            return None;
+        }
+    }
+    let b = fs::read_to_string(yol).ok()?;
+    serde_json::from_str(&b).ok()
+}
+
+fn api_onbellek_yaz<T: Serialize>(yol: &Path, deger: &T) {
+    if let Some(u) = yol.parent() {
+        let _ = fs::create_dir_all(u);
+    }
+    if let Ok(j) = serde_json::to_string(deger) {
+        let _ = fs::write(yol, j);
+    }
 }
 
 fn ajan() -> ureq::Agent {
@@ -39,33 +66,77 @@ fn ajan() -> ureq::Agent {
 
 /// `RAMPA_<AD>_BESLEME` ile test beslemesi verilebilir (sahte sunucu, gerçek ağ yok).
 pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
-    let url = std::env::var(besleme_env).unwrap_or_else(|_| format!("https://api.github.com/repos/{repo}/releases/latest"));
+    let ozel = std::env::var(besleme_env).ok();
+    let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "latest"));
+    if let Some(p) = &onbellek {
+        if let Some(s) = api_onbellek_oku::<Surum>(p, true) {
+            return Ok(s);
+        }
+    }
+    let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{repo}/releases/latest"));
     let yanit = ajan()
         .get(&url)
         .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly.").to_string(),
-            ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
-            ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
-        })?;
-    yanit.into_json::<Surum>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))
+        .call();
+    match yanit {
+        Ok(y) => {
+            let s = y.into_json::<Surum>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))?;
+            if let Some(p) = &onbellek {
+                api_onbellek_yaz(p, &s);
+            }
+            Ok(s)
+        }
+        Err(e) => {
+            if let Some(p) = &onbellek {
+                if let Some(s) = api_onbellek_oku::<Surum>(p, false) {
+                    return Ok(s);
+                }
+            }
+            Err(match e {
+                ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly."),
+                ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
+                ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
+            })
+        }
+    }
 }
 
 /// Son sürümler (en yeni önce). larp NVIDIA ve AMD paketlerini ayrı sürümlerde yayınlıyor; doğru olanı
 /// seçmek için liste gerekir.
 pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
-    let url = std::env::var(besleme_env).unwrap_or_else(|_| format!("https://api.github.com/repos/{repo}/releases?per_page=10"));
+    let ozel = std::env::var(besleme_env).ok();
+    let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "list"));
+    if let Some(p) = &onbellek {
+        if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, true) {
+            return Ok(v);
+        }
+    }
+    let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{repo}/releases?per_page=10"));
     let yanit = ajan()
         .get(&url)
         .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly."),
-            ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
-            ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
-        })?;
-    yanit.into_json::<Vec<Surum>>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))
+        .call();
+    match yanit {
+        Ok(y) => {
+            let v = y.into_json::<Vec<Surum>>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))?;
+            if let Some(p) = &onbellek {
+                api_onbellek_yaz(p, &v);
+            }
+            Ok(v)
+        }
+        Err(e) => {
+            if let Some(p) = &onbellek {
+                if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, false) {
+                    return Ok(v);
+                }
+            }
+            Err(match e {
+                ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly."),
+                ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
+                ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
+            })
+        }
+    }
 }
 
 /// "v1.1.7" / "v1.1.7-amd" / "1.10" → karşılaştırılabilir sayılar.

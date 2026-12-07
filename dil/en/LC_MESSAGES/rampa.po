@@ -943,3 +943,69 @@ msgstr "Experimental community mod. Remove it here if anything goes wrong."
 
 msgid "Satıra tıkla, tuşa bas (Esc vazgeçer). Fare: sol ateş, sağ nişan · Sağ çubuk (R): I/J/K/L (larp'ta Alt+fare)."
 msgstr "Click a row, press a key (Esc cancels). Mouse: LMB shoot, RMB aim · Right stick (R): I/J/K/L (Alt+mouse in larp)."
+
+msgid "GÜNCELLEMELER VE BAKIM"
+msgstr "UPDATES & MAINTENANCE"
+
+msgid "Önbellek aktar"
+msgstr "Import cache"
+
+msgid "Eski kurulumlar ({} · {})"
+msgstr "Old installs ({} · {})"
+
+msgid "Eski kurulum temizle"
+msgstr "Clean old installs"
+
+msgid "Önbellek aktar: eski larp, Gimzzy ya da Vertex klasöründeki derlenmiş shader'ları taşır. Rampa imzalı güncellenir."
+msgstr "Import cache copies compiled shaders from an older larp, Gimzzy or Vertex folder. Rampa updates are signed."
+
+msgid "OPTİMİZASYON SONUCU"
+msgstr "OPTIMIZATION RESULT"
+
+msgid "Tamam"
+msgstr "Done"
+
+msgid "ESKİ KURULUMLAR VE YER AÇMA"
+msgstr "OLD INSTALLS & CLEANUP"
+
+msgid "Kullanılmayan larp paketlerini temizle."
+msgstr "Clean up unused larp packages."
+
+msgid "Aktif paketine ve oyun dosyalarına asla dokunulmaz. Yalnız eski larp/Gimzzy klasörleri ve kurulum zip'leri listelenir."
+msgstr "Your active package and game files are never touched. Only old larp/Gimzzy folders and zips are listed."
+
+msgid "Eski paketler taranıyor…"
+msgstr "Scanning old packages…"
+
+msgid "Aktif paketin dışında temizlenecek eski kurulum bulunamadı."
+msgstr "No old installs found outside your active package."
+
+msgid "Göster"
+msgstr "Show"
+
+msgid "Sil"
+msgstr "Delete"
+
+msgid "KAPALI · {}"
+msgstr "OFF · {}"
+
+msgid "Kapalı"
+msgstr "Off"
+
+msgid "Açık"
+msgstr "On"
+
+msgid "Ayar"
+msgstr "Config"
+
+msgid "Oyun çöküyorsa kayıtları zip'te toplar ya da kullanıcı adı/yolları maskelenmiş kısa teşhis özetini Discord için tek tıkla panoya kopyalarız."
+msgstr "Bundle logs into a zip or copy a redacted summary (username & paths masked) to your clipboard for Discord."
+
+msgid "HATA PAKETİ"
+msgstr "BUG ZIP"
+
+msgid "Gizli özet kopyala"
+msgstr "Copy redacted summary"
+
+msgid "Log klasörü"
+msgstr "Logs folder"

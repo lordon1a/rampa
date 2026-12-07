@@ -129,37 +129,43 @@ pub fn gb(b: u64) -> String {
     format!("{:.1} GB", b as f64 / 1_073_741_824.0).replace('.', if crate::dil::en() { "." } else { "," })
 }
 
-/// Ekran kartı: (madde, ad, VRAM bayt, NVIDIA mı). NVIDIA'da nvidia-smi; diğerlerinde Windows'un kayıtlı
-/// görüntü bağdaştırıcısı (ad + HardwareInformation.qwMemorySize).
-fn ekran_karti() -> (Madde, String, Option<u64>, bool) {
-    if let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total", "--format=csv,noheader,nounits"]) {
+/// Ekran kartı: (madde, ad, VRAM bayt, NVIDIA mı, sürücü sürümü).
+fn ekran_karti() -> (Madde, String, Option<u64>, bool, String) {
+    if let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total,driver_version", "--format=csv,noheader,nounits"]) {
         let p: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(str::trim).collect();
         let tam = p.get(1).copied().unwrap_or("NVIDIA").to_string();
         let ad = tam.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "");
         let vram = p.get(2).and_then(|v| v.parse::<u64>().ok()).map(|mb| mb * 1024 * 1024);
+        let surucu = p.get(3).copied().unwrap_or("").to_string();
         let madde = if p.first() == Some(&"Enabled") {
             m(Durum::Tamam, t!("Monitör ekran kartında", "Monitor on the GPU"), ad)
         } else {
             // Optimus: monitör Intel'e bağlıysa oyun görüntüsü Intel üzerinden kopyalanır.
             m(Durum::Uyari, t!("Monitör Intel'e bağlı", "Monitor on Intel graphics"), t!("HDMI'ya tak", "use the HDMI port"))
         };
-        return (madde, tam, vram, true);
+        return (madde, tam, vram, true, surucu);
     }
     // NVIDIA değil: en çok belleği olan bağdaştırıcı
-    let komut = r"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'; Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($p.DriverDesc) { '{0}|{1}' -f $p.DriverDesc, [uint64]$p.'HardwareInformation.qwMemorySize' } }";
+    let komut = r"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'; Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($p.DriverDesc) { '{0}|{1}|{2}' -f $p.DriverDesc, [uint64]$p.'HardwareInformation.qwMemorySize', $p.DriverVersion } }";
     let mut satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", komut]).unwrap_or_default();
     // kayıt defteri okunamadıysa (izin, bozuk değer): Windows'un listesi. AdapterRAM 4 GB'ta takılır, ad yeter
     if !satirlar.lines().any(|l| l.contains('|') && !l.contains("Microsoft Basic")) {
-        let k2 = "Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|{1}' -f $_.Name, [uint64]$_.AdapterRAM }";
+        let k2 = "Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|{1}|{2}' -f $_.Name, [uint64]$_.AdapterRAM, $_.DriverVersion }";
         satirlar = calistir("powershell", &["-NoProfile", "-NonInteractive", "-Command", k2]).unwrap_or_default();
     }
     let en_iyi = satirlar
         .lines()
-        .filter_map(|l| l.trim().rsplit_once('|').map(|(a, b)| (a.trim().to_string(), b.trim().parse::<u64>().unwrap_or(0))))
-        .filter(|(a, _)| !a.is_empty() && !a.contains("Microsoft Basic"))
-        .max_by_key(|(_, b)| *b);
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            let ad = p.first()?.trim().to_string();
+            let b = p.get(1).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+            let sv = p.get(2).map(|v| v.trim().to_string()).unwrap_or_default();
+            Some((ad, b, sv))
+        })
+        .filter(|(a, _, _)| !a.is_empty() && !a.contains("Microsoft Basic"))
+        .max_by_key(|(_, b, _)| *b);
     match en_iyi {
-        Some((ad, b)) => {
+        Some((ad, b, surucu)) => {
             let amd = ad.to_ascii_uppercase().contains("RADEON") || ad.to_ascii_uppercase().contains("AMD");
             let madde = if amd {
                 m(Durum::Tamam, t!("Ekran kartı", "Graphics card"), ad.replace("AMD Radeon ", "Radeon "))
@@ -171,9 +177,66 @@ fn ekran_karti() -> (Madde, String, Option<u64>, bool) {
                 Some(gb) if b < (gb << 30) => gb << 30,
                 _ => b,
             };
-            (madde, ad, (b > 0).then_some(b), false)
+            (madde, ad, (b > 0).then_some(b), false, surucu)
         }
-        None => (m(Durum::Hata, t!("Ekran kartı", "Graphics card"), t!("bulunamadı", "not found")), String::new(), None, false),
+        None => (m(Durum::Hata, t!("Ekran kartı", "Graphics card"), t!("bulunamadı", "not found")), String::new(), None, false, String::new()),
+    }
+}
+
+/// Windows HAGS (Donanım Hızlandırmalı GPU Zamanlaması): `HwSchMode == 2` açık.
+/// DLSS kare üretimi (RTX 40/50 + MFG/HelixSR) için şarttır.
+fn hags_acik() -> Option<bool> {
+    let s = calistir("reg", &["query", r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "/v", "HwSchMode"])?;
+    for tok in s.split_whitespace() {
+        if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
+            if let Ok(v) = u32::from_str_radix(hex, 16) {
+                return Some(v == 2);
+            }
+        }
+    }
+    None
+}
+
+/// Windows sanal bellek (page file) boyutu GB olarak (`ullTotalPageFile - ullTotalPhys`).
+#[cfg(windows)]
+fn sanal_bellek_gb() -> Option<f32> {
+    #[repr(C)]
+    struct MemStatEx {
+        len: u32,
+        load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page: u64,
+        avail_page: u64,
+        total_virt: u64,
+        avail_virt: u64,
+        avail_ext: u64,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(p: *mut MemStatEx) -> i32;
+    }
+    let mut m: MemStatEx = unsafe { std::mem::zeroed() };
+    m.len = std::mem::size_of::<MemStatEx>() as u32;
+    if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 {
+        return None;
+    }
+    let ek = m.total_page.saturating_sub(m.total_phys);
+    Some(ek as f32 / 1_073_741_824.0)
+}
+#[cfg(not(windows))]
+fn sanal_bellek_gb() -> Option<f32> {
+    None
+}
+
+fn avx2_var() -> bool {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        std::is_x86_feature_detected!("avx2")
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        false
     }
 }
 
@@ -324,6 +387,7 @@ pub struct Sonuc {
     pub vram: Option<u64>,
     pub onbellek: u64,
     pub kart: String,
+    pub surucu: String,
     pub nvidia: bool,
     pub ram_toplam: u64,
     pub islemci: String,
@@ -334,6 +398,12 @@ pub struct Sonuc {
     pub ssd: Option<bool>,
     /// NVIDIA shader belleği ayarlı mı (NVIDIA değilse ya da larp yoksa None)
     pub heap: Option<bool>,
+    /// Windows HAGS (Donanım Hızlandırmalı GPU Zamanlaması)
+    pub hags: Option<bool>,
+    /// Sanal bellek (page file) boyutu GB
+    pub sanal_gb: Option<f32>,
+    /// İşlemcide AVX2 desteği var mı
+    pub avx2: bool,
 }
 
 #[cfg(windows)]
@@ -377,7 +447,7 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
         }),
         Some(_) => v.push(m(Durum::Tamam, t!("Oyun klasörü", "Game folder"), t!("bulundu", "found"))),
     }
-    let (kart, kart_adi, vram, nvidia) = ekran_karti();
+    let (kart, kart_adi, vram, nvidia, surucu) = ekran_karti();
     v.push(kart);
     let mut heap = None;
     if let (Some(p), true) = (p, nvidia) {
@@ -393,8 +463,41 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
             },
         });
     }
+    let hags = hags_acik();
+    if nvidia {
+        match hags {
+            Some(true) => v.push(m(Durum::Tamam, t!("GPU zamanlaması (HAGS)", "GPU scheduling (HAGS)"), t!("açık", "on"))),
+            Some(false) => v.push(Madde {
+                durum: Durum::Uyari,
+                ad: t!("GPU zamanlaması (HAGS)", "GPU scheduling (HAGS)").into(),
+                deger: t!("kapalı · DLSS FG ister", "off · needed for DLSS FG").into(),
+                eylem: Some((t!("Aç", "Open").into(), "hags".into())),
+            }),
+            None => {}
+        }
+    }
     v.push(guc());
     v.push(ram());
+    let (islemci, is_parcacigi, ram_toplam) = islemci();
+    let sanal_gb = sanal_bellek_gb();
+    if let Some(sg) = sanal_gb {
+        let ram_g = ram_toplam as f32 / 1_073_741_824.0;
+        let sg_txt = format!("{sg:.1} GB").replace('.', if crate::dil::en() { "." } else { "," });
+        if sg < 8.0 && ram_g <= 34.0 {
+            v.push(Madde {
+                durum: Durum::Uyari,
+                ad: t!("Sanal bellek", "Page file").into(),
+                deger: t!("{sg_txt} · az (çökmeyi artırır)", "{sg_txt} · small (raises crash risk)"),
+                eylem: Some((t!("Ayarla", "Open").into(), "sanal".into())),
+            });
+        } else {
+            v.push(m(Durum::Tamam, t!("Sanal bellek", "Page file"), sg_txt));
+        }
+    }
+    let avx2 = avx2_var();
+    if !avx2 {
+        v.push(m(Durum::Hata, t!("İşlemci AVX2", "CPU AVX2"), t!("desteklemiyor", "unsupported")));
+    }
     let onbellek = p.map(|p| klasor_boyutu(&p.cache_dir()).0).unwrap_or(0);
     let bos = p.and_then(|p| disk_bos(&p.dir));
     if let Some(b) = bos {
@@ -403,9 +506,8 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
             v.push(m(Durum::Uyari, t!("Diskte yer az", "Low disk space"), t!("{} boş · 8 GB lazım", "{} free · needs 8 GB", gb(b))));
         }
     }
-    let (islemci, is_parcacigi, ram_toplam) = islemci();
     let ssd = p.and_then(|p| p.oyun_dir().or_else(|| Some(p.dir.clone()))).and_then(|d| ssd_mi(&d));
-    Sonuc { maddeler: v, vram, onbellek, kart: kart_adi, nvidia, ram_toplam, islemci, is_parcacigi, disk_bos: bos, heap, ssd }
+    Sonuc { maddeler: v, vram, onbellek, kart: kart_adi, surucu, nvidia, ram_toplam, islemci, is_parcacigi, disk_bos: bos, heap, ssd, hags, sanal_gb, avx2 }
 }
 
 /// Süreç açık mı (ada göre, büyük/küçük harf duyarsız). Toolhelp anlık görüntüsü: yalnız ad listesi,

@@ -1,5 +1,31 @@
 # Rampa — STATUS
 
+## v0.5.0 (07.12) — Yiğit: Vertex seviyesi sistem/bakım/mod özellikleri + tam UI cilası + Gimzzy Tek Tık Optimize düzeltmesi
+- **Tek Tık Optimize & Gimzzy Shader Heap düzeltmesi (`src/larp.rs`, `src/main.rs`)**:
+  - Kök neden: Gimzzy `larp.exe`'de `nv-profile` alt komutu yok; paket `bin\nvidia-profile.ps1` kullanıyor. Rampa
+    `larp.exe nv-profile` çağırdığı için Gimzzy'de hep `ayarsız` ve `"Windows izni verilmedi"` diyordu.
+  - Düzeltme: `Paket::shader_heap()` ve `Paket::shader_heap_ayarla()` artık `bin\nvidia-profile.ps1` varsa onu
+    (`-Status` ve yönetici olarak uygulama), resmi larp'ta `larp.exe nv-profile` kullanır. `optimize()` artık
+    Gimzzy ışın izleme/grafik seçeneklerini ve çakışan grafik ayarlarını da düzeltir.
+- **GitHub API 15 dk önbelleği (`src/indir.rs`)**: Sürüm sorguları 15 dk önbelleklenir ve rate-limit (403/429)
+  gelirse eski önbelleğe düşer → `"GitHub şu an çok istek aldı"` hatası engellendi.
+- **Vertex Launcher eşdeğeri yeni özellikler (`src/sistem.rs`, `src/grafik.rs`, `src/modlar.rs`, `src/bakim.rs`)**:
+  - **Derin sistem kontrolü**: Windows **HAGS** (DLSS FG için şart, tek tık Windows Grafik Ayarları), **Sanal Bellek
+    (Page File)** boyutu kontrolü (tek tık Performans Seçenekleri), **AVX2** işlemci kontrolü, **GPU sürücü sürümü**.
+  - **VRAM bütçe taşma uyarısı** (`ui/grafik.slint`): seçili ayarların tahmini VRAM'i kartın %90'ını aşarsa uyarı.
+  - **Modlar Merkezi — Aç/Kapa (Toggle) & Ayar düğmesi** (`src/modlar.rs`, `ui/modlar.slint`): kurulu modu
+    kaldırmadan geçici kapatma (`.dll`/`.asi` ↔ `.kapali`) ve modun `.ini`/`.json` ayarını tek tık açma.
+  - **Shader / Pipeline Önbelleği Aktarma** (`src/bakim.rs`): eski larp / Gimzzy / Vertex klasöründen önbellek taşıma.
+  - **Eski Kurulum Temizleyici** (`ui/app.slint`, `src/bakim.rs`): aktif paket dışındaki eski larp/Gimzzy klasör ve
+    zip'lerini güvenle listeleyip silme (aktif paketi ve oyun dosyalarını korur).
+  - **Gizlilik maskelemeli teşhis özeti** (`ui/rapor.slint`, `src/bakim.rs`): kullanıcı adı ve yolları `<KULLANICI>`
+    / `<OYUN>` olarak maskeleyip Discord için tek tık panoya kopyalama.
+- **UI cilası (`ui/app.slint`, `ui/ortak.slint`, `ui/sistem.slint`)**:
+  - Üst çubuktaki `port-cip` açılır oku (`▾`) artık kapsülün dışına taşmıyor, içinde hizalı ve keskin.
+  - `Tus` bileşeni ve `Kart.rozet-x` hizalamaları düzeltildi; `Oyna` ve `Sistem` sayfalarındaki `KALKIŞ KONTROLÜ`
+    kaydırılabilir yapıldı (alt karta asla binmez); `Sistem` sol sütun metni sağ karta değmiyor; son Slint derleme
+    uyarısı (`ui/app.slint:575`) giderildi → 0 Slint uyarısı.
+
 ## v0.4.2 (07.12) — Yiğit: Tuş düzeni Gimzzy `bin\bindings.ini` eşitlemesi, Sağ ok ve Sağ çubuk (R: I/J/K/L) düzeltmesi
 - Kök neden:
   1. Rampa'nın Tuşlar sayfası yalnız resmi larp'ın `controls.ini` dosyasını okuyup yazıyordu; Gimzzy ise

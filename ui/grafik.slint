@@ -33,6 +33,7 @@ export component GrafikSayfa inherits Rectangle {
     in property <string> genel-seviye-ad;
     in property <string> not;
     in property <string> sorun;              // tutarlılık sorunu (boşsa yok)
+    in property <string> vram-uyari;         // tahmini VRAM kartın %90'ını aşıyorsa
     in property <string> mesaj;
     in property <bool> mesaj-hata;
     in property <bool> oyun-acik;
@@ -146,14 +147,17 @@ export component GrafikSayfa inherits Rectangle {
                 TouchArea { mouse-cursor: pointer; clicked => { sekme = i; } }
             }
         }
-        property <length> bas: sorun != "" ? 116px : mesaj != "" ? 108px : 58px;
+        property <length> bas: sorun != "" ? 116px : vram-uyari != "" ? 114px : mesaj != "" ? 108px : 58px;
         animate bas { duration: 300ms; easing: T.yay; }
         if sorun != "": Kutu {
             x: 20px; y: 58px; width: parent.width - 40px; height: 48px; tur: 2;
             metin: sorun;
             Tus { height: 28px; metin: @tr("Düzelt"); dolu: true; renk: T.kirmizi; tik => { duzelt(); } }
         }
-        if sorun == "" && mesaj != "": Kutu {
+        if sorun == "" && vram-uyari != "": Kutu {
+            x: 20px; y: 58px; width: parent.width - 40px; tur: 1; metin: vram-uyari;
+        }
+        if sorun == "" && vram-uyari == "" && mesaj != "": Kutu {
             x: 20px; y: 58px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj;
         }
         // ana

@@ -1,0 +1,393 @@
+//! Bakım, önbellek aktarımı, eski kurulum temizliği ve gizlilik maskelemeli teşhis raporu.
+//! Vertex Launcher'daki `import_pipelines_folder`, `list_old_installs` ve `preview_diagnostics`
+//! yeteneklerinin Rampa'ya uyarlanmış, oyun dosyasına dokunmayan güvenli karşılığı.
+
+use crate::larp::Paket;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[derive(Clone, Debug)]
+pub struct EskiKurulum {
+    pub yol: PathBuf,
+    pub ad: String,
+    pub boyut: u64,
+    pub zip: bool,
+}
+
+/// Önbellek / pipeline dosyalarının saklandığı alt klasörü bulur (kök, `cache`, `cache\pipelines`
+/// ya da doğrudan dosya klasörü seçilmiş olabilir).
+fn onbellek_kaynagi_bul(secilen: &Path) -> Option<PathBuf> {
+    let dosya_var = |d: &Path| -> bool {
+        let Ok(rd) = fs::read_dir(d) else { return false };
+        rd.flatten().any(|e| {
+            let p = e.path();
+            if p.is_file() {
+                let ad = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+                ad.ends_with(".bin")
+                    || ad.ends_with(".dxil")
+                    || ad.ends_with(".pso")
+                    || ad.ends_with(".cache")
+            } else {
+                false
+            }
+        })
+    };
+    let cache_alt = secilen.join("cache");
+    if cache_alt.is_dir() {
+        return Some(cache_alt);
+    }
+    if secilen.join("pipelines").is_dir() || secilen.join("shaders").is_dir() || dosya_var(secilen) {
+        return Some(secilen.to_path_buf());
+    }
+    None
+}
+
+fn ayni_yol(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+fn onbellek_kopyala_ic(src: &Path, dst: &Path, derinlik: u8, sayi: &mut u32, bayt: &mut u64) -> Result<(), String> {
+    if derinlik > 4 {
+        return Ok(());
+    }
+    let rd = fs::read_dir(src).map_err(|e| t!("Klasör okunamadı: {e}", "Could not read folder: {e}"))?;
+    for e in rd.flatten() {
+        let p = e.path();
+        let ad = e.file_name();
+        let ad_str = ad.to_string_lossy().to_ascii_lowercase();
+        if p.is_dir() {
+            if matches!(ad_str.as_str(), "pipelines" | "shaders" | "d3d12" | "cache" | "dxil" | "pso") || derinlik >= 1 {
+                let yeni_dst = dst.join(&ad);
+                fs::create_dir_all(&yeni_dst)
+                    .map_err(|e| t!("Klasör açılamadı: {e}", "Could not create folder: {e}"))?;
+                onbellek_kopyala_ic(&p, &yeni_dst, derinlik + 1, sayi, bayt)?;
+            }
+        } else if p.is_file() {
+            let ok = ad_str.ends_with(".bin")
+                || ad_str.ends_with(".dxil")
+                || ad_str.ends_with(".pso")
+                || ad_str.ends_with(".cache")
+                || ad_str.ends_with(".spv")
+                || ad_str.ends_with(".dat");
+            if !ok {
+                continue;
+            }
+            fs::create_dir_all(dst)
+                .map_err(|e| t!("Klasör açılamadı: {e}", "Could not create folder: {e}"))?;
+            let hedef = dst.join(&ad);
+            let kopya = fs::copy(&p, &hedef)
+                .map_err(|e| t!("Önbellek kopyalanamadı: {e}", "Could not copy cache: {e}"))?;
+            *sayi += 1;
+            *bayt += kopya;
+        }
+    }
+    Ok(())
+}
+
+/// Başka bir larp / Gimzzy / CNF / Vertex klasöründeki derlenmiş shader/pipeline dosyalarını
+/// aktif paketin önbellek klasörüne aktarır.
+pub fn onbellek_aktar(secilen: &Path, hedef_cache: &Path) -> Result<(u32, u64), String> {
+    let Some(kaynak) = onbellek_kaynagi_bul(secilen) else {
+        return Err(t!(
+            "Bu klasörde shader/pipeline önbelleği bulunamadı. Eski bir larp/Gimzzy/Vertex klasörünü veya içindeki cache klasörünü seç.",
+            "No shader/pipeline cache found in that folder. Pick an older larp/Gimzzy/Vertex folder or its cache folder."
+        ));
+    };
+    if ayni_yol(&kaynak, hedef_cache) {
+        return Err(t!(
+            "Seçtiğin klasör zaten şu an aktif olan önbellek klasörü.",
+            "That folder is already your active cache folder."
+        ));
+    }
+    let mut sayi = 0u32;
+    let mut bayt = 0u64;
+    onbellek_kopyala_ic(&kaynak, hedef_cache, 0, &mut sayi, &mut bayt)?;
+    if sayi == 0 {
+        return Err(t!(
+            "Aktarılacak shader/pipeline dosyası (.bin, .dxil, .pso, .cache) bulunamadı.",
+            "No shader/pipeline files (.bin, .dxil, .pso, .cache) were found to import."
+        ));
+    }
+    Ok((sayi, bayt))
+}
+
+fn oyun_dosyasi_var(yol: &Path) -> bool {
+    if crate::larp::oyun_ara(yol).is_some() {
+        return true;
+    }
+    fn tara(d: &Path, derinlik: u8) -> bool {
+        if derinlik > 3 {
+            return false;
+        }
+        let Ok(rd) = fs::read_dir(d) else { return false };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_file() {
+                let ad = e.file_name().to_string_lossy().to_ascii_lowercase();
+                if ad == "game_scarlett_master.exe" || ad.ends_with(".rpf") {
+                    return true;
+                }
+            } else if p.is_dir() && tara(&p, derinlik + 1) {
+                return true;
+            }
+        }
+        false
+    }
+    tara(yol, 0)
+}
+
+/// Aktif larp dışındaki eski larp/Gimzzy kurulumlarını ve indirilen zip'leri listeler.
+pub fn eski_kurulumlar(aktif: Option<&Path>) -> Vec<EskiKurulum> {
+    let mut liste = Vec::new();
+    for a in crate::bul::adaylar() {
+        if let Some(ak) = aktif {
+            if ayni_yol(&a.yol, ak) {
+                continue;
+            }
+        }
+        // Güvenlik: içinde oyun exe'si veya .rpf olan klasör asla silinecek eski kurulum sayılmaz!
+        if !a.zip && oyun_dosyasi_var(&a.yol) {
+            continue;
+        }
+        let boyut = if a.zip {
+            fs::metadata(&a.yol).map_or(0, |m| m.len())
+        } else {
+            crate::sistem::klasor_boyutu(&a.yol).0
+        };
+        let ad = if a.zip {
+            a.yol
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "larp.zip".into())
+        } else {
+            format!("larp {}", a.surum)
+        };
+        liste.push(EskiKurulum {
+            yol: a.yol,
+            ad,
+            boyut,
+            zip: a.zip,
+        });
+    }
+    liste.sort_by(|a, b| b.boyut.cmp(&a.boyut));
+    liste
+}
+
+/// Seçilen eski larp klasörünü veya zip'ini güvenle siler (aktif pakete ve oyun dosyasına asla dokunmaz).
+pub fn eski_kurulum_sil(yol: &Path, aktif: Option<&Path>) -> Result<u64, String> {
+    if let Some(ak) = aktif {
+        if ayni_yol(yol, ak) {
+            return Err(t!(
+                "Şu an aktif olan larp paketi silinemez.",
+                "Cannot delete the currently active larp package."
+            ));
+        }
+    }
+    if yol.is_file() {
+        let ok_zip = yol
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+        if !ok_zip {
+            return Err(t!("Yalnız larp zip dosyası silinebilir.", "Only larp zip files can be deleted."));
+        }
+        let boyut = fs::metadata(yol).map_or(0, |m| m.len());
+        fs::remove_file(yol).map_err(|e| t!("Silinemedi: {e}", "Could not delete: {e}"))?;
+        return Ok(boyut);
+    }
+    if !yol.is_dir() || !yol.join("bin").join("larp.exe").is_file() {
+        return Err(t!(
+            "Bu klasör geçerli bir eski larp paketi değil.",
+            "That folder is not a valid old larp package."
+        ));
+    }
+    if oyun_dosyasi_var(yol) {
+        return Err(t!(
+            "Bu klasörde oyun dosyası var, güvenlik için silinmiyor.",
+            "This folder contains game files and will not be deleted for safety."
+        ));
+    }
+    let boyut = crate::sistem::klasor_boyutu(yol).0;
+    fs::remove_dir_all(yol).map_err(|e| t!("Silinemedi (kullanımda olabilir): {e}", "Could not delete (may be in use): {e}"))?;
+    Ok(boyut)
+}
+
+/// Metindeki kullanıcı adını ve kişisel dosya yollarını `<KULLANICI>` / `<OYUN>` ile maskeler.
+pub fn yol_maskele(metin: &str, oyun_dir: Option<&Path>) -> String {
+    let mut s = metin.to_string();
+    if let Some(o) = oyun_dir {
+        let od = o.display().to_string();
+        if !od.is_empty() {
+            s = s.replace(&od, "<OYUN>");
+            s = s.replace(&od.replace('\\', "/"), "<OYUN>");
+        }
+    }
+    if let Some(up) = std::env::var_os("USERPROFILE") {
+        let up = up.to_string_lossy().to_string();
+        if !up.is_empty() {
+            s = s.replace(&up, "<KULLANICI>");
+            s = s.replace(&up.replace('\\', "/"), "<KULLANICI>");
+        }
+    }
+    if let Some(un) = std::env::var_os("USERNAME") {
+        let un = un.to_string_lossy().to_string();
+        if un.len() >= 3 {
+            s = s.replace(&format!("\\Users\\{un}"), "\\Users\\<KULLANICI>");
+            s = s.replace(&format!("/Users/{un}"), "/Users/<KULLANICI>");
+        }
+    }
+    s
+}
+
+/// Discord veya GitHub hata kaydı için gizliliği temizlenmiş özet teşhis raporu üretir.
+pub fn gizli_teshis_raporu(
+    rampa_surum: &str,
+    paket: Option<&Paket>,
+    kart: &str,
+    vram_gb: f32,
+    surucu: &str,
+    ram_gb: f32,
+    sanal_gb: Option<f32>,
+    hags: Option<bool>,
+    avx2: bool,
+    aktif_modlar: &[String],
+    son_oturum: &str,
+    son_cikis: &str,
+) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("Rampa: v{rampa_surum}\n"));
+    if let Some(p) = paket {
+        out.push_str(&format!(
+            "Paket: {} ({})\n",
+            p.surum(),
+            if p.gimzzy() { "Gimzzy" } else { "resmi larp" }
+        ));
+    }
+    out.push_str(&format!(
+        "GPU: {} ({:.0} GB VRAM){}\n",
+        if kart.is_empty() { "?" } else { kart },
+        vram_gb,
+        if surucu.is_empty() { String::new() } else { format!(" · Sürücü {surucu}") }
+    ));
+    let sanal = sanal_gb.map_or_else(|| "?".into(), |g| format!("{g:.1} GB"));
+    let hags_s = match hags {
+        Some(true) => "Açık",
+        Some(false) => "Kapalı",
+        None => "Bilinmiyor",
+    };
+    out.push_str(&format!(
+        "RAM: {:.0} GB · Sanal bellek: {sanal} · HAGS: {hags_s} · AVX2: {}\n",
+        ram_gb,
+        if avx2 { "Var" } else { "Yok" }
+    ));
+    if !aktif_modlar.is_empty() {
+        out.push_str(&format!("Modlar: {}\n", aktif_modlar.join(", ")));
+    }
+    if !son_oturum.is_empty() {
+        out.push_str(&format!("Özet: {son_oturum}\n"));
+    }
+    if !son_cikis.is_empty() {
+        out.push_str(&format!("Son kapanış: {son_cikis}\n"));
+    }
+    if let Some(p) = paket {
+        let play_log = p.log_dir().join("play.log");
+        if let Ok(m) = fs::read_to_string(&play_log) {
+            let son: Vec<&str> = m.lines().rev().take(20).collect();
+            if !son.is_empty() {
+                out.push_str("\n--- play.log (son satırlar) ---\n");
+                for l in son.into_iter().rev() {
+                    out.push_str(l);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+    let oyun_dir = paket.and_then(|p| p.oyun_dir());
+    yol_maskele(&out, oyun_dir.as_deref())
+}
+
+/// Metni Windows panosuna kopyalar (`clip.exe`, penceresiz).
+pub fn panoya_kopyala(metin: &str) -> Result<(), String> {
+    let mut c = Command::new("clip");
+    c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    let mut child = c.spawn().map_err(|e| t!("Pano açılamadı: {e}", "Could not open clipboard: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(metin.as_bytes())
+            .map_err(|e| t!("Panoya yazılamadı: {e}", "Could not write to clipboard: {e}"))?;
+    }
+    let st = child.wait().map_err(|e| e.to_string())?;
+    if st.success() {
+        Ok(())
+    } else {
+        Err(t!("Panoya kopyalanamadı.", "Could not copy to clipboard."))
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn onbellek_aktarimi_ve_ayni_klasor_korumasi() {
+        let kok = std::env::temp_dir().join(format!("rampa-bakim-cache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let eski = kok.join("eski_larp");
+        let yeni = kok.join("yeni_cache");
+        fs::create_dir_all(eski.join("cache").join("pipelines")).unwrap();
+        fs::write(eski.join("cache").join("pipelines").join("created-pipelines.bin"), b"pipe123").unwrap();
+        fs::write(eski.join("cache").join("pipelines").join("created-shaders.bin"), b"shdr4567").unwrap();
+        fs::write(eski.join("cache").join("ignore.txt"), b"nope").unwrap();
+
+        let (n, b) = onbellek_aktar(&eski, &yeni).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(b, 15);
+        assert!(yeni.join("pipelines").join("created-pipelines.bin").is_file());
+        assert!(!yeni.join("ignore.txt").exists());
+        assert!(onbellek_aktar(&yeni, &yeni).is_err(), "aynı klasör reddedilmeli");
+
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn gizlilik_maskeleme_kullanici_ve_oyun_yolunu_gizler() {
+        let oyun = Path::new(r"C:\Games\GTA6_Dump");
+        let ham = "title C:\\Games\\GTA6_Dump\\game.exe\nlog C:\\Users\\TestUser\\AppData\\play.log";
+        let m = yol_maskele(ham, Some(oyun));
+        assert!(m.contains("<OYUN>\\game.exe"));
+        assert!(!m.contains("GTA6_Dump"));
+    }
+
+    #[test]
+    fn eski_kurulum_sil_oyun_ve_aktifi_korur() {
+        let kok = std::env::temp_dir().join(format!("rampa-bakim-sil-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let aktif = kok.join("aktif");
+        let eski = kok.join("eski");
+        let oyunlu = kok.join("oyunlu");
+        fs::create_dir_all(aktif.join("bin")).unwrap();
+        fs::write(aktif.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::create_dir_all(eski.join("bin")).unwrap();
+        fs::write(eski.join("bin").join("larp.exe"), b"MZ1234").unwrap();
+        fs::create_dir_all(oyunlu.join("bin")).unwrap();
+        fs::write(oyunlu.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(oyunlu.join("game_scarlett_master.exe"), b"MZ").unwrap();
+
+        assert!(eski_kurulum_sil(&aktif, Some(&aktif)).is_err());
+        assert!(eski_kurulum_sil(&oyunlu, Some(&aktif)).is_err());
+        let b = eski_kurulum_sil(&eski, Some(&aktif)).unwrap();
+        assert_eq!(b, 6);
+        assert!(!eski.exists());
+        let _ = fs::remove_dir_all(&kok);
+    }
+}

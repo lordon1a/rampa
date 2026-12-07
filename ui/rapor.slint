@@ -17,6 +17,7 @@ export component RaporSayfa inherits Rectangle {
     in property <bool> larp-port: true;
     in property <[NedenSatir]> teshis;
     callback paket-hazirla();
+    callback teshis-kopyala();
     callback eylem(string);
     callback log-ac();
 
@@ -104,18 +105,23 @@ export component RaporSayfa inherits Rectangle {
         x: 840px; yer-y: 534px; width: 400px; height: 226px;
         gorun: gorun; gecikme: 220ms;
         baslik: @tr("HATA RAPORU");
-        Text { x: 20px; y: 58px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
-            text: @tr("Oyun çöküyorsa larp'ın kayıtlarını tek zip'te toplarız; larp'ın GitHub sayfasındaki hata kaydına eklersin. Zip'te oyun dosyası yok, yalnız larp'ın günlükleri var."); }
-        HorizontalLayout { x: 20px; y: 136px; height: 44px; spacing: 10px; alignment: start;
+        Text { x: 20px; y: 56px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12px;
+            text: @tr("Oyun çöküyorsa kayıtları zip'te toplar ya da kullanıcı adı/yolları maskelenmiş kısa teşhis özetini Discord için tek tıkla panoya kopyalarız."); }
+        HorizontalLayout { x: 20px; y: 116px; height: 40px; spacing: 8px; alignment: start;
             BuyukTus {
-                height: 44px; yazi: 13.5px;
-                metin: paket-hazirlaniyor ? @tr("HAZIRLANIYOR…") : @tr("HATA PAKETİ HAZIRLA");
+                height: 40px; yazi: 12.5px;
+                metin: paket-hazirlaniyor ? @tr("HAZIRLANIYOR…") : @tr("HATA PAKETİ");
                 etkin: !paket-hazirlaniyor && larp-port;
                 tik => { paket-hazirla(); }
             }
             VerticalLayout { alignment: center;
-                Tus { metin: @tr("Loglar"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { log-ac(); } } }
+                Tus { height: 32px; metin: @tr("Gizli özet kopyala"); renk: #9fd4ff; dolu: true;
+                    simge: "M8 4 L18 4 L18 16 L8 16 Z M5 8 L5 20 L15 20";
+                    tik => { teshis-kopyala(); } } }
         }
-        if paket-mesaj != "": Text { x: 20px; y: 188px; width: parent.width - 40px; text: paket-mesaj; color: #bff5d6; font-size: 11.5px; overflow: elide; }
+        HorizontalLayout { x: 20px; y: 164px; height: 26px; spacing: 8px; alignment: start;
+            Tus { height: 26px; metin: @tr("Log klasörü"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { log-ac(); } }
+        }
+        if paket-mesaj != "": Text { x: 20px; y: 196px; width: parent.width - 40px; text: paket-mesaj; color: #bff5d6; font-size: 11px; overflow: elide; }
     }
 }

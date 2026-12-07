@@ -167,6 +167,8 @@ pub fn bul(id: &str) -> Option<&'static ModTanim> {
 struct Iz {
     surum: String,
     dosyalar: Vec<String>,
+    #[serde(default)]
+    pasif: bool,
 }
 
 fn iz_yolu(t: &ModTanim, h: &ModHedef) -> PathBuf {
@@ -180,8 +182,61 @@ fn iz_yolu(t: &ModTanim, h: &ModHedef) -> PathBuf {
 #[derive(Clone, Debug, Default)]
 pub struct ModDurum {
     pub kurulu: bool,
+    pub pasif: bool,
     pub surum: String,
     pub cakisma: String,
+    pub ayar_dosyasi: Option<PathBuf>,
+}
+
+fn hedef_kok(t: &ModTanim, h: &ModHedef) -> PathBuf {
+    match t.yer {
+        Yer::ModsDir => h.mods_dir.clone(),
+        Yer::BinDir => h.bin_dir.clone(),
+    }
+}
+
+fn pasif_yol(yol: &Path) -> PathBuf {
+    let mut s = yol.as_os_str().to_os_string();
+    s.push(".kapali");
+    PathBuf::from(s)
+}
+
+fn yuklenebilir_mi(rel: &str) -> bool {
+    let lc = rel.to_ascii_lowercase();
+    lc.ends_with(".dll") || lc.ends_with(".asi")
+}
+
+/// Kurulu modun düzenlenebilir ayar dosyasını (`.ini`/`.json`/`.toml`) bulur.
+pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
+    let kok = hedef_kok(t, h);
+    let adaylar: &[&str] = match t.id {
+        "menyoo" => &["menyooStuff/menyooConfig.ini"],
+        "vise" => &["vise.ini"],
+        "protagonist_swap" => &["protagonist-swap.ini"],
+        "kerosene" => &["Kerosene/config.json", "Kerosene/settings.ini", "Kerosene/kerosene.ini"],
+        _ => &[],
+    };
+    for rel in adaylar {
+        let p = kok.join(rel);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    // Kerosene gibi klasör içi dinamik ayar dosyaları: ilk .ini/.json/.toml
+    if let Ok(m) = fs::read_to_string(iz_yolu(t, h)) {
+        if let Ok(iz) = serde_json::from_str::<Iz>(&m) {
+            for rel in iz.dosyalar {
+                let lc = rel.to_ascii_lowercase();
+                if lc.ends_with(".ini") || lc.ends_with(".toml") || lc.ends_with(".json") {
+                    let p = kok.join(&rel);
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
@@ -190,8 +245,10 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
             return ModDurum {
                 kurulu: true,
+                pasif: k.pasif,
                 surum: k.surum,
                 cakisma: String::new(),
+                ayar_dosyasi: ayar_dosyasi(t, h),
             };
         }
     }
@@ -211,9 +268,47 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     }
     ModDurum {
         kurulu: false,
+        pasif: false,
         surum: String::new(),
         cakisma,
+        ayar_dosyasi: None,
     }
+}
+
+/// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`).
+pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
+    let iz_p = iz_yolu(t, h);
+    let m = fs::read_to_string(&iz_p)
+        .map_err(|_| t!("Mod kurulu görünmüyor.", "Mod does not appear to be installed."))?;
+    let mut iz: Iz = serde_json::from_str(&m).map_err(|e| e.to_string())?;
+    let kok = hedef_kok(t, h);
+    if acik && t.id == "menyoo" && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
+        return Err(t!(
+            "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG) var. Önce onu kaldır.",
+            "Another dxgi.dll (e.g. HelixSR FG) is in bin. Remove it first."
+        ));
+    }
+    for rel in &iz.dosyalar {
+        if !yuklenebilir_mi(rel) || rel.contains("..") {
+            continue;
+        }
+        let aktif_p = kok.join(rel);
+        let kapali_p = pasif_yol(&aktif_p);
+        if acik {
+            if kapali_p.is_file() && !aktif_p.exists() {
+                fs::rename(&kapali_p, &aktif_p)
+                    .map_err(|e| t!("Etkinleştirilemedi: {e}", "Could not enable: {e}"))?;
+            }
+        } else if aktif_p.is_file() {
+            let _ = fs::remove_file(&kapali_p);
+            fs::rename(&aktif_p, &kapali_p)
+                .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
+        }
+    }
+    iz.pasif = !acik;
+    let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+    fs::write(&iz_p, json).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Rampa'nın ortak `bin\xinput1_4.dll` yükleyicisine ihtiyaç duyan herhangi bir mod kurulu mu?
@@ -452,6 +547,7 @@ pub fn kur(t: &ModTanim, zip_yol: &Path, h: &ModHedef, surum: &str) -> Result<()
     let iz = Iz {
         surum: surum.to_string(),
         dosyalar,
+        pasif: false,
     };
     let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
     fs::write(iz_yolu(t, h), json).map_err(|e| e.to_string())?;
@@ -477,12 +573,15 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
             continue;
         }
         let yol = hedef_kok.join(rel);
-        if let Err(e) = fs::remove_file(&yol) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                return Err(t!(
-                    "Silinemedi (oyun açık olabilir): {e}",
-                    "Could not delete (the game may be running): {e}"
-                ));
+        let kapali = pasif_yol(&yol);
+        for hedef in [&yol, &kapali] {
+            if let Err(e) = fs::remove_file(hedef) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(t!(
+                        "Silinemedi (oyun açık olabilir): {e}",
+                        "Could not delete (the game may be running): {e}"
+                    ));
+                }
             }
         }
         let mut p = yol.parent();

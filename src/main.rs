@@ -4,6 +4,7 @@
 #[macro_use]
 mod dil;
 mod ayar;
+mod bakim;
 mod baslat;
 mod bul;
 mod gecmis;
@@ -124,6 +125,7 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 #[derive(Clone, Default)]
 struct SistemBilgi {
     kart: String,
+    surucu: String,
     vram_gb: f32,
     ram_gb: f32,
     ram_toplam: u64,
@@ -131,6 +133,9 @@ struct SistemBilgi {
     is_parcacigi: usize,
     nvidia: bool,
     heap: Option<bool>,
+    hags: Option<bool>,
+    sanal_gb: Option<f32>,
+    avx2: bool,
     onbellek: u64,
     disk_bos: Option<u64>,
     ssd: Option<bool>,
@@ -181,6 +186,8 @@ struct Durum {
     adaylar: Vec<bul::Aday>,
     /// Kayıtlar penceresindeki satırların kayıt klasörleri
     kayit_yollar: Vec<PathBuf>,
+    /// Eski kurulumlar temizlik penceresindeki adaylar
+    eski_kurulumlar: Vec<bakim::EskiKurulum>,
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
     oto_rampa: bool,
     oto_larp: bool,
@@ -402,6 +409,8 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             aciklama: if ing { t.aciklama_en } else { t.aciklama_tr }.into(),
             uyari: if ing { t.uyari_en } else { t.uyari_tr }.into(),
             kurulu: md.kurulu,
+            pasif: md.pasif,
+            ayar_var: md.ayar_dosyasi.is_some(),
             surum: md.surum.into(),
             son: son.into(),
             guncelleme,
@@ -623,6 +632,56 @@ fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
     }
     helix_yaz(ui, &dd);
     modlar_yaz(ui, &dd);
+}
+
+fn topluluk_mod_ac_kapa(ui: &AppWindow, id: String, acik: bool) {
+    let Some(t) = modlar::bul(&id) else { return };
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    if larp_acik() {
+        dd.mod_mesaj.insert(
+            id,
+            (
+                t!("Oyun açıkken değiştirmiyorum. Kapatınca tekrar dene.", "Not changing while the game is running. Close it and try again."),
+                true,
+            ),
+        );
+        modlar_yaz(ui, &dd);
+        return;
+    }
+    let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else { return };
+    match modlar::ac_kapa(t, &h, acik) {
+        Ok(()) => {
+            dd.mod_mesaj.insert(
+                id,
+                (
+                    if acik {
+                        t!("{} etkinleştirildi.", "{} enabled.", t.ad)
+                    } else {
+                        t!("{} geçici olarak kapatıldı (dosyalar korunuyor).", "{} temporarily disabled (files kept).", t.ad)
+                    },
+                    false,
+                ),
+            );
+        }
+        Err(e) => {
+            dd.mod_mesaj.insert(id, (e, true));
+        }
+    }
+    helix_yaz(ui, &dd);
+    modlar_yaz(ui, &dd);
+}
+
+fn topluluk_mod_ayar_ac(ui: &AppWindow, id: String) {
+    let Some(t) = modlar::bul(&id) else { return };
+    let d = durum();
+    let dd = d.borrow();
+    let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else { return };
+    if let Some(p) = modlar::ayar_dosyasi(t, &h) {
+        let _ = Command::new("explorer").arg(&p).spawn();
+    } else {
+        ui.set_bildirim(t!("Bu mod için henüz ayar dosyası oluşmamış; oyunu bir kez aç.", "No config file for this mod yet; start the game once.").into());
+    }
 }
 
 fn vram(d: &Durum) -> f32 {
@@ -990,6 +1049,9 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_grafik_tum(model(tum));
     let sorun = grafik::tutarlilik(&dosya, kart_turu(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
     ui.set_grafik_sorun(sorun.into());
+    let res_str = d.ayar.ek.get("ek_cozunurluk").map(|s| s.as_str()).unwrap_or("default");
+    let vram_uy = grafik::vram_uyari(&dosya, d.ayar.series_x, res_str, &sec.isin, vram(d)).unwrap_or_default();
+    ui.set_grafik_vram_uyari(vram_uy.into());
 }
 
 fn istem_adi(s: &str) -> String {
@@ -1097,11 +1159,30 @@ fn teshis_yaz(ui: &AppWindow, d: &Durum) {
 
 fn sistem_yaz(ui: &AppWindow, d: &Durum) {
     let Some(b) = &d.bilgi else { return };
+    let ram_deger = match b.sanal_gb {
+        Some(sg) => {
+            let sf = format!("{sg:.1} GB").replace('.', if dil::en() { "." } else { "," });
+            t!("{} · sanal {}", "{} · page file {}", sistem::gb(b.ram_toplam), sf)
+        }
+        None => sistem::gb(b.ram_toplam),
+    };
+    let kart_deger = if b.kart.is_empty() {
+        "?".into()
+    } else {
+        let k = b.kart.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", " Laptop");
+        let mut parcalar = vec![k];
+        if b.vram_gb > 0.0 {
+            parcalar.push(format!("{:.0} GB", b.vram_gb));
+        }
+        if !b.surucu.is_empty() {
+            parcalar.push(t!("sürücü {}", "driver {}", b.surucu));
+        }
+        parcalar.join(" · ")
+    };
     let mut v = vec![
-        Bilgi_ { ad: t!("İşlemci", "CPU"), deger: format!("{} · {}", b.islemci.replace("(R)", "").replace("(TM)", ""), t!("{} iş parçacığı", "{} threads", b.is_parcacigi)) },
-        Bilgi_ { ad: "RAM".into(), deger: sistem::gb(b.ram_toplam) },
-        Bilgi_ { ad: t!("Ekran kartı", "Graphics card"),
-                 deger: if b.kart.is_empty() { "?".into() } else if b.vram_gb > 0.0 { format!("{} · {:.0} GB", b.kart, b.vram_gb) } else { b.kart.clone() } },
+        Bilgi_ { ad: t!("İşlemci", "CPU"), deger: format!("{} · {}{}", b.islemci.replace("(R)", "").replace("(TM)", ""), t!("{} iş parçacığı", "{} threads", b.is_parcacigi), if b.avx2 { " · AVX2" } else { "" }) },
+        Bilgi_ { ad: "RAM".into(), deger: ram_deger },
+        Bilgi_ { ad: t!("Ekran kartı", "Graphics card"), deger: kart_deger },
     ];
     if let Some(x) = b.disk_bos {
         v.push(Bilgi_ { ad: t!("larp'ın diski", "larp's disk"), deger: t!("{} boş", "{} free", sistem::gb(x)) });
@@ -1268,6 +1349,7 @@ fn kontrol_baslat(ui: &AppWindow) {
             let mut dd = d.borrow_mut();
             dd.bilgi = Some(SistemBilgi {
                 kart: s.kart.clone(),
+                surucu: s.surucu.clone(),
                 vram_gb: vram.unwrap_or(0.0),
                 ram_gb: s.ram_toplam as f32 / 1_073_741_824.0,
                 ram_toplam: s.ram_toplam,
@@ -1275,6 +1357,9 @@ fn kontrol_baslat(ui: &AppWindow) {
                 is_parcacigi: s.is_parcacigi,
                 nvidia: s.nvidia,
                 heap: s.heap,
+                hags: s.hags,
+                sanal_gb: s.sanal_gb,
+                avx2: s.avx2,
                 onbellek: s.onbellek,
                 disk_bos: s.disk_bos,
                 ssd: s.ssd,
@@ -1788,16 +1873,8 @@ fn heap_ayarla() {
     let d = durum();
     let dd = d.borrow();
     if let Some(p) = &dd.paket {
-        // Yönetici ister: Windows izin penceresini kullanıcı onaylar.
-        let exe = p.larp_exe().display().to_string().replace('\'', "''");
-        let mut c = Command::new("powershell");
-        c.args(["-NoProfile", "-Command", &format!("Start-Process -FilePath '{exe}' -ArgumentList 'nv-profile','--mb','1024' -Verb RunAs -Wait")]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(larp::CREATE_NO_WINDOW);
-        }
-        let _ = c.status();
+        // Yönetici ister: Windows izin penceresini kullanıcı onaylar (Gimzzy nvidia-profile.ps1 veya larp nv-profile).
+        p.shader_heap_ayarla();
     }
 }
 
@@ -2110,24 +2187,16 @@ fn optimize(ui: &AppWindow) {
                 }
             }
         }
-        // 2) NVIDIA shader belleği
+        // 2) NVIDIA shader belleği (Gimzzy nvidia-profile.ps1 ve resmi larp nv-profile uyumlu)
         if b.nvidia {
             let paket = Paket::ac(&dir);
             let var = paket.as_ref().and_then(|p| p.shader_heap()).is_some();
             if var {
                 adim.push((3, t!("NVIDIA shader belleği zaten 1024 MB", "NVIDIA shader memory is already 1024 MB")));
-            } else {
+            } else if let Some(p) = &paket {
                 ana(&z, |ui| ui.set_adimlar(model(vec![Adim { durum: 1, metin: t!("Windows izin soruyor: shader belleği için \"Evet\"e bas…", "Windows is asking: press \"Yes\" for shader memory…").into() }])));
-                let exe = dir.join("bin").join("larp.exe").display().to_string().replace('\'', "''");
-                let mut c = Command::new("powershell");
-                c.args(["-NoProfile", "-Command", &format!("Start-Process -FilePath '{exe}' -ArgumentList 'nv-profile','--mb','1024' -Verb RunAs -Wait")]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    c.creation_flags(larp::CREATE_NO_WINDOW);
-                }
-                let _ = c.status();
-                if paket.as_ref().and_then(|p| p.shader_heap()).is_some() {
+                p.shader_heap_ayarla();
+                if p.shader_heap().is_some() {
                     adim.push((0, t!("NVIDIA shader belleği 1024 MB yapıldı (takılma ve çökmeleri azaltır)", "NVIDIA shader memory set to 1024 MB (fewer stutters and crashes)")));
                 } else {
                     adim.push((1, t!("Shader belleği ayarlanamadı: Windows izni verilmedi", "Shader memory not set: Windows permission was not given")));
@@ -2147,19 +2216,30 @@ fn optimize(ui: &AppWindow) {
         ana(&z, move |ui| {
             let d = durum();
             let dd = d.borrow_mut();
-            // 4) hazır ayar
+            // 4) hazır ayar + çakışan ayar düzeltme (Gimzzy ışın izleme / grafik seviyesi dahil)
             let i = oneri(&dd);
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
+                if p.gimzzy() {
+                    let (isin, duzey) = secenek::gimzzy_onayar(i, grafik::ONAYAR.len());
+                    let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", isin);
+                    let _ = baslat::secenek_yaz(&p.dir, "graphics", duzey);
+                }
                 if grafik::onayar_yaz(&dosya, i, kart_turu(&dd), vram(&dd)).is_ok() {
+                    let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                    let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
+                    if !duz.is_empty() {
+                        let _ = grafik::yaz(&dosya, &duz);
+                    }
                     let t = tahmin::hesapla(&donanim(&dd), i, dd.ayar.series_x, kare_siniri(&dd), &dd.gecmis);
                     adim.push((0, t!("Hazır ayar: {} ({} fps bekleniyor)", "Preset: {} ({} fps expected)", onayar_gorunen(i), fps_metin(&t))));
                 }
                 // 5) kare üretimi / ölçekleyici: oyuncunun ve larp'ın kendi seçimi, kurulum dokunmaz
                 // 6) klavye/fare düzeni
-                if !p.dir.join("controls.ini").exists() {
+                if !p.dir.join("controls.ini").exists() || tus::gimzzy_eksik_baglar_var(&p.dir) {
                     let _ = tus::yaz(&p.dir, &dd.tus);
-                    adim.push((0, t!("Klavye/fare düzeni hazırlandı (hassasiyet 3, 1:1 fare)", "Keyboard/mouse layout ready (sensitivity 3, 1:1 mouse)")));
+                    let _ = tus::gimzzy_native_aim_yaz(&p.dir, dd.ayar.fare_1e1);
+                    adim.push((0, t!("Klavye/fare düzeni hazırlandı (hassasiyet 3, 1:1 fare, Sağ çubuk I/J/K/L)", "Keyboard/mouse layout ready (sensitivity 3, 1:1 mouse, Right stick I/J/K/L)")));
                 }
             }
             // 7) RAM yiyenler: bilgi (kapatmak kullanıcıda)
@@ -2684,6 +2764,133 @@ fn helix_ac(p: &larp::Paket) -> std::io::Result<()> {
     grafik::yaz(&p.ayar_dosyasi(), &kv)
 }
 
+fn teshis_kopyala(ui: &AppWindow) {
+    let d = durum();
+    let dd = d.borrow();
+    let b = dd.bilgi.clone().unwrap_or_default();
+    let mut modlar_aktif = Vec::new();
+    if let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) {
+        for t in modlar::KATALOG {
+            let md = modlar::durum(t, &h);
+            if md.kurulu {
+                modlar_aktif.push(format!(
+                    "{} ({}{})",
+                    t.ad,
+                    md.surum,
+                    if md.pasif { " · kapalı" } else { "" }
+                ));
+            }
+        }
+    }
+    if let Some(p) = dd.paket.as_ref() {
+        let bin = p.dir.join("bin");
+        if yama::durum(&bin).kurulu {
+            modlar_aktif.push("Türkçe Yama".into());
+        }
+        if mfg::durum(&bin).kurulu {
+            modlar_aktif.push("MFG Unlocker".into());
+        }
+        if helix::durum(&bin).kurulu {
+            modlar_aktif.push("HelixSR FG".into());
+        }
+    }
+    let metin = bakim::gizli_teshis_raporu(
+        guncelle::SURUM,
+        dd.paket.as_ref(),
+        &b.kart,
+        b.vram_gb,
+        &b.surucu,
+        b.ram_gb,
+        b.sanal_gb,
+        b.hags,
+        b.avx2,
+        &modlar_aktif,
+        ui.get_rapor_ozet().as_str(),
+        &dd.son_cikis,
+    );
+    match bakim::panoya_kopyala(&metin) {
+        Ok(()) => ui.set_paket_mesaj(
+            t!(
+                "Gizli teşhis özeti panoya kopyalandı (kullanıcı adı ve yollar maskelendi).",
+                "Redacted diagnostics summary copied to clipboard (username and paths masked)."
+            )
+            .into(),
+        ),
+        Err(e) => ui.set_paket_mesaj(e.into()),
+    }
+}
+
+fn onbellek_aktar_ac(ui: &AppWindow) {
+    let d = durum();
+    let dd = d.borrow();
+    if larp_acik() || dd.oyun_bizde {
+        ui.set_bildirim(t!("Oyun açıkken önbellek aktarılmaz.", "Cannot import cache while the game is running.").into());
+        return;
+    }
+    let Some(hedef) = dd.paket.as_ref().map(|p| p.cache_dir()) else {
+        ui.set_bildirim(t!("Önce larp klasörünü seç.", "Choose the larp folder first.").into());
+        return;
+    };
+    drop(dd);
+    let Some(secilen) = klasor_sec(&t!(
+        "Önbelleğini aktaracağın eski larp, Gimzzy veya Vertex klasörünü seç",
+        "Choose the old larp, Gimzzy or Vertex folder to import shader cache from"
+    )) else {
+        return;
+    };
+    ui.set_bildirim(t!("Shader / pipeline önbelleği aktarılıyor…", "Importing shader / pipeline cache…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = bakim::onbellek_aktar(&secilen, &hedef);
+        ana(&z, move |ui| {
+            match r {
+                Ok((n, b)) => {
+                    ui.set_bildirim(
+                        t!(
+                            "Önbellek aktarıldı: {} dosya ({}). Sonraki açılışta daha az shader beklersin.",
+                            "Cache imported: {} files ({}). Less shader compiling on next launch.",
+                            n,
+                            sistem::gb(b)
+                        )
+                        .into(),
+                    );
+                    kontrol_baslat(&ui);
+                }
+                Err(e) => ui.set_bildirim(e.into()),
+            }
+        });
+    });
+}
+
+fn eski_kurulum_yenile(ui: &AppWindow, ac_pencere: bool) {
+    let aktif = durum().borrow().paket.as_ref().map(|p| p.dir.clone());
+    if ac_pencere {
+        ui.set_eski_araniyor(true);
+        ui.set_eski_mesaj("".into());
+        ui.set_eski_pencere(true);
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let liste = bakim::eski_kurulumlar(aktif.as_deref());
+        ana(&z, move |ui| {
+            let toplam: u64 = liste.iter().map(|e| e.boyut).sum();
+            ui.set_eski_sayi(liste.len() as i32);
+            ui.set_eski_boyut(sistem::gb(toplam).into());
+            let satirlar: Vec<KayitSatir> = liste
+                .iter()
+                .map(|e| KayitSatir {
+                    ad: format!("{} · {}", e.ad, sistem::gb(e.boyut)).into(),
+                    ayrinti: kisalt(&e.yol).into(),
+                    yedek: e.zip,
+                })
+                .collect();
+            durum().borrow_mut().eski_kurulumlar = liste;
+            ui.set_eski_satirlar(model(satirlar));
+            ui.set_eski_araniyor(false);
+        });
+    });
+}
+
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
     let Some((dir, loglar, ortam)) = d.borrow().paket.as_ref().map(|p| {
@@ -2841,6 +3048,7 @@ fn main() -> Result<(), slint::PlatformError> {
         derleme_tepe: 0,
         adaylar: Vec::new(),
         kayit_yollar: Vec::new(),
+        eski_kurulumlar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
         tus_bekliyor: false,
@@ -2997,6 +3205,14 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         } else if id == "heap" {
             heap_ayarla();
+        } else if id == "hags" {
+            let _ = Command::new("explorer").arg("ms-settings:display-advancedgraphics").spawn();
+            ui.set_bildirim(t!("Windows Grafik Ayarları açıldı: Donanım hızlandırmalı GPU zamanlamasını açıp bilgisayarı yeniden başlat.", "Opened Windows Graphics Settings: turn on Hardware-accelerated GPU scheduling and restart your PC.").into());
+            return;
+        } else if id == "sanal" {
+            let _ = Command::new("SystemPropertiesPerformance.exe").spawn();
+            ui.set_bildirim(t!("Performans Seçenekleri açıldı: Gelişmiş → Sanal Bellek → Sistem tarafından yönetilen boyut seç.", "Opened Performance Options: Advanced → Virtual Memory → System managed size.").into());
+            return;
         } else if id == "guc" {
             if sistem::guc_yukselt() {
                 ui.set_bildirim(t!("Güç modu yükseltildi (En iyi performans).", "Power mode raised (Best performance).").into());
@@ -3062,6 +3278,8 @@ fn main() -> Result<(), slint::PlatformError> {
             1 => {
                 sistem_yaz(&ui, &dd);
                 ram_yaz(&ui);
+                drop(dd);
+                eski_kurulum_yenile(&ui, false);
             }
             2 => grafik_yaz(&ui, &dd),
             3 => tus_yaz(&ui, &dd),
@@ -3176,8 +3394,36 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    // ---------- Sistem, güncellemeler
+    // ---------- Sistem, güncellemeler & bakım
     bagla!(on_optimize, |ui| { optimize(&ui); });
+    bagla!(on_adimlar_kapat, |ui| { ui.set_adimlar(model(vec![])); });
+    bagla!(on_onbellek_aktar, |ui| { onbellek_aktar_ac(&ui); });
+    bagla!(on_eski_temizlik_ac, |ui| { eski_kurulum_yenile(&ui, true); });
+    bagla!(on_eski_klasor_ac, |_ui, i| {
+        if let Some(e) = durum().borrow().eski_kurulumlar.get(i as usize) {
+            if e.zip {
+                let _ = Command::new("explorer").arg(format!("/select,{}", e.yol.display())).spawn();
+            } else {
+                let _ = Command::new("explorer").arg(&e.yol).spawn();
+            }
+        }
+    });
+    bagla!(on_eski_sil, |ui, i| {
+        let (yol, aktif) = {
+            let d = durum();
+            let dd = d.borrow();
+            let Some(e) = dd.eski_kurulumlar.get(i as usize) else { return };
+            (e.yol.clone(), dd.paket.as_ref().map(|p| p.dir.clone()))
+        };
+        match bakim::eski_kurulum_sil(&yol, aktif.as_deref()) {
+            Ok(b) => {
+                ui.set_eski_mesaj(t!("Silindi: {} yer açıldı.", "Deleted: freed {}.", sistem::gb(b)).into());
+                eski_kurulum_yenile(&ui, false);
+                kontrol_baslat(&ui);
+            }
+            Err(e) => ui.set_eski_mesaj(e.into()),
+        }
+    });
     bagla!(on_kontrol_yenile, |ui| {
         kontrol_baslat(&ui);
         ram_yaz(&ui);
@@ -3199,6 +3445,7 @@ fn main() -> Result<(), slint::PlatformError> {
     bagla!(on_rampa_yeniden, |ui| { rampa_yeniden(&ui); });
     bagla!(on_larp_guncelle, |ui| { larp_guncelle(&ui); });
     bagla!(on_paket_hazirla, |ui| { paket_hazirla(&ui); });
+    bagla!(on_teshis_kopyala, |ui| { teshis_kopyala(&ui); });
 
     // ---------- MFG Unlocker
     bagla!(on_mfg_kur, |ui| { mfg_kur(&ui); });
@@ -3318,6 +3565,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     bagla!(on_mod_kur, |ui, id| { topluluk_mod_kur(&ui, id.to_string()); });
     bagla!(on_mod_kaldir, |ui, id| { topluluk_mod_kaldir(&ui, id.to_string()); });
+    bagla!(on_mod_ac_kapa, |ui, id, acik| { topluluk_mod_ac_kapa(&ui, id.to_string(), acik); });
+    bagla!(on_mod_ayar_ac, |ui, id| { topluluk_mod_ayar_ac(&ui, id.to_string()); });
     bagla!(on_mod_github, |_ui, id| {
         if let Some(t) = modlar::bul(id.as_str()) {
             let _ = Command::new("explorer").arg(format!("https://github.com/{}", t.repo)).spawn();

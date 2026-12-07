@@ -148,8 +148,21 @@ impl Paket {
         self.dir.join("bin").join("larp.exe")
     }
 
-    /// NVIDIA shader heap: `larp.exe nv-profile` -> `profile "larp", shader heap 1024 MiB (0x40000000)`
+    /// NVIDIA shader heap:
+    /// - Gimzzy (`bin\nvidia-profile.ps1` varsa): `-Status` 0 dönerse `1 GB` ayarlıdır.
+    /// - Resmi larp: `larp.exe nv-profile` -> `profile "larp", shader heap 1024 MiB (0x40000000)`.
     pub fn shader_heap(&self) -> Option<String> {
+        let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
+        if ps1.is_file() {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&ps1)
+                .arg("-Status");
+            #[cfg(windows)]
+            c.creation_flags(CREATE_NO_WINDOW);
+            let o = c.output().ok()?;
+            return o.status.success().then(|| "1 GB".into());
+        }
         let mut c = Command::new(self.larp_exe());
         c.arg("nv-profile");
         #[cfg(windows)]
@@ -162,6 +175,24 @@ impl Paket {
         let i = s.find("shader heap ")? + "shader heap ".len();
         let mb: u32 = s[i..].split_whitespace().next()?.parse().ok()?;
         Some(if mb % 1024 == 0 { format!("{} GB", mb / 1024) } else { format!("{mb} MB") })
+    }
+
+    /// NVIDIA shader heap'i 1024 MB yapar (Windows UAC yönetici izni sorar).
+    /// Gimzzy'de `bin\nvidia-profile.ps1`, resmi larp'ta `larp.exe nv-profile --mb 1024` çalıştırır.
+    pub fn shader_heap_ayarla(&self) {
+        let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
+        let cmd = if ps1.is_file() {
+            let p = ps1.display().to_string().replace('\'', "''");
+            format!("Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"{p}\"' -Verb RunAs -Wait")
+        } else {
+            let exe = self.larp_exe().display().to_string().replace('\'', "''");
+            format!("Start-Process -FilePath '{exe}' -ArgumentList 'nv-profile','--mb','1024' -Verb RunAs -Wait")
+        };
+        let mut c = Command::new("powershell");
+        c.args(["-NoProfile", "-Command", &cmd]);
+        #[cfg(windows)]
+        c.creation_flags(CREATE_NO_WINDOW);
+        let _ = c.status();
     }
 }
 
