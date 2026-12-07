@@ -5,7 +5,7 @@ import { T, Kart, Tus, SayfaBaslik, BuyukTus, Kutu, Durum-Simge } from "ortak.sl
 // önem: 2 büyük etken, 1 olası etken, 0 bilgi
 export struct NedenSatir { onem: int, baslik: string, aciklama: string, tus: string, tus-id: string }
 
-export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string }
+export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string, build: string }
 
 export component RaporSayfa inherits Rectangle {
     in property <bool> gorun;
@@ -29,7 +29,7 @@ export component RaporSayfa inherits Rectangle {
         property <float> en-yuksek: 60;
         if oturumlar.length == 0: Text {
             x: 20px; y: 80px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 14px;
-            text: @tr("Henüz oturum yok. Rampa'dan Oyna'ya basıp oynadığın her oyun burada bir satır olur: ne kadar oynadın, ortalama kaç fps aldın, kaç kez dondu, hangi ayarla.");
+            text: @tr("Henüz ölçüm yok. Rampa'dan Oyna'ya basıp açık dünyada en az bir dakika oynadığın her oturum burada bir satır olur: hangi build, hangi ayar, ortalama kaç fps, kaç kez dondu. Menü ve iç mekânlar sayılmaz, yalnız açık dünya: build'leri böyle karşılaştırırsın.");
         }
         // grafik: son 24 oturumun ortalama fps'i (soldan eskiye → sağda en yeni)
         if oturumlar.length > 0: g := Rectangle {
@@ -55,8 +55,8 @@ export component RaporSayfa inherits Rectangle {
         // tablo başlığı
         if oturumlar.length > 0: Rectangle {
             x: 20px; y: 244px; width: parent.width - 40px; height: 24px;
-            for h[i] in [@tr("TARİH"), @tr("SÜRE"), @tr("ORT. FPS"), @tr("DONMA"), @tr("AYAR"), @tr("KONSOL")]: Text {
-                x: [0, 150, 250, 370, 470, 640][i] * 1px; text: h; color: #6f6388; font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px;
+            for h[i] in [@tr("TARİH"), @tr("SÜRE"), @tr("DÜNYA FPS"), @tr("DONMA"), @tr("AYAR"), @tr("BUILD"), @tr("KONSOL")]: Text {
+                x: [0, 115, 195, 300, 380, 510, 655][i] * 1px; text: h; color: #6f6388; font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px;
                 vertical-alignment: center; }
         }
         for o[i] in oturumlar: Rectangle {
@@ -65,11 +65,12 @@ export component RaporSayfa inherits Rectangle {
             opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 300ms + i * 40ms; }
             border-radius: 7px; background: Math.mod(i, 2) == 0 ? #ffffff05 : transparent;
             Text { x: 8px; text: o.tarih; color: #e6dcf5; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 150px; text: o.sure; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 250px; text: round(o.fps); color: white; font-family: T.sayi; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-            Text { x: 370px; text: o.donma; color: o.donma > 0 ? T.amber : T.soluk; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 470px; text: o.ayar; color: T.pembe-acik; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 640px; text: o.konsol; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 115px; text: o.sure; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 195px; text: round(o.fps); color: white; font-family: T.sayi; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+            Text { x: 300px; text: o.donma; color: o.donma > 0 ? T.amber : T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 380px; width: 125px; text: o.ayar; color: T.pembe-acik; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+            Text { x: 510px; width: 140px; text: o.build; color: #e6dcf5; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+            Text { x: 655px; text: o.konsol; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
         }
     }
 

@@ -18,9 +18,15 @@ pub struct Kayit {
     pub onayar: String,
     pub series_x: bool,
     pub larp: String,
-    /// Oturumdaki kare üretimi çarpanı (1 kapalı, 2 = 2x …). `ort_fps` bununla bölünmüş gerçek kare hızıdır
-    /// (log ekrana gelen kareleri sayar). 0: eski kayıt, çarpan bilinmiyor (tahmine katılmaz).
+    /// Oturumdaki kare üretimi çarpanı (1 kapalı, 2 = 2x …), bilgi için. `ort_fps` zaten oyunun kendi kare
+    /// hızıdır (larp üretilen kareleri saymaz). 0: eski kayıt, bilinmiyor.
     pub fg: f32,
+}
+
+/// Açık dünyada ölçülmüş kayıt mı (Rapor ve tahmin yalnız bunları sayar). Eski sürümler 500 çizimden
+/// sayıyordu: menü/iç mekân ağırlıklı o oturumlar şişik fps taşır.
+pub fn olcum_mu(k: &Kayit) -> bool {
+    k.cizim as f32 >= crate::rapor::DUNYA_CIZIM && k.ort_fps > 0.0
 }
 
 fn dosya() -> Option<PathBuf> {
@@ -75,9 +81,9 @@ pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp
     if !o.var || o.dunya_dk < 1 || o.dunya_fps <= 0.0 {
         return None;
     }
-    // log ekrana gelen kareleri sayar: kare üretimi açıkken (2x, 3x …) gerçek kare hızı bölünerek bulunur
+    // larp'ın fps'i oyunun kendi kareleri (kare üretimi sayılmaz, 07.12 logla doğrulandı): bölünmez
     let fg = fg.max(1.0);
-    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps / fg, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
+    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
                     onayar: onayar.into(), series_x, larp: larp.into(), fg };
     if let Some(d) = yol.parent() {
         let _ = fs::create_dir_all(d);
@@ -159,7 +165,8 @@ mod test {
         let yol = d.join("oturumlar.tsv");
         let k = kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6", 3.0).expect("ilk kayıt");
         assert_eq!(k.dakika, 3);
-        assert!((k.ort_fps - 10.0).abs() < 0.01, "3x kare üretimiyle 30 görünen = 10 gerçek");
+        assert!((k.ort_fps - 30.0).abs() < 0.01, "larp oyunun karesini sayar: kare üretimi açıkken de 30");
+        assert!(olcum_mu(&k));
         assert_eq!(k.fg, 3.0);
         assert!(kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6", 1.0).is_none(), "aynı log ikinci kez sayılmaz");
         let g = oku_yol(&yol);
@@ -170,6 +177,8 @@ mod test {
         // eski 9 sütunlu satır: çarpan bilinmiyor
         let eski = ayristir("1\t5\t56.0\t0\t0\t5000\tPatates\ts\tv1.1.12").unwrap();
         assert_eq!(eski.fg, 0.0);
+        let menu = ayristir("1\t5\t59.5\t0\t0\t17\tPatates\ts\tv1.1.12").unwrap();
+        assert!(!olcum_mu(&menu), "menüde geçen oturum ölçüm değil");
         let _ = fs::remove_dir_all(d);
     }
 

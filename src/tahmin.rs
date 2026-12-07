@@ -83,11 +83,9 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     let agirlik = |j: usize| ONAYAR[j].agirlik;
     // 1) kendi ölçümün: bu ayarla ≥3 dk oynanmış oturumların ortalaması
     let olcum = |j: usize| {
-        // kare üretimi çarpanı bilinmeyen eski kayıtlar sayılmaz: ekrana gelen kareyi saydıkları için şişik
         let o: Vec<&Kayit> = gecmis.iter().filter(|k| k.onayar == ONAYAR[j].ad && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x
-            && k.fg > 0.0
-            // eski kayıtlar: menüde/derlemede geçen oturum (birkaç çizim/kare) ölçüm değil
-            && k.cizim >= 500).collect();
+            // yalnız açık dünya ölçümü: menü/iç mekân ağırlıklı (eski) kayıt şişik fps verir
+            && crate::gecmis::olcum_mu(k)).collect();
         (!o.is_empty()).then(|| (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32, o.len()))
     };
     let mut not = String::new();
@@ -325,8 +323,8 @@ mod test {
         // kısa oturum sayılmaz
         let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, cizim: 5000, fg: 1.0, ..Default::default() }];
         assert!(!hesapla(&bizimki(), 1, false, 60.0, &kisa).olculen);
-        // çarpanı bilinmeyen eski kayıt (06.12'nin 3x ile 56 görünen ölçümü) sayılmaz
-        let eski = vec![Kayit { onayar: "Patates".into(), dakika: 20, ort_fps: 56.0, cizim: 6000, ..Default::default() }];
+        // menü/iç mekân ağırlıklı eski kayıt (06.12'nin 56 fps'i, 582 çizim) sayılmaz
+        let eski = vec![Kayit { onayar: "Patates".into(), dakika: 20, ort_fps: 56.0, cizim: 582, ..Default::default() }];
         assert!(!hesapla(&bizimki(), 0, false, 60.0, &eski).olculen);
     }
 

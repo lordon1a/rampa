@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;width:1600px;height:900px;overflow:hidden;background:#0c0613;font-family:"Segoe UI",sans-serif;color:#fff}
+  .sahne{position:absolute;inset:0;display:none;overflow:hidden;
+    background:radial-gradient(ellipse 70% 60% at 70% 105%,#ff3d7840 0%,transparent 60%),
+               radial-gradient(ellipse 50% 50% at 10% 0%,#7b3cff30 0%,transparent 60%),#0c0613}
+  .sahne.acik{display:block}
+  /* synthwave zemin */
+  .zemin{position:absolute;left:-20%;right:-20%;bottom:-40px;height:330px;transform:perspective(420px) rotateX(62deg);transform-origin:bottom;
+    background-image:linear-gradient(#ff3d7855 2px,transparent 2px),linear-gradient(90deg,#ff3d7855 2px,transparent 2px);background-size:80px 60px;
+    mask-image:linear-gradient(to top,#000 10%,transparent 90%)}
+  .ekran{position:absolute;border-radius:18px;overflow:hidden;box-shadow:0 40px 90px #000c,0 0 0 1px #ffffff1f,0 0 80px #ff3d7826}
+  .ekran img{display:block;width:100%}
+  .etiket{font-family:Bahnschrift;font-weight:600;letter-spacing:5px;font-size:20px;color:#ff8ab4;text-transform:uppercase}
+  .baslik{font-family:Bahnschrift;font-weight:700;font-stretch:condensed;line-height:.92;text-transform:uppercase;
+    background:linear-gradient(180deg,#fff 0%,#ffd2e2 45%,#ff9a62 75%,#ff3d78 100%);-webkit-background-clip:text;color:transparent;
+    filter:drop-shadow(0 6px 0 #5b123399);padding-top:.12em}
+  .madde{display:flex;gap:16px;align-items:center;font-size:27px;color:#eadff7;margin:15px 0}
+  .madde b{color:#fff}
+  .nokta{width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,#ff3d78,#ff9a40);box-shadow:0 0 14px #ff3d78;flex:none}
+  .logo{position:absolute;display:flex;align-items:center;gap:14px;font-family:Bahnschrift;font-weight:700;font-size:30px;letter-spacing:6px}
+  .logo i{width:9px;height:34px;background:linear-gradient(#ff8a5c,#ff3d78);transform:skewX(-22deg);border-radius:2px}
+  .alt{position:absolute;font-size:20px;color:#a99bc4;letter-spacing:.5px}
+  .rozet{display:inline-block;padding:8px 18px;border-radius:30px;background:#ff3d7826;border:1px solid #ff6a9a88;color:#ffb3cd;font-size:20px;font-weight:600;letter-spacing:1px}
+</style></head><body>
+
+<!-- 1: kapak -->
+<div class="sahne" id="s1">
+  <div class="zemin"></div>
+  <div class="ekran" style="left:-60px;top:110px;width:1060px;transform:perspective(1800px) rotateY(9deg)"><img src="../tanitim_derleme.png"><div style="position:absolute;left:69.5%;top:33.4%;width:28%;height:4.6%;backdrop-filter:blur(7px);background:#1a1026aa;border-radius:6px"></div></div>
+  <div style="position:absolute;left:820px;top:0;bottom:0;right:0;background:linear-gradient(90deg,#0c061300 0,#0c0613f2 90px,#0c0613 100%)"></div>
+  <div style="position:absolute;left:930px;top:120px;width:620px">
+    <div class="etiket">larp için Türkçe başlatıcı</div>
+    <div class="baslik" style="font-size:112px;margin:20px 0 34px">ini dosyası<br>kurcalamak<br>bitti.</div>
+    <div class="madde"><span class="nokta"></span><span>larp'ı ve oyunu <b>kendisi bulur</b></span></div>
+    <div class="madde"><span class="nokta"></span><span><b>Bu PC kaldırır mı</b>, kaç fps: söyler</span></div>
+    <div class="madde"><span class="nokta"></span><span><b>Tek tıkla ayar</b>, Patates'ten Ultra'ya</span></div>
+    <div class="madde"><span class="nokta"></span><span><b>Kendini günceller</b>, oyun açıkken dokunmaz</span></div>
+  </div>
+  <div class="logo" style="left:930px;bottom:56px"><i></i>RAMPA</div>
+  <div class="alt" style="left:1150px;bottom:62px">ücretsiz · github.com/lordon1a/rampa-surumler</div>
+</div>
+
+<!-- 2: grafik -->
+<div class="sahne" id="s2">
+  <div class="zemin"></div>
+  <div style="position:absolute;left:80px;top:70px;width:1440px;display:flex;justify-content:space-between;align-items:flex-end">
+    <div><div class="etiket">Grafik</div><div class="baslik" style="font-size:72px;margin-top:10px">Açmadan önce kaç fps alacağını gör.</div></div>
+  </div>
+  <div class="ekran" style="left:190px;top:230px;width:1220px"><img src="../tanitim_s2.png"></div>
+</div>
+
+<!-- 3: paket seçici -->
+<div class="sahne" id="s3">
+  <div class="zemin"></div>
+  <div style="position:absolute;left:80px;top:70px;width:1440px">
+    <div class="etiket">CFN, Gimzzy, hepsi</div><div class="baslik" style="font-size:72px;margin-top:10px">Derlenmiş shader'ın boşa gitmez.</div>
+  </div>
+  <div class="ekran" style="left:190px;top:230px;width:1220px"><img src="../ekran_secici.png"><div style="position:absolute;left:83%;top:33.6%;width:14%;height:4.4%;backdrop-filter:blur(6px);border-radius:6px"></div></div>
+</div>
+
+<!-- 4: sistem kararı -->
+<div class="sahne" id="s4">
+  <div class="zemin"></div>
+  <div style="position:absolute;left:80px;top:70px;width:1440px">
+    <div class="etiket">Sistem</div><div class="baslik" style="font-size:72px;margin-top:10px">"Bu PC kaldırır mı?" sorusuna tek cümle.</div>
+  </div>
+  <div class="ekran" style="left:150px;top:250px;width:1300px;height:560px">
+    <img src="../tanitim_s1.png" style="width:2080px;margin:-98px 0 0 0">
+  </div>
+</div>
+
+<script>
+  const n = new URLSearchParams(location.search).get('n') || '1';
+  document.getElementById('s' + n).classList.add('acik');
+</script>
+</body></html>

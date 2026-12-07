@@ -805,3 +805,12 @@ msgstr "In game, Backspace opens the mod's menu: pick 2x-6x there. Keep frame ge
 
 msgid "HelixSR yalnız resmi larp paketiyle denendi; Gimzzy'de denenmediği için kapalı. Gimzzy'de RTX 20/30 için soldaki MFG Unlocker'ı kullan."
 msgstr "HelixSR was only tested with the official larp package; it's off on Gimzzy because it's untested there. On Gimzzy, use MFG Unlocker on the left for RTX 20/30."
+
+msgid "Henüz ölçüm yok. Rampa'dan Oyna'ya basıp açık dünyada en az bir dakika oynadığın her oturum burada bir satır olur: hangi build, hangi ayar, ortalama kaç fps, kaç kez dondu. Menü ve iç mekânlar sayılmaz, yalnız açık dünya: build'leri böyle karşılaştırırsın."
+msgstr "No measurements yet. Every session where you press Play in Rampa and spend at least a minute in the open world becomes a row here: which build, which preset, average fps, how many freezes. Menus and interiors don't count, only the open world: that's how you compare builds."
+
+msgid "DÜNYA FPS"
+msgstr "WORLD FPS"
+
+msgid "BUILD"
+msgstr "BUILD"

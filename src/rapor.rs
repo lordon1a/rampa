@@ -22,12 +22,17 @@ pub struct Oturum {
     pub en_cok_derleme: u32,
     /// "no frame begun" takılmaları (oyun saniyelerce kare başlatmadı)
     pub takilma: u32,
-    /// yalnız oyun dünyasında, shader hazırlanmazken geçen pencereler (≥ 500 çizim/kare, derleme yok):
-    /// tahmin bunlarla yapılır; menü ve ilk açılış derlemesi 60 fps sabit gösterir, ölçüm sayılmaz
+    /// yalnız açık dünyada, shader hazırlanmazken geçen pencereler (≥ DUNYA_CIZIM çizim/kare, derleme yok):
+    /// Rapor ve tahmin bunlarla yapılır. Menü (< 500 çizim) 60 fps sabit, iç mekân ve geçişler (500-1500)
+    /// dünyadan çok daha akıcı gösterir: ikisi de build karşılaştırmasını bozar, sayılmaz
     pub dunya_fps: f32,
     pub dunya_dk: u32,
     pub dunya_cizim: u32,
 }
+
+/// Açık dünya eşiği (kare başına çizim). 07.12 ölçümü, 3070 Ti Laptop: < 500 menü (60+ fps), 500-1500 iç
+/// mekân/geçiş (~27), ≥ 1500 açık dünya (16-25). larp'ın fps'i oyunun kendi kareleridir, kare üretimi sayılmaz.
+pub const DUNYA_CIZIM: f32 = 1500.0;
 
 /// "… without a host pipeline (38368 being made), …" → 38368
 fn hazirlanan(l: &str) -> Option<u32> {
@@ -104,7 +109,7 @@ pub fn oku_dosya(yol: &Path) -> Oturum {
         .filter(|i| derleme.get(**i).copied().unwrap_or(0) > 0 || (**i > 0 && derleme.get(**i - 1).copied().unwrap_or(0) > 0))
         .count() as u32;
     let dunya: Vec<usize> = (0..fps.len())
-        .filter(|i| fps[*i] >= 10.0 && cizim.get(*i).copied().unwrap_or(0.0) >= 500.0 && derleme.get(*i).copied().unwrap_or(0) == 0)
+        .filter(|i| fps[*i] >= 10.0 && cizim.get(*i).copied().unwrap_or(0.0) >= DUNYA_CIZIM && derleme.get(*i).copied().unwrap_or(0) == 0)
         .collect();
     let ort_i = |v: &[f32]| if dunya.is_empty() { 0.0 } else { dunya.iter().map(|i| v.get(*i).copied().unwrap_or(0.0)).sum::<f32>() / dunya.len() as f32 };
     Oturum {

@@ -1,12 +1,24 @@
 # Rampa — STATUS
 
+## v0.3.12 (07.12) — Yiğit: Rapor'da 60 fps'li yerler sayılmasın (build başına fps testi), MFG "0x87", simgeler
+- Rapor/tahmin yalnız açık dünya: rapor::DUNYA_CIZIM = 1500 çizim/kare (eski 500). Ölçüm (3070 Ti Laptop, Gimzzy
+  ve v1.1.10 logları): < 500 menü 60+ fps, 500-1500 iç mekân/geçiş ~27, ≥ 1500 açık dünya 16-25. gecmis::olcum_mu
+  (cizim ≥ 1500) Rapor satırlarını, özetini, grafiğini ve tahmini süzer; eski menü kayıtları (60/60/47/56) gizlendi.
+  Rapor'a BUILD sütunu (Kayit.larp), başlık "DÜNYA FPS". Son oturum kartı dunya_fps gösterir.
+- v0.3.11'in YANLIŞI geri alındı: larp host fps'i oyunun kendi kareleri, kare üretimi sayılmaz (2x açıkken dünya
+  15-35 göründü). ort_fps artık bölünmez; fg sütunu yalnız bilgi. 06.12'nin 56'sı FG değil 582 çizimlik iç mekândı.
+- Gimzzy MFG Unlocker menü tuşu F24 (135) → F7 (118): mod adı olmayan tuşu "0x87 tuşuna basın" diye gösteriyordu;
+  larp'ın kendisi de "F7 opens its menu" der. settings.ini'de kalan eski `keyboard_prompts` satırı silinir.
+- KANITLANMADI: Gimzzy 3 klavye simgeleri. Rampa key_icons=on ve LARP_KEY_ICONS=on veriyor (play.log "fixed by the
+  environment: key_icons=on"), ama 07.12 06:26 oturumunda larp'ın prompts kancası hiç log yazmadı ("prompts: ..."
+  satırı yok), başlık ekranı Xbox simgeli. Kanca larp'ın içinde; dünyaya girince log tekrar bakılacak.
+
 ## v0.3.11 (07.12) — Yiğit: hazır ayar önerisi yanlış, Gimzzy'de Xbox tuşları, fps 15-20
 - Öneri tavanı (tahmin::tavan): kart belleği <5.5 GB → Patates, <9.5 → Performans, <11.5 → Dengeli, <15.5 → Kalite;
   RAM <13 → Patates, <30 → Performans. Kök: öneri yalnız fps'e bakıyordu, 3x kare üretimiyle ölçülen 56 fps'i
   ölçekleyip 8 GB / 16 GB bilgisayara Kalite öneriyordu. Hazır ayar açıklamaları ve gerekçe satırları aynı eşiklerde.
   Tavan üstündeki ayarda uyarı + %15 düşük tahmin.
-- fps: log ekrana gelen kareyi sayıyor (FG dahil). oturumlar.tsv'ye 10. sütun "fg" (settings.ini frame_generation
-  çarpanı); ort_fps artık gerçek kare hızı (görünen / çarpan). Çarpanı olmayan eski kayıtlar tahmine katılmaz.
+- (YANLIŞTI, v0.3.12'de geri alındı) fps'i kare üretimi çarpanına bölme. oturumlar.tsv'ye 10. sütun "fg" kaldı.
   Dayanak 24 → 17.5 (Yiğit: bizim bilgisayar Patates'te 15-20).
 - Gimzzy 3 tuş simgeleri: ayar adı `key_icons` / LARP_KEY_ICONS (log: "unknown key `keyboard_prompts`"). Rampa
   larp.exe'de LARP_KEY_ICONS varsa yeni adları verir, yoksa Gimzzy 2'nin eskilerini.

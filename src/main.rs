@@ -345,7 +345,8 @@ fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
     if !o.var {
         return;
     }
-    ui.set_o_fps(o.ort_fps);
+    // açık dünyaya girildiyse onun fps'i; menüde kalındıysa tüm oturumunki
+    ui.set_o_fps(if o.dunya_fps > 0.0 { o.dunya_fps } else { o.ort_fps });
     ui.set_o_donma(o.donma as i32);
     ui.set_o_cizim(o.cizim as i32);
     ui.set_o_sure(t!("{} dk", "{} min", o.dakika).into());
@@ -671,8 +672,10 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
 }
 
 fn rapor_yaz(ui: &AppWindow, d: &Durum) {
-    let satirlar: Vec<OturumSatir> = d
-        .gecmis
+    // yalnız açık dünyada ölçülmüş oturumlar: menü ve iç mekân ağırlıklı eski kayıtlar 60 fps'e yakın görünür,
+    // build karşılaştırmasını bozar
+    let olcum: Vec<&gecmis::Kayit> = d.gecmis.iter().filter(|k| gecmis::olcum_mu(k)).collect();
+    let satirlar: Vec<OturumSatir> = olcum
         .iter()
         .rev()
         .map(|k| OturumSatir {
@@ -682,16 +685,18 @@ fn rapor_yaz(ui: &AppWindow, d: &Durum) {
             donma: k.donma as i32,
             ayar: kayitli_onayar(&k.onayar).into(),
             konsol: if k.series_x { "Series X" } else { "Series S" }.into(),
+            build: if k.larp.is_empty() { "?".into() } else { k.larp.clone().into() },
         })
         .collect();
     ui.set_oturumlar(model(satirlar));
-    if d.gecmis.is_empty() {
+    if olcum.is_empty() {
         ui.set_rapor_ozet("".into());
     } else {
-        let dk: u32 = d.gecmis.iter().map(|k| k.dakika).sum();
-        let fps = d.gecmis.iter().map(|k| k.ort_fps * k.dakika as f32).sum::<f32>() / dk.max(1) as f32;
-        ui.set_rapor_ozet(t!("{} oturum · {} sa {} dk · ort. {:.0} fps", "{} sessions · {} h {} min · avg {:.0} fps",
-                             d.gecmis.len(), dk / 60, dk % 60, fps).into());
+        let dk: u32 = olcum.iter().map(|k| k.dakika).sum();
+        let fps = olcum.iter().map(|k| k.ort_fps * k.dakika as f32).sum::<f32>() / dk.max(1) as f32;
+        let sure = if dk < 60 { t!("{} dk", "{} min", dk) } else { t!("{} sa {} dk", "{} h {} min", dk / 60, dk % 60) };
+        ui.set_rapor_ozet(t!("{} oturum · açık dünyada {} · ort. {:.0} fps", "{} sessions · {} in the open world · avg {:.0} fps",
+                             olcum.len(), sure, fps).into());
     }
     ui.set_son_cikis(d.son_cikis.clone().into());
     teshis_yaz(ui, d);

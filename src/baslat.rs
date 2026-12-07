@@ -206,6 +206,16 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
     if crate::grafik::deger(&dosya, anahtar) != istenen && dosya.is_file() {
         let _ = crate::grafik::yaz(&dosya, &[("picture", anahtar, istenen.to_string())]);
     }
+    // Gimzzy 3'te eski ad kalırsa larp her açılışta "unknown key" uyarısı yazar: satırı sil
+    if anahtar == "key_icons" {
+        if let Ok(m) = fs::read_to_string(&dosya) {
+            let eski = |l: &str| l.trim_start().split('=').next().unwrap_or("").trim() == "keyboard_prompts";
+            if m.lines().any(eski) {
+                let temiz: String = m.split_inclusive('\n').filter(|l| !eski(l)).collect();
+                let _ = fs::write(&dosya, temiz);
+            }
+        }
+    }
 }
 
 /// Klavye tuş simgelerinin adları (settings.ini anahtarı, ortam değişkeni): Gimzzy 3 "key_icons" /
@@ -215,7 +225,8 @@ fn gimzzy_simge_adlari(bin: &Path) -> (&'static str, &'static str) {
     if yeni { ("key_icons", "LARP_KEY_ICONS") } else { ("keyboard_prompts", "LARP_KEY_PROMPTS") }
 }
 
-/// Gimzzy MFG'li paket: modun kendi menüsü kapalı (ToggleKey=135, F24), kare üretimi F10'dan.
+/// Gimzzy MFG'li paket: modun menü tuşu F7 (larp'ın kendisi de F7 der; eski Rampa F24 yazıyordu, mod onu
+/// "0x87 tuşuna basın" diye gösteriyordu), ilk açılışta menü kendiliğinden açılmaz.
 pub fn gimzzy_mfg_menu(p: &Paket) -> std::io::Result<()> {
     let bin = p.dir.join("bin");
     if !p.gimzzy() || !crate::mfg::dll_yolu(&bin).is_file() {
@@ -239,7 +250,7 @@ pub fn gimzzy_mfg_menu(p: &Paket) -> std::io::Result<()> {
         out += &l;
         out += "\r\n";
         if l == "[Overlay]" {
-            out += "ToggleKey=135\r\nFirstLaunchMenuShown=1\r\n";
+            out += "ToggleKey=118\r\nFirstLaunchMenuShown=1\r\n";
         }
     }
     fs::write(ui, out)
@@ -650,6 +661,8 @@ x = default
         fs::write(&exe, b"MZ...LARP_MEMORY_SAVERkey_iconsKeyboard icons...LARP_KEY_ICONSreflex").unwrap();
         gimzzy_tus_simgesi(&p, &Ayar::default(), &s);
         assert_eq!(crate::grafik::deger(&ini, "key_icons"), "on");
+        assert!(!fs::read_to_string(&ini).unwrap().contains("keyboard_prompts"), "eski ad silinir (unknown key uyarısı)");
+        assert!(fs::read_to_string(&ini).unwrap().contains("x = default"), "diğer satırlar kalır");
         let o4 = larp_ortam(&p, &Ayar::default(), &s);
         assert!(o4.iter().any(|(k, v)| k == "LARP_KEY_ICONS" && v == "on"));
         assert!(o4.iter().all(|(k, _)| k != "LARP_KEY_PROMPTS"));
@@ -661,7 +674,7 @@ Scale=1
 ").unwrap();
         gimzzy_mfg_menu(&p).unwrap();
         let ui = fs::read_to_string(d.join("bin").join("RTX40MFG-UI.ini")).unwrap();
-        assert_eq!(ui, "[Overlay]\r\nToggleKey=135\r\nFirstLaunchMenuShown=1\r\nScale=1\r\n");
+        assert_eq!(ui, "[Overlay]\r\nToggleKey=118\r\nFirstLaunchMenuShown=1\r\nScale=1\r\n");
         std::env::remove_var("RAMPA_GIMZZY_EV");
         let _ = fs::remove_dir_all(d);
     }
