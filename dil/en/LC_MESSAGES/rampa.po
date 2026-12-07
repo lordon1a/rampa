@@ -1054,3 +1054,9 @@ msgstr "for 8 GB"
 
 msgid "Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor."
 msgstr "Not in Gimzzy: its keyboard runs on its own bindings.ini layout."
+
+msgid "HAZIR AYAR İSTERSEN {} UYGUN, ÇÜNKÜ:"
+msgstr "IF YOU WANT A PRESET, {} FITS BECAUSE:"
+
+msgid "En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."
+msgstr "The most stable: the game's own settings, Rampa leaves them alone."

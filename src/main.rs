@@ -1116,7 +1116,8 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
                 fps: fps_metin(&t).into(),
                 aralik: format!("{:.0}–{:.0} fps", t.alt, t.ust).into(),
                 olculen: t.olculen,
-                oneri: i == oneri,
+                // önerilen: Klasik (hazır ayarlardan hiçbiri)
+                oneri: false,
             }
         })
         .collect();
@@ -1128,7 +1129,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_tahmin_alt(match simdi {
         Some(i) if t.olculen => t!("{} · senin ölçümün ({} oturum)", "{} · your measurement ({} sessions)", onayar_gorunen(i), t.oturum_sayisi),
         Some(i) => t!("{} · yaklaşık {:.0}–{:.0} fps", "{} · about {:.0}–{:.0} fps", onayar_gorunen(i), t.alt, t.ust),
-        None => t!("Senin ayarın. Tahmin için bir hazır ayar seç (önerilen: {}).", "Your own settings. Pick a preset for an estimate (recommended: {}).", onayar_gorunen(oneri)),
+        None => t!("Klasik ya da senin ayarın. Tahmin için bir hazır ayar seç (donanımına uygun: {}).", "Classic or your own settings. Pick a preset for an estimate (fits your hardware: {}).", onayar_gorunen(oneri)),
     }.into());
     ui.set_tahmin_not(t.not.clone().into());
     let g = tahmin::gerekce(&h);
@@ -1823,20 +1824,8 @@ fn oyunu_baslat(ui: &AppWindow) {
             ui.set_bildirim(t!("Eski Rampa'nın yazdığı düşük görüş ayarları oyunun kendi değerine döndü.",
                                "Old low view-distance values written by an earlier Rampa were set back to the game's own.").into());
         }
-        // ilk açılış (settings.ini yok): bu bilgisayar için önerilen hazır ayar kendiliğinden yazılır,
-        // oyun "her şey varsayılan" (Series X kalitesi) ile açılmaz
-        if !dosya.exists() && dd.bilgi.is_some() {
-            let i = tahmin::oneri(&donanim(&dd), dd.ayar.series_x, kare_siniri(&dd), &dd.gecmis);
-            if p.gimzzy() {
-                let (isin, duzey) = secenek::gimzzy_onayar(i, grafik::ONAYAR.len());
-                let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", isin);
-                let _ = baslat::secenek_yaz(&p.dir, "graphics", duzey);
-            }
-            if grafik::onayar_yaz(&dosya, i, kart_turu(&dd), vram(&dd)).is_ok() {
-                ui.set_bildirim(t!("İlk açılış: bu bilgisayar için {} ayarı uygulandı (Grafik sekmesinden değişir).",
-                                   "First start: applied the {} preset for this PC (change it on the Graphics tab).", onayar_gorunen(i)).into());
-            }
-        }
+        // ilk açılış: Klasik (oyunun/larp'ın kendi ayarları) temel ayardır, en kararlısı (07.12, Yiğit).
+        // Rampa hazır ayar yazmaz; hazır ayarı oyuncu Grafik sekmesinden kendisi seçer.
         // F10'da kare üretimi taktı "Streamline" seçili ama Streamline'ın DLL'leri yok: larp FG'yi o oturum kapatır
         let bin = p.dir.join("bin");
         if grafik::deger(&dosya, "fg_backend") == "streamline" && !mfg::streamline_var(&bin)
@@ -2397,23 +2386,16 @@ fn optimize(ui: &AppWindow) {
         ana(&z, move |ui| {
             let d = durum();
             let dd = d.borrow_mut();
-            // 4) hazır ayar + çakışan ayar düzeltme (Gimzzy ışın izleme / grafik seviyesi dahil)
-            let i = oneri(&dd);
+            // 4) grafik: Klasik (oyunun kendi ayarları) temel ayar, en kararlısı (07.12, Yiğit) + çakışan ayar düzeltme
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
-                if p.gimzzy() {
-                    let (isin, duzey) = secenek::gimzzy_onayar(i, grafik::ONAYAR.len());
-                    let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", isin);
-                    let _ = baslat::secenek_yaz(&p.dir, "graphics", duzey);
-                }
-                if grafik::onayar_yaz(&dosya, i, kart_turu(&dd), vram(&dd)).is_ok() {
+                if grafik::yaz(&dosya, &grafik::klasik_degerleri()).is_ok() {
                     let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
                     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                     if !duz.is_empty() {
                         let _ = grafik::yaz(&dosya, &duz);
                     }
-                    let t = tahmin::hesapla(&donanim(&dd), i, dd.ayar.series_x, kare_siniri(&dd), &dd.gecmis);
-                    adim.push((0, t!("Hazır ayar: {} ({} fps bekleniyor)", "Preset: {} ({} fps expected)", onayar_gorunen(i), fps_metin(&t))));
+                    adim.push((0, t!("Grafik: Klasik (oyunun kendi ayarları, en kararlısı)", "Graphics: Classic (the game's own settings, the most stable)")));
                 }
                 // 5) kare üretimi / ölçekleyici: oyuncunun ve larp'ın kendi seçimi, kurulum dokunmaz
                 // 6) klavye/fare düzeni

@@ -1,5 +1,9 @@
 # Rampa — STATUS
 
+## v0.5.13 (07.12) — KLASİK TEMEL AYAR (Yiğit kararı: herkes için en kararlı)
+- İlk açılışta hazır ayar yazılmaz (oyunun kendi ayarları); "Sistemi hazırla" Klasik uygular (+ tutarlılık düzeltmesi). Grafik'te ÖNERİLEN rozeti Klasik'te; hazır ayar kartlarında yok. Gerekçe paneli "HAZIR AYAR İSTERSEN {} UYGUN". Takılma uyarısındaki "Önerilene geç" (hafif hazır ayar) değişmedi.
+- larp sürümleri: kararlı son v1.2.3 (07.12 04:27); sonrası yalnız AMD/Linux pre-release.
+
 ## v0.5.12 (07.12) — kayıt yedekleri toplam 4 GB
 - Kullanıcı (itsallgone): kayit-yedek 40 GB (büyük kayıt × 15 yedek). kayit::budama: en çok 15 ve toplam 4 GB, en yeni hep kalır. Test: buyuk_yedekler_boyut_sinirinda_budanir.
 
