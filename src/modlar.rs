@@ -170,8 +170,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "AMD, Intel ve NVIDIA kartlarda FSR 3.1/4, XeSS 2 ve DLSS arasında canlı geçiş + OptiFG ve Nukem kare üretimi (resmi OptiScaler).",
         aciklama_en: "Swap between FSR 3.1/4, XeSS 2 and DLSS live on AMD, Intel and NVIDIA + OptiFG & Nukem frame generation (official OptiScaler).",
-        uyari_tr: "Insert ile açılır. bin\\dxgi.dll kullandığı için HelixSR FG ve Menyoo DX12 ile aynı anda kurulmaz.",
-        uyari_en: "Opens with Insert. Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG or Menyoo DX12.",
+        uyari_tr: "Insert ile açılır. RTX 40/50 kartlarda larp zaten yerleşik DLSS + FG sunar (OptiScaler gerekmez). bin\\dxgi.dll kullandığı için HelixSR FG ve Menyoo DX12 ile aynı anda kurulmaz.",
+        uyari_en: "Opens with Insert. RTX 40/50 cards already have native DLSS + FG in larp (OptiScaler is not needed). Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG or Menyoo DX12.",
     },
     ModTanim {
         id: "delusionfix",

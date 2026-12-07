@@ -1,4 +1,4 @@
-//! larp'ı resmi GitHub sürümünden kurar ya da günceller (github.com/gamingwithhomie/larp, GPL-3.0).
+//! larp'ı resmi GitHub sürümünden kurar ya da günceller (github.com/larpcity/larp, GPL-3.0).
 //! Rampa larp dosyası barındırmaz; kullanıcı isteyince projenin kendi sürüm dosyasını indirir ve GitHub'ın
 //! verdiği SHA-256 özetiyle doğrular.
 //!
@@ -12,7 +12,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-pub const REPO: &str = "gamingwithhomie/larp";
+pub const REPO: &str = "larpcity/larp";
 
 /// Kurulu paket AMD sürümü mü (BUILD.txt: "larp v1.1.6 [Windows NVIDIA / Stable] …").
 pub fn amd_mi(paket_dir: &Path) -> Option<bool> {
@@ -36,9 +36,22 @@ pub fn sec(surumler: &[Surum], amd: bool, tur: &str) -> Option<(String, Varlik)>
     };
     let mut adaylar: Vec<(&Surum, &Varlik)> = surumler
         .iter()
+        .filter(|s| !s.draft)
         .filter_map(|s| s.assets.iter().find(|v| uyar(&v.name)).map(|v| (s, v)))
         .collect();
-    adaylar.sort_by(|a, b| crate::indir::surum_sayi(&b.0.tag_name).cmp(&crate::indir::surum_sayi(&a.0.tag_name)));
+    adaylar.sort_by(|a, b| {
+        let ka = (
+            crate::indir::surum_sayi(&a.0.tag_name),
+            !a.0.prerelease,
+            crate::indir::surum_oncelik(&a.0.tag_name),
+        );
+        let kb = (
+            crate::indir::surum_sayi(&b.0.tag_name),
+            !b.0.prerelease,
+            crate::indir::surum_oncelik(&b.0.tag_name),
+        );
+        kb.cmp(&ka)
+    });
     adaylar.first().map(|(s, v)| (s.tag_name.trim_end_matches("-amd").to_string(), (*v).clone()))
 }
 
@@ -49,6 +62,10 @@ fn guvenli(ad: &str) -> Option<PathBuf> {
 
 /// Zip'i `hedef`e açar; baştaki "Larp/" klasörü atlanır. Döner: açılan dosya sayısı.
 pub fn ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
+    ac_ic(zip_yol, hedef, false)
+}
+
+fn ac_ic(zip_yol: &Path, hedef: &Path, koru_kullanici: bool) -> Result<usize, String> {
     let f = fs::File::open(zip_yol).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
     let mut n = 0;
@@ -69,6 +86,13 @@ pub fn ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
             continue;
         }
         let hedef_dosya: PathBuf = std::iter::once(hedef.to_path_buf()).chain(parca.iter().map(PathBuf::from)).collect();
+        if koru_kullanici
+            && parca.len() == 1
+            && matches!(ad.as_str(), "options.ini" | "controls.ini" | "game-dir.txt")
+            && hedef_dosya.exists()
+        {
+            continue;
+        }
         if let Some(d) = hedef_dosya.parent() {
             fs::create_dir_all(d).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
         }
@@ -104,7 +128,7 @@ pub fn guncelle_ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
         let _ = fs::remove_dir_all(&eski);
         fs::rename(&sr, &eski).is_ok()
     };
-    let r = ac(zip_yol, hedef);
+    let r = ac_ic(zip_yol, hedef, true);
     if kenara {
         if r.is_ok() && sr.is_dir() {
             let _ = fs::remove_dir_all(&eski);
@@ -116,14 +140,20 @@ pub fn guncelle_ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
     r
 }
 
-/// İlk kurulum klasörü: seçilen klasörün içinde "Larp" (doluysa "Larp-2", "Larp-3"…).
-pub fn yeni_klasor(ust: &Path) -> PathBuf {
+/// İlk kurulum klasörü: seçilen klasörün içinde `kok` (doluysa `<kok>-2`, `<kok>-3`…).
+pub fn yeni_klasor_ad(ust: &Path, kok: &str) -> PathBuf {
     let bos = |p: &Path| !p.exists() || fs::read_dir(p).map_or(false, |mut r| r.next().is_none());
-    let ilk = ust.join("Larp");
+    let ilk = ust.join(kok);
     if bos(&ilk) {
         return ilk;
     }
-    (2..100).map(|i| ust.join(format!("Larp-{i}"))).find(|p| bos(p)).unwrap_or(ilk)
+    (2..100).map(|i| ust.join(format!("{kok}-{i}"))).find(|p| bos(p)).unwrap_or(ilk)
+}
+
+/// İlk kurulum klasörü: seçilen klasörün içinde "Larp" (doluysa "Larp-2", "Larp-3"…).
+#[cfg(test)]
+pub fn yeni_klasor(ust: &Path) -> PathBuf {
+    yeni_klasor_ad(ust, "Larp")
 }
 
 #[cfg(test)]
@@ -138,12 +168,12 @@ mod test {
     #[test]
     fn dogru_paket_secilir() {
         let s = vec![
-            Surum { tag_name: "v1.1.7".into(), published_at: None,
+            Surum { tag_name: "v1.1.7".into(), published_at: None, prerelease: false, draft: false,
                     assets: vec![varlik("larp-v1.1.7-linux-proton-FULL.zip"), varlik("larp-v1.1.7-windows-nvidia-FULL.zip"),
                                  varlik("larp-v1.1.7-windows-nvidia-UPDATE.zip")] },
-            Surum { tag_name: "v1.1.7-amd".into(), published_at: None,
+            Surum { tag_name: "v1.1.7-amd".into(), published_at: None, prerelease: false, draft: false,
                     assets: vec![varlik("larp-v1.1.7-windows-amd-FULL.zip"), varlik("larp-v1.1.7-windows-amd-UPDATE.zip")] },
-            Surum { tag_name: "v1.1.6".into(), published_at: None, assets: vec![varlik("larp-v1.1.6-windows-nvidia-UPDATE.zip")] },
+            Surum { tag_name: "v1.1.6".into(), published_at: None, prerelease: false, draft: false, assets: vec![varlik("larp-v1.1.6-windows-nvidia-UPDATE.zip")] },
         ];
         let (t, v) = sec(&s, false, "UPDATE").unwrap();
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.1.7", "larp-v1.1.7-windows-nvidia-UPDATE.zip"));
@@ -151,7 +181,7 @@ mod test {
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.1.7", "larp-v1.1.7-windows-amd-FULL.zip"));
         assert!(sec(&s[2..], true, "FULL").is_none());
         // v1.2.x adları: NVIDIA "-windows-*.zip", AMD aynı sürümde; Linux seçilmez.
-        let mut y = vec![Surum { tag_name: "v1.2.1".into(), published_at: None,
+        let mut y = vec![Surum { tag_name: "v1.2.1".into(), published_at: None, prerelease: false, draft: false,
             assets: vec![varlik("larp-v1.2.1-linux-UPDATE.zip"), varlik("larp-v1.2.1-windows-amd-UPDATE.zip"),
                          varlik("larp-v1.2.1-windows-FULL.zip"), varlik("larp-v1.2.1-windows-UPDATE.zip"),
                          varlik("larp-v1.2.1-windows-amd-FULL.zip")] }];
@@ -162,6 +192,28 @@ mod test {
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.1", "larp-v1.2.1-windows-FULL.zip"));
         let (t, v) = sec(&y, true, "UPDATE").unwrap();
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.1", "larp-v1.2.1-windows-amd-UPDATE.zip"));
+    }
+
+    #[test]
+    fn amd_on_surum_siralamasi_ve_taslak_atlama() {
+        let s = vec![
+            Surum { tag_name: "v1.2.4".into(), published_at: None, prerelease: false, draft: true,
+                    assets: vec![varlik("larp-v1.2.4-windows-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.3-amd.1".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.3-amd.1-windows-amd-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.3-amd.2".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.3-amd.2-windows-amd-UPDATE.zip"), varlik("larp-v1.2.3-amd.2-windows-amd-FULL.zip")] },
+            Surum { tag_name: "v1.2.3-linux.1".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.3-linux.1-linux-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.3".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("larp-v1.2.3-windows-UPDATE.zip"), varlik("larp-v1.2.3-windows-FULL.zip")] },
+        ];
+        // Taslak atlanır; NVIDIA kararlı v1.2.3 alır
+        let (t, v) = sec(&s, false, "UPDATE").unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.3", "larp-v1.2.3-windows-UPDATE.zip"));
+        // AMD v1.2.3-amd.2 > v1.2.3-amd.1 seçer
+        let (t, v) = sec(&s, true, "UPDATE").unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.3-amd.2", "larp-v1.2.3-amd.2-windows-amd-UPDATE.zip"));
     }
 
     #[test]

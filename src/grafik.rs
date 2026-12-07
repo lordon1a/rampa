@@ -198,6 +198,40 @@ pub fn oku(dosya: &Path) -> Vec<Ayar> {
     v
 }
 
+/// larp v1.2.4 (main) yeniden adlandırılan settings.ini anahtarları: (eski, yeni).
+/// Rampa her iki adı da okur; dosyada hangi ad varsa onun üstüne yazar (çift satır oluşmaz).
+pub const YENIDEN_ADLANDIRILAN: &[(&str, &str)] = &[
+    ("lod_scale", "object_detail_distance"),
+    ("tex_lod_scale_global", "texture_distance_all"),
+    ("tex_lod_scale_mat_high", "texture_distance_high_mat"),
+    ("tex_lod_scale_mat_med", "texture_distance_medium_mat"),
+    ("tex_lod_scale_mat_low", "texture_distance_low_mat"),
+    ("tex_lod_scale_buildings", "texture_distance_buildings"),
+    ("tex_lod_scale_objects", "texture_distance_objects"),
+    ("tex_lod_scale_hd", "texture_distance_hd_models"),
+    ("tex_lod_scale_orphan_hd", "texture_distance_lone_hd"),
+    ("tex_lod_scale_lod", "texture_distance_distant"),
+    ("tex_lod_scale_slod1", "texture_distance_far_1"),
+    ("tex_lod_scale_slod2", "texture_distance_far_2"),
+    ("tex_lod_scale_slod3", "texture_distance_far_3"),
+    ("tex_lod_scale_slod4", "texture_distance_far_4"),
+    ("max_tex_upgrades_per_frame", "texture_upgrades_a_frame"),
+    ("decoration_resolution_shift", "decoration_texture_shift"),
+    ("manual_mip_bias", "texture_level_bias"),
+    ("ped_max_texture_quality", "people_texture_limit"),
+    ("ped_prop_max_texture_quality", "people_props_texture_limit"),
+    ("vehicle_max_texture_quality", "vehicle_texture_limit"),
+    ("weapon_max_texture_quality", "weapon_texture_limit"),
+];
+
+/// İki settings.ini anahtarı aynı ayarı mı gösteriyor (larp eski ↔ yeni ad eşlemesi dahil).
+fn anahtar_eslesir(a: &str, b: &str) -> bool {
+    a == b
+        || YENIDEN_ADLANDIRILAN
+            .iter()
+            .any(|&(eski, yeni)| (a == eski && b == yeni) || (a == yeni && b == eski))
+}
+
 fn deger_bul(m: &str, anahtar: &str) -> Option<String> {
     m.lines().find_map(|l| {
         let t = l.trim();
@@ -205,7 +239,7 @@ fn deger_bul(m: &str, anahtar: &str) -> Option<String> {
             return None;
         }
         let (k, v) = t.split_once('=')?;
-        (k.trim() == anahtar).then(|| v.trim().to_string())
+        anahtar_eslesir(k.trim(), anahtar).then(|| v.trim().to_string())
     })
 }
 
@@ -230,10 +264,13 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
             if t.starts_with(';') {
                 continue;
             }
-            if t.split_once('=').map_or(false, |(a, _)| a.trim() == *k) {
-                *s = format!("{k} = {deger}");
-                bulundu = true;
-                break;
+            if let Some((a, _)) = t.split_once('=') {
+                let mevcut_ad = a.trim();
+                if anahtar_eslesir(mevcut_ad, k) {
+                    *s = format!("{mevcut_ad} = {deger}");
+                    bulundu = true;
+                    break;
+                }
             }
         }
         if bulundu {
@@ -318,7 +355,7 @@ pub fn satirlar(dosya: &Path) -> Vec<Satir> {
     crate::tablo::TUM
         .iter()
         .map(|t| {
-            let d = dosyadan.iter().find(|a| a.anahtar == t.anahtar);
+            let d = dosyadan.iter().find(|a| anahtar_eslesir(&a.anahtar, t.anahtar));
             let degerler = d.map(|d| d.degerler.clone()).filter(|v| v.len() >= 2).unwrap_or_else(|| crate::tablo::degerler(t));
             Satir {
                 anahtar: t.anahtar,
@@ -348,6 +385,10 @@ pub fn deger_adi(v: &str) -> String {
         "boost" => if en { "Boost" } else { "Güçlü" }.into(),
         "dlss" => "DLSS".into(),
         "fsr" => "FSR".into(),
+        "dittosr" | "ditto" => "DittoSR".into(),
+        "mvfg" => "MVFG".into(),
+        "native" => if en { "Native" } else { "Doğal (1:1)" }.into(),
+        "ultra quality" => if en { "Ultra quality" } else { "Ultra kalite" }.into(),
         "quality" => if en { "Quality" } else { "Kalite" }.into(),
         "balanced" => if en { "Balanced" } else { "Dengeli" }.into(),
         "performance" => if en { "Performance" } else { "Performans" }.into(),
@@ -599,7 +640,7 @@ pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar) -> R
     yaz(dosya, &klasik_degerleri()).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
     let mut ciftler: Vec<(&str, &str, String)> = Vec::new();
     for (k, v) in &paket.s {
-        if let Some(t) = crate::tablo::TUM.iter().find(|t| t.anahtar == k.as_str()) {
+        if let Some(t) = crate::tablo::TUM.iter().find(|t| anahtar_eslesir(t.anahtar, k.as_str())) {
             if crate::tablo::degerler(t).iter().any(|d| d == v) {
                 ciftler.push((t.bolum, t.anahtar, v.clone()));
             }
@@ -804,5 +845,26 @@ frame_generator = fsr
         assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a).is_err());
         assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a).is_err());
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn yeniden_adlandirilan_anahtarlar_okunur_ve_yazilir() {
+        let f = gecici("renamed");
+        // larp v1.2.4 yeni adlarıyla yazılmış settings.ini
+        fs::write(&f, "[picture]\r\nantilag2 = on\r\n\r\n[untested]\r\nobject_detail_distance = 1.5\r\npeople_texture_limit = medium\r\n").unwrap();
+        assert_eq!(deger(&f, "antilag2"), "on");
+        assert_eq!(deger(&f, "lod_scale"), "1.5");
+        assert_eq!(deger(&f, "ped_max_texture_quality"), "medium");
+        // Eski adla yazınca dosyadaki yeni adın üstüne yazar (çift satır oluşturmaz!)
+        yaz(&f, &[("untested", "lod_scale", "2".into()), ("untested", "ped_max_texture_quality", "high".into())]).unwrap();
+        let m = fs::read_to_string(&f).unwrap();
+        assert!(m.contains("object_detail_distance = 2"), "yeni ad yerinde güncellenir");
+        assert!(!m.contains("lod_scale ="), "çift satır yazılmaz");
+        assert!(m.contains("people_texture_limit = high"));
+        assert!(!m.contains("ped_max_texture_quality ="));
+        // satirlar() yeni adla gelen değeri bulur
+        let s = satirlar(&f);
+        assert_eq!(s.iter().find(|r| r.anahtar == "lod_scale").unwrap().deger, "2");
+        assert_eq!(s.iter().find(|r| r.anahtar == "antilag2").unwrap().deger, "on");
     }
 }

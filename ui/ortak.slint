@@ -238,7 +238,7 @@ export component Kutu inherits Rectangle {
     height: max(40px, mt.preferred-height + 20px);
     border-radius: 12px;
     background: c.with-alpha(0.08); border-width: 1px; border-color: c.with-alpha(0.3);
-    mt := Text { x: 14px; width: parent.width - 28px - (sg.width > 0 ? sg.width + 10px : 0); text: metin; wrap: word-wrap;
+    mt := Text { x: 14px; height: parent.height; width: parent.width - 28px - (sg.width > 0 ? sg.width + 10px : 0); text: metin; wrap: word-wrap;
         vertical-alignment: center; color: tur == 0 ? #bff5d6 : tur == 1 ? #ffdca8 : #ffb3ba; font-size: 12.5px; }
-    sg := HorizontalLayout { width: self.preferred-width; x: parent.width - self.width - 10px; height: parent.height; alignment: center; @children }
+    sg := HorizontalLayout { width: self.preferred-width; height: self.preferred-height; x: parent.width - self.width - 10px; y: (parent.height - self.height) / 2; spacing: 8px; @children }
 }

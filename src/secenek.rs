@@ -97,6 +97,14 @@ pub const EKLER: &[Ek] = &[
         yer: Yer::Ortam("LARP_PIPELINE_WAIT_MS"),
     },
     Ek {
+        id: "ek_fsr_fg",
+        ad: ("FSR kare üretimi sürümü", "FSR frame generation version"),
+        ac: ("AMD RX 9000'de kare üretimi GPU kaybı yaparsa 3.1 seç (larp-amd.2+). Otomatik: sürücünün en yeni sürümü.",
+             "On AMD RX 9000, pick 3.1 if frame generation drops the GPU (larp-amd.2+). Automatic: newest driver version."),
+        degerler: &[("default", "Otomatik (sürücü)", "Automatic (driver)"), ("3.1", "3.1 (RX 9000 kararlı)", "3.1 (RX 9000 stable)")],
+        yer: Yer::Ortam("LARP_FSR_FG_VERSION"),
+    },
+    Ek {
         id: "ek_isin",
         ad: ("Işın izleme", "Ray tracing"),
         ac: ("Azaltılmış: ışın izlemeli gölgeler en düşükte, daha çok fps. Kapalı: hepsi kapalı.",

@@ -1084,3 +1084,33 @@ msgstr "Note (e.g. Mission)"
 
 msgid "Şimdi yedekle"
 msgstr "Backup now"
+
+msgid "Resmi · RTX/GTX"
+msgstr "Official · RTX/GTX"
+
+msgid "Resmi · AMD Radeon"
+msgstr "Official · AMD Radeon"
+
+msgid "NVIDIA · .zip seç"
+msgstr "NVIDIA · pick .zip"
+
+msgid "Gimzzy .zip seç"
+msgstr "Pick Gimzzy .zip"
+
+msgid "larp-amd indir"
+msgstr "Download larp-amd"
+
+msgid "Resmi sürümü indir"
+msgstr "Download official"
+
+msgid "AMD Radeon indir"
+msgstr "Download AMD Radeon"
+
+msgid "İstediğin sürümü tek tıkla indir ya da bilgisayarındaki kurulu paketler arasında geç (kayıtların taşınır)."
+msgstr "Download any build in one click or switch between installed packages on your PC (saves carry over)."
+
+msgid "Bilgisayarda başka kurulu paket bulunamadı. Yukarıdan indir ya da başka klasör seç."
+msgstr "No other installed packages found on this PC. Download above or pick another folder."
+
+msgid "Görevlerde ekranda hangi tuş resmi çıksın (Klavye, Xbox, PlayStation)."
+msgstr "Which button icons show on screen (Keyboard, Xbox, PlayStation)."

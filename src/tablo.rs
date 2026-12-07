@@ -37,12 +37,13 @@ macro_rules! a {
 
 pub const TUM: &[Tanim] = &[
     // 0 görüntü ve hız
-    a!("picture", "upscaler", "Upscaler", "default, off, dlss, fsr", "Ölçekleyici", "Küçük çizip net büyütür, fps artar. RTX'te DLSS, diğerlerinde FSR.", 0),
-    a!("picture", "upscaler_mode", "Upscaler mode", "default, quality, balanced, performance, ultra performance", "Ölçekleme modu", "Performans daha akıcı, Kalite daha net.", 0),
+    a!("picture", "upscaler", "Upscaler", "default, off, dlss, fsr, dittosr", "Ölçekleyici", "Küçük çizip net büyütür, fps artar. RTX'te DLSS, diğerlerinde FSR.", 0),
+    a!("picture", "upscaler_mode", "Upscaler mode", "default, native, ultra quality, quality, balanced, performance, ultra performance", "Ölçekleme modu", "Performans daha akıcı, Kalite daha net.", 0),
     a!("picture", "upscaler_sharpening", "Upscaler sharpening", "default, off, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1", "Keskinlik", "Büyütülmüş görüntüyü keskinleştirir. 0,5 iyi başlangıç.", 0),
-    a!("picture", "frame_generation", "Frame generation", "default, off, 2x, 3x, 4x", "Kare üretimi", "Kareler arasına kare ekler. Ölçekleyici açık olmalı.", 0),
-    a!("picture", "frame_generator", "Frame generator", "default, dlss, fsr", "Kare üretici", "DLSS'inki yalnız RTX 40/50'de. Diğerlerinde FSR.", 0),
+    a!("picture", "frame_generation", "Frame generation", "default, off, 2x, 3x, 4x, 5x, 6x", "Kare üretimi", "Kareler arasına kare ekler. Ölçekleyici açık olmalı.", 0),
+    a!("picture", "frame_generator", "Frame generator", "default, dlss, fsr, mvfg, ditto", "Kare üretici", "DLSS'inki yalnız RTX 40/50'de. Diğerlerinde FSR ya da MVFG.", 0),
     a!("picture", "reflex", "NVIDIA Reflex", "default, off, on, boost", "NVIDIA Reflex", "Tuşa daha çabuk tepki. NVIDIA'da açık kalsın.", 0),
+    a!("picture", "antilag2", "AMD Anti-Lag 2", ACIK, "AMD Anti-Lag 2", "AMD kartlarda giriş gecikmesini düşürür. Kare üretimi açıkken kendiliğinden kapanır.", 0),
     a!("picture", "scaling_mode", "Render scale (title's)", "default, 1/1, 1/2, 2/3, 3/4, 4/5, 5/6, 7/8, 9/10, 11/12, 14/15, 29/30", "Çizim boyutu (oyunun)", "Ölçekleyici kapalıyken ne kadar küçük çizilsin.", 0),
     a!("picture", "taa", "Temporal anti-aliasing", "default, 0, 1, 2", "Kenar yumuşatma (TAA)", "0 kapalı. Kapatınca kenarlar tırtıklı olur.", 0),
     a!("picture", "motion_blur", "Motion blur", ACIK, "Hareket bulanıklığı", "Hızlı dönüşte bulanıklık. Başın dönüyorsa kapat.", 0),

@@ -19,6 +19,8 @@ use std::os::windows::process::CommandExt;
 pub struct Secenekler {
     pub kare_hizi: String,
     pub akis_butcesi: String,
+    /// larp v1.2.3-amd.2+: options.ini `fsr_fg_version = 3.1` → `LARP_FSR_FG_VERSION`
+    pub fsr_fg_surum: String,
     // Gimzzy paketinin fazladan seçenekleri (resmi larp'ta yok, okunmaz da yazılmaz da)
     pub kayit_is: String,
     pub klavye: String,
@@ -31,6 +33,7 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
     let mut s = Secenekler {
         kare_hizi: "60".into(),
         akis_butcesi: "default".into(),
+        fsr_fg_surum: "default".into(),
         kayit_is: "default".into(),
         klavye: "on".into(),
         shader_bekle: "full".into(),
@@ -45,6 +48,15 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
             match k.trim().to_ascii_lowercase().as_str() {
                 "frame_rate" if ["30", "40", "60"].contains(&v.as_str()) => s.kare_hizi = v,
                 "stream_budget" if v == "default" || (v.len() <= 7 && v.parse::<u32>().map_or(false, |n| n > 0)) => s.akis_butcesi = v,
+                "fsr_fg_version"
+                    if v == "default"
+                        || (!v.is_empty()
+                            && v.len() <= 16
+                            && v.chars().all(|c| c.is_ascii_digit() || c == '.')
+                            && v.chars().any(|c| c.is_ascii_digit())) =>
+                {
+                    s.fsr_fg_surum = v;
+                }
                 "recording_threads" if ["default", "5", "6", "7", "8"].contains(&v.as_str()) => s.kayit_is = v,
                 "keyboard" if ["on", "off"].contains(&v.as_str()) => s.klavye = v,
                 "shader_wait" if ["full", "skip"].contains(&v.as_str()) => s.shader_bekle = v,
@@ -99,8 +111,8 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         ("LARP_FSR_PATH".into(), yol(bin.join("fsr"))),
         ("LARP_DS_TRIGGERS".into(), "1".into()),
         ("LARP_TRAINER".into(), "1".into()),
-        // oyunda hangi tuş simgeleri görünsün: klavye kullanan için klavye tuşları
-        ("LARP_PROMPTS".into(), if a.kol { "auto".to_string() } else { a.istem.clone() }),
+        // oyunda hangi tuş simgeleri görünsün: kullanıcının seçimi (keys / xbox / playstation / auto)
+        ("LARP_PROMPTS".into(), a.istem.clone()),
     ];
     v.extend(crate::secenek::ortam(a));
     // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz
@@ -108,10 +120,17 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
     }
     if p.gimzzy_tabani() {
-        return gimzzy_ortam(p, s, v);
+        return gimzzy_ortam(p, a, s, v);
     }
-    // larp 1.1.10'dan beri 1:1 varsayılan: kapatmak için açıkça "stick" verilir
-    if !a.kol {
+    // larp v1.2.3-amd.2+: options.ini `fsr_fg_version` (ör. 3.1) ortam değişkenine aktarılır (Rampa'dan seçilmediyse)
+    if s.fsr_fg_surum != "default" && !v.iter().any(|(k, _)| k == "LARP_FSR_FG_VERSION") {
+        v.push(("LARP_FSR_FG_VERSION".into(), s.fsr_fg_surum.clone()));
+    }
+    // larp 1.1.10'dan beri 1:1 varsayılan: kapatmak için açıkça "stick" verilir; kol modunda tam gamepad
+    if a.kol {
+        v.push(("LARP_CONTROLS".into(), "pad".into()));
+        v.push(("LARP_KEYBOARD_DRIVING".into(), "0".into()));
+    } else {
         v.push(("LARP_MOUSE_CAMERA".into(), if a.fare_1e1 { "direct" } else { "stick" }.into()));
     }
     // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
@@ -133,21 +152,23 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
 
 /// Gimzzy'nin launch.ps1'i ne veriyorsa o: klavye/fareyi kendi bindings.ini'si yönetir (1:1 fare kamerası ve
 /// eğitici yok), MFG Unlocker'ı tam yoluyla yükler ve modun Backspace menüsünü F24'e taşır.
-fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
+fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS");
     // Gimzzy eski larp tabanı: kare sınırı yalnız ortamdan. Resmi larp'ta F10 kilitlenmesin diye ortam verilmez,
     // Rampa değeri larp'ın kendi settings.ini'sine yazar (main::kare_yaz).
     v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
-    // Rampa standardı: klavyeyle oynayana oyunda klavye tuşları. Gimzzy bunu LARP_PROMPTS'tan değil kendi
-    // LARP_KEY_PROMPTS'undan okur (varsayılanı kapalı: Xbox simgeleri).
+    // Rampa standardı: klavye tuşları seçiliyse aç, Xbox/PS/kol seçiliyse açıkça kapat (konsol simgeleri görünsün).
+    let simge_env = gimzzy_simge_adlari(&bin).1;
     if klavye_simgesi(&v) {
-        v.push((gimzzy_simge_adlari(&bin).1.into(), "on".into()));
+        v.push((simge_env.into(), "on".into()));
+    } else if a.kol || a.istem != "keys" {
+        v.push((simge_env.into(), "off".into()));
     }
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
     }
-    if s.klavye == "on" {
+    if !a.kol && s.klavye == "on" {
         v.push(("LARP_MNK_BINDINGS".into(), bin.join("bindings.ini").display().to_string()));
     }
     if s.shader_bekle == "skip" {
@@ -259,12 +280,12 @@ pub fn tus_simgesi_dll_hazirla(_p: &Paket, _ortam: &[(String, String)]) -> bool 
     false
 }
 
-/// Gimzzy: klavye simgeleri settings.ini'ye de yazılır (değişken tutmazsa larp dosyadakini kullanır).
+/// Gimzzy (ve KeyboardFix yeniden derlemesi): klavye simgeleri settings.ini'ye de yazılır.
 fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
-    if !p.gimzzy() {
+    if !p.gimzzy_tabani() {
         return;
     }
-    let istenen = if klavye_simgesi(&larp_ortam(p, a, s)) { "on" } else { "default" };
+    let istenen = if klavye_simgesi(&larp_ortam(p, a, s)) { "on" } else { "off" };
     let dosya = p.ayar_dosyasi();
     let anahtar = gimzzy_simge_adlari(&p.dir.join("bin")).0;
     if crate::grafik::deger(&dosya, anahtar) != istenen && dosya.is_file() {
@@ -551,12 +572,15 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     } else if u32_kod == Some(0xC000_0135) {
         t!("Gerekli bir DLL eksik (0xC0000135: D3D12Core.dll, Visual C++ veya DLSS/FSR). Sistem sayfasındaki kontrol satırından onar.",
            "A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS/FSR). Repair it from the System page checks.")
+    } else if u32_kod == Some(0xC000_0142) {
+        t!("Bir mod DLL'i başlatılamadı (0xC0000142: OptiScaler / dxgi.dll / winmm.dll). Modlar sayfasından kurulu modu kapatıp tekrar dene.",
+           "A mod DLL failed to initialize (0xC0000142: OptiScaler / dxgi.dll / winmm.dll). Disable the installed mod on the Mods page and try again.")
     } else if u32_kod == Some(0x8000_0003) {
         t!("Oyun iç kontrolde durdu (0x80000003). Çoğunlukla eksik DLSS/FSR DLL'i, eski ekran kartı sürücüsü veya 8 GB VRAM aşımı yüzünden olur; Series S ve 1080p altı dene.",
            "Hit an internal breakpoint (0x80000003). Usually missing DLSS/FSR DLLs, outdated GPU driver, or 8 GB VRAM overflow; try Series S at 1080p or lower.")
     } else if u32_kod == Some(0xC000_0005) {
-        t!("Bellek erişim hatası (0xC0000005). VRAM/RAM taşması, uyumsuz mod (dxgi.dll/winmm.dll) veya ayarsız NVIDIA shader belleğinden olur; Sistem'den kontrol et.",
-           "Memory access violation (0xC0000005). Often caused by VRAM/RAM exhaustion, a clashing mod (dxgi.dll/winmm.dll), or unset NVIDIA shader memory.")
+        t!("Bellek erişim hatası (0xC0000005). VRAM/RAM taşması, uyumsuz mod (dxgi.dll/winmm.dll) veya yanlış paket/sürücüden olur (AMD'de larp-amd gerekir, NVIDIA'da shader belleği).",
+           "Memory access violation (0xC0000005). Caused by VRAM/RAM exhaustion, a clashing mod (dxgi.dll/winmm.dll), or wrong build/driver (AMD needs larp-amd; NVIDIA needs shader heap).")
     } else if u32_kod == Some(0xC000_0409) {
         t!("Hızlı güvenlik kapanışı (0xC0000409). Uyumsuz DLL veya mod varsa Modlar sayfasından kapatıp tekrar dene.",
            "Fast-fail exit (0xC0000409). Disable any incompatible DLL or mod on the Mods page and try again.")
@@ -611,9 +635,16 @@ impl Derleme {
     pub fn yapilan(&self) -> u32 {
         self.toplam.saturating_sub(self.kalan)
     }
-    /// kalan süre (sn); hız bilinmiyorsa None
+    /// Gerçekçi kalan süre tahmini (sn).
+    /// İlk ~3.000 ağır shader 1-5/sn hızla derlenip ardından kalan 50.000+ shader hızla aktığı için
+    /// ham `kalan / hiz` başta "900 dk" gibi abartılı sayılar üretiyordu. Ortalama ~50/sn taban tempo
+    /// (~30 dk / 88k) ve 35 dk tavan uygulanır; gerçek hız daha yüksekse anlık hız kullanılır.
     pub fn eta(&self) -> Option<u32> {
-        (self.hiz > 0).then(|| self.kalan / self.hiz)
+        if self.kalan == 0 {
+            return Some(0);
+        }
+        let hiz = self.hiz.max(50);
+        Some((self.kalan / hiz).max(1).min(35 * 60))
     }
 }
 
@@ -749,6 +780,10 @@ mod test {
         assert_eq!(d.hiz, 276, "(38022-36452)/5,68 sn");
         assert_eq!(d.eta(), Some(132));
         assert!(!d.ilk);
+        // İlk 3k ağır shader aşamasında hız 1-2/sn iken "900 dk" yerine gerçekçi ~29 dk tahmini verilir
+        let yavas = Derleme { toplam: 88_000, kalan: 87_000, isci: 12, hiz: 1, ilk: false };
+        let e = yavas.eta().unwrap();
+        assert!((1500..=2100).contains(&e), "yavaş başlangıçta ~25-35 dk olmalı, gelen: {e} sn");
         assert!(derleme_metinden(bas, "fps yok").is_none());
         // ilk açılış (Gimzzy, 06.12): liste yok, toplam = kalan
         let ilk = derleme_metinden("x pipelines: those of the title's creations in earlier runs are queued listed=0 queued=0 warm=All
@@ -820,7 +855,10 @@ graphics = ultra
         assert_eq!(bul("LARP_KEY_PROMPTS").as_deref(), Some("on"), "klavyeyle oynayana Gimzzy'de de klavye tuşları");
         let mut kol = Ayar::default();
         kol.kol = true;
-        assert!(larp_ortam(&p, &kol, &s).iter().all(|(k, _)| k != "LARP_KEY_PROMPTS"), "kolla oynayana kol simgeleri");
+        kol.istem = "xbox".into();
+        let o_kol = larp_ortam(&p, &kol, &s);
+        assert!(o_kol.iter().any(|(k, v)| k == "LARP_KEY_PROMPTS" && v == "off"), "kolla oynayana klavye simgeleri kapalı");
+        assert!(o_kol.iter().all(|(k, _)| k != "LARP_MNK_BINDINGS"), "kol modunda bindings verilmez");
         for k in ["LARP_MOUSE_CAMERA", "LARP_TRAINER", "LARP_MFG_UNLOCKER_DLL", "LARP_FG_BACKEND"] {
             assert!(bul(k).is_none(), "{k} Gimzzy'de verilmez");
         }
@@ -854,7 +892,7 @@ x = default
         gimzzy_tus_simgesi(&p, &Ayar::default(), &s);
         assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "on");
         gimzzy_tus_simgesi(&p, &kol, &s);
-        assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "default", "kola geçince eski haline");
+        assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "off", "kola geçince klavye simgeleri kapanır");
         // Gimzzy 3: larp.exe LARP_KEY_ICONS okuyorsa key_icons yazılır ve o değişken verilir
         let exe = d.join("bin").join("larp.exe");
         let eski_exe = fs::read(&exe).ok();
@@ -903,17 +941,27 @@ Scale=1
         assert_eq!(bul("LARP_MOUSE_CAMERA"), Some("direct"), "1:1 fare varsayılan");
         assert_eq!(bul("LARP_PROMPTS"), Some("keys"), "oyunda klavye tuşları varsayılan");
         assert!(bul("LARP_FRAME_RATE").is_none(), "resmi larp'ta F10 kare sınırı kilitlenmez");
-        // kol seçilince fare kamerası verilmez, tuş simgeleri kola göre
+        // kol seçilince tam gamepad modu + seçilen konsol tuş simgesi (xbox / playstation)
         let mut k = Ayar::default();
         k.kol = true;
+        k.istem = "playstation".into();
         let o = larp_ortam(&p, &k, &s);
         assert!(o.iter().all(|(a, _)| a != "LARP_MOUSE_CAMERA"));
-        assert_eq!(o.iter().find(|(a, _)| a == "LARP_PROMPTS").unwrap().1, "auto");
+        assert_eq!(o.iter().find(|(a, _)| a == "LARP_CONTROLS").unwrap().1, "pad");
+        assert_eq!(o.iter().find(|(a, _)| a == "LARP_KEYBOARD_DRIVING").unwrap().1, "0");
+        assert_eq!(o.iter().find(|(a, _)| a == "LARP_PROMPTS").unwrap().1, "playstation");
+        assert_eq!(o.iter().find(|(a, _)| a == "LARP_DS_TRIGGERS").unwrap().1, "1");
         // 1:1 kapalı: larp 1.1.10'un varsayılanı direct olduğu için stick açıkça verilir
         let mut f = Ayar::default();
         f.fare_1e1 = false;
         let o = larp_ortam(&p, &f, &s);
         assert_eq!(o.iter().find(|(a, _)| a == "LARP_MOUSE_CAMERA").unwrap().1, "stick");
+        // larp v1.2.3-amd.2+: options.ini fsr_fg_version -> LARP_FSR_FG_VERSION
+        fs::write(d.join("options.ini"), "fsr_fg_version = 3.1\r\n").unwrap();
+        let s2 = secenekler(&d);
+        assert_eq!(s2.fsr_fg_surum, "3.1");
+        let o2 = larp_ortam(&p, &a, &s2);
+        assert_eq!(o2.iter().find(|(k, _)| k == "LARP_FSR_FG_VERSION").map(|(_, v)| v.as_str()), Some("3.1"));
         let _ = fs::remove_dir_all(d);
     }
 
@@ -968,6 +1016,7 @@ Scale=1
         let klavye = Ayar::default();
         let mut kol = Ayar::default();
         kol.kol = true;
+        kol.istem = "xbox".into();
 
         // 1. Resmi larp ("Keyboard key caps" var) ve mod yok → DLL yazılmaz, tus_etkin=false
         fs::write(bin.join("larp.exe"), b"MZ...Keyboard key caps...").unwrap();
@@ -1028,6 +1077,8 @@ Scale=1
         assert!(cikis_aciklama(Some(0), None).is_none());
         let dll = cikis_aciklama(Some(0xC000_0135_u32 as i32), None).unwrap();
         assert!(dll.contains("0xC0000135") && dll.contains("D3D12Core.dll"));
+        let init = cikis_aciklama(Some(0xC000_0142_u32 as i32), None).unwrap();
+        assert!(init.contains("0xC0000142") && init.contains("OptiScaler"));
         let bp = cikis_aciklama(Some(0x8000_0003_u32 as i32), None).unwrap();
         assert!(bp.contains("0x80000003") && bp.contains("VRAM"));
         let av = cikis_aciklama(Some(0xC000_0005_u32 as i32), None).unwrap();

@@ -70,8 +70,8 @@ export component TuslarSayfa inherits Rectangle {
             opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 250ms; }
             AyarSatir { y: 0; width: parent.width; sag: 196px;
                 ad: @tr("Oyunda görünen tuşlar");
-                aciklama: @tr("Görevlerde ekranda hangi tuş resmi çıksın.");
-                Secici { deger: istem; vurgu: istem != @tr("Klavye tuşları") && !kol; etkin: !kol && !oyun-acik;
+                aciklama: @tr("Görevlerde ekranda hangi tuş resmi çıksın (Klavye, Xbox, PlayStation).");
+                Secici { deger: istem; vurgu: istem != @tr("Klavye tuşları"); etkin: !oyun-acik;
                     onceki => { istem-degistir(-1); } sonraki => { istem-degistir(1); } } }
             AyarSatir { y: 58px; width: parent.width; sag: 196px;
                 ad: @tr("Fare hassasiyeti");

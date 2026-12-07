@@ -30,11 +30,15 @@ pub struct Varlik {
     pub digest: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Surum {
     pub tag_name: String,
     #[serde(default)]
     pub published_at: Option<String>,
+    #[serde(default)]
+    pub prerelease: bool,
+    #[serde(default)]
+    pub draft: bool,
     pub assets: Vec<Varlik>,
 }
 
@@ -151,7 +155,7 @@ pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
     }
 }
 
-/// "v1.1.7" / "v1.1.7-amd" / "1.10" → karşılaştırılabilir sayılar.
+/// "v1.1.7" / "v1.1.7-amd" / "v1.2.3-amd.2" → temel sayısal sürüm.
 pub fn surum_sayi(etiket: &str) -> Vec<u32> {
     etiket
         .trim_start_matches(['v', 'V'])
@@ -163,8 +167,24 @@ pub fn surum_sayi(etiket: &str) -> Vec<u32> {
         .collect()
 }
 
+/// Tam sürüm önceliği: (temel sayı, kararlı mı [1=kararlı, 0=ön-sürüm], ön-sürüm sayıları).
+/// Örnek sıra: v1.2.3 > v1.2.3-amd.2 > v1.2.3-amd.1 > v1.2.3-amd > v1.2.2.
+pub fn surum_oncelik(etiket: &str) -> (Vec<u32>, u8, Vec<u32>) {
+    let temel = surum_sayi(etiket);
+    match etiket.trim().split_once('-') {
+        None => (temel, 1, Vec::new()),
+        Some((_, ek)) => {
+            let sayilar: Vec<u32> = ek
+                .split(['.', '-', '_', '+'])
+                .filter_map(|p| p.parse::<u32>().ok())
+                .collect();
+            (temel, 0, sayilar)
+        }
+    }
+}
+
 pub fn yeni_mi(aday: &str, mevcut: &str) -> bool {
-    surum_sayi(aday) > surum_sayi(mevcut)
+    surum_oncelik(aday) > surum_oncelik(mevcut)
 }
 
 pub fn sha256_dosya(yol: &Path) -> std::io::Result<String> {
@@ -275,6 +295,10 @@ mod test {
         assert!(yeni_mi("v1.10.0", "v1.9.9"));
         assert!(!yeni_mi("v1.1.7-amd", "v1.1.7"));
         assert!(!yeni_mi("v0.1.0", "0.1.0"));
+        assert!(yeni_mi("v1.2.3-amd.2", "v1.2.3-amd.1"));
+        assert!(yeni_mi("v1.2.3-amd.1", "v1.2.3-amd"));
+        assert!(yeni_mi("v1.2.3", "v1.2.3-amd.2"));
+        assert!(!yeni_mi("v1.2.3-amd.1", "v1.2.3-amd.2"));
     }
 
     #[test]

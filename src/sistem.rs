@@ -453,6 +453,9 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
         v.push(uyari);
     }
     if let Some(p) = p {
+        if let Some(uyari) = amd_paket_kontrol(p, &kart_adi, nvidia) {
+            v.push(uyari);
+        }
         v.extend(runtime_kontrol(p, nvidia));
     }
     let mut heap = None;
@@ -563,8 +566,46 @@ pub fn surec_var(_: &str) -> bool {
     false
 }
 
-/// Bilinen sorunlu veya çok eski ekran kartı sürücülerini uyarır (engellemez).
-/// AMD RX 9000 / RX 6000 sürüm verisi topluluk raporlarından (Vertex drivers.json).
+/// AMD Radeon ekran kartı mı (NVIDIA dışında adı AMD/Radeon geçen kartlar).
+pub fn amd_kart_mi(kart: &str, nvidia: bool) -> bool {
+    let k = kart.to_ascii_uppercase();
+    !nvidia && (k.contains("AMD") || k.contains("RADEON"))
+}
+
+/// Ekran kartı ↔ larp paketi uyumunu denetler:
+/// - AMD kart + Gimzzy: Gimzzy AMD desteklemez → tek tık `larp-amd indir`
+/// - AMD kart + NVIDIA larp: → tek tık `AMD'ye geç`
+/// - NVIDIA kart + AMD larp: → tek tık `NVIDIA'ya geç`
+pub fn amd_paket_kontrol(p: &Paket, kart: &str, nvidia: bool) -> Option<Madde> {
+    if amd_kart_mi(kart, nvidia) {
+        if p.gimzzy_tabani() {
+            return Some(Madde {
+                durum: Durum::Uyari,
+                ad: t!("Gimzzy AMD desteklemez", "Gimzzy doesn't support AMD").into(),
+                deger: t!("AMD kartta Gimzzy çöker · larp-amd kurmalısın", "Gimzzy crashes on AMD GPUs · install larp-amd").into(),
+                eylem: Some((t!("larp-amd indir", "Get larp-amd").into(), "larp_amd_kur".into())),
+            });
+        }
+        if crate::larp_indir::amd_mi(&p.dir) == Some(false) {
+            return Some(Madde {
+                durum: Durum::Uyari,
+                ad: t!("AMD larp paketi", "AMD larp package").into(),
+                deger: t!("NVIDIA sürümü kurulu · AMD kartta larp-amd gerekir", "NVIDIA build installed · AMD GPUs need larp-amd").into(),
+                eylem: Some((t!("AMD'ye geç", "Switch to AMD").into(), "larp_amd".into())),
+            });
+        }
+    } else if nvidia && !p.gimzzy_tabani() && crate::larp_indir::amd_mi(&p.dir) == Some(true) {
+        return Some(Madde {
+            durum: Durum::Uyari,
+            ad: t!("NVIDIA larp paketi", "NVIDIA larp package").into(),
+            deger: t!("AMD sürümü kurulu · NVIDIA kartta resmi larp gerekir", "AMD build installed · NVIDIA GPUs need official larp").into(),
+            eylem: Some((t!("NVIDIA'ya geç", "Switch to NVIDIA").into(), "larp_nv".into())),
+        });
+    }
+    None
+}
+/// AMD RX 6000 (32.0.21045.29003) / RX 9000 (32.0.32029.2010) güncel sürümlerinde DX12 çökmesi
+/// raporlandığı için "eski" değil "eski kararlı sürüme dön" şeklinde açıkça belirtilir.
 pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
     let s = surucu.trim();
     if s.is_empty() {
@@ -587,16 +628,16 @@ pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
         return Some(Madde {
             durum: Durum::Uyari,
             ad: t!("AMD sürücüsü", "AMD driver").into(),
-            deger: t!("{s} · RX 9000'de shader çökmesi", "{s} · shader crash on RX 9000"),
-            eylem: Some((t!("İndir", "Download").into(), "surucu:amd".into())),
+            deger: t!("{s} · RX 9000'de shader çökmesi (larp-amd.2 veya farklı sürüm)", "{s} · RX 9000 shader crash (larp-amd.2 or different driver)"),
+            eylem: Some((t!("Sürümler", "Drivers").into(), "surucu:amd".into())),
         });
     }
     if (k.contains("RX 6") || k.contains("RX6")) && s == "32.0.21045.29003" {
         return Some(Madde {
             durum: Durum::Uyari,
             ad: t!("AMD sürücüsü", "AMD driver").into(),
-            deger: t!("{s} · RX 6000'de GPU kaybı", "{s} · device lost on RX 6000"),
-            eylem: Some((t!("İndir", "Download").into(), "surucu:amd".into())),
+            deger: t!("{s} · RX 6000'de çökme (eski sürüme dön: 25.9.1)", "{s} · RX 6000 crash (roll back to 25.9.1)"),
+            eylem: Some((t!("Sürümler", "Drivers").into(), "surucu:amd".into())),
         });
     }
     None
@@ -674,6 +715,7 @@ mod surucu_ve_runtime_test {
         assert_eq!(rx9.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:amd"));
         let rx6 = surucu_sorunu("AMD Radeon RX 6700 XT", "32.0.21045.29003", false).expect("RX 6000 uyarısı");
         assert_eq!(rx6.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:amd"));
+        assert!(rx6.deger.contains("25.9.1"));
         assert!(surucu_sorunu("AMD Radeon RX 6700 XT", "32.0.21030.2001", false).is_none());
         let nv_eski = surucu_sorunu("NVIDIA GeForce RTX 3070 Ti", "551.86", true).expect("eski NVIDIA uyarısı");
         assert_eq!(nv_eski.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:nvidia"));
@@ -695,6 +737,21 @@ mod surucu_ve_runtime_test {
         std::fs::write(d.join("bin").join("dlss").join("nvngx_dlss.dll"), b"mz").unwrap();
         std::fs::write(d.join("bin").join("vcruntime140.dll"), b"mz").unwrap();
         assert!(runtime_kontrol(&p, true).is_empty());
+        // AMD ekran kartında NVIDIA larp paketi kuruluysa tek tık "AMD'ye geç" uyarısı çıkar
+        std::fs::write(d.join("BUILD.txt"), "LARP v1.2.3 (Windows)\r\n").unwrap();
+        let u = amd_paket_kontrol(&p, "AMD Radeon RX 6700 XT", false).expect("AMD kartta NVIDIA larp uyarısı");
+        assert_eq!(u.eylem.as_ref().map(|e| e.1.as_str()), Some("larp_amd"));
+        assert!(amd_paket_kontrol(&p, "NVIDIA GeForce RTX 4070", true).is_none());
+        std::fs::write(d.join("BUILD.txt"), "LARP v1.2.3-amd.2 (Windows AMD)\r\n").unwrap();
+        assert!(amd_paket_kontrol(&p, "AMD Radeon RX 6700 XT", false).is_none());
+        // NVIDIA kartta AMD larp paketi kuruluysa uyarır
+        let nv_u = amd_paket_kontrol(&p, "NVIDIA GeForce RTX 4070", true).expect("NVIDIA kartta AMD larp uyarısı");
+        assert_eq!(nv_u.eylem.as_ref().map(|e| e.1.as_str()), Some("larp_nv"));
+        // AMD kartta Gimzzy kuruluysa "Gimzzy AMD desteklemez" uyarısı verir
+        std::fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
+        let g_u = amd_paket_kontrol(&p, "AMD Radeon RX 9060 XT", false).expect("AMD kartta Gimzzy uyarısı");
+        assert_eq!(g_u.eylem.as_ref().map(|e| e.1.as_str()), Some("larp_amd_kur"));
+        assert!(amd_paket_kontrol(&p, "NVIDIA GeForce RTX 4070", true).is_none());
         let _ = std::fs::remove_dir_all(d);
     }
 }
