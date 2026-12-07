@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.5.2 (07.12) — Yiğit: Gerçek larp/Gimzzy shader & VICBLOB1 önbellek aktarımı
+- **Önbellek aktarımı yükseltmesi (`src/bakim.rs`)**:
+  - `larp` ve Gimzzy'nin asıl derlenmiş shader (`cache\shaders\00..ff\<62hex>`) ve `VICBLOB1` pipeline
+    (`cache\pipelines\blobs*\00..ff\<30hex>`) dosyaları uzantısız hex-hash olduğu için önceki sürüm bunları
+    atlıyordu. Artık hem uzantısız hex-hash dosyaları hem `drawn-pipelines.txt` / `quad-pipelines.txt`
+    aktarılıyor, `dstorage` / `images` gibi geçici klasörler atlanıyor.
+  - Gimzzy (`blobs\`) ↔ resmi larp (`blobs-windows-v1-*\`) blob klasörü otomatik eşlenir; hedefte aynı
+    boyutta mevcut hex-hash dosyaları tekrar kopyalanmadan atlanır.
+
 ## v0.5.1 (07.12) — Kapsamlı QA hata avı ve düzeltmeleri (yayın öncesi sıfır-hata doğrulaması)
 - **Türkçe pano kopyalama düzeltmesi (`src/bakim.rs`)**: `clip.exe` yerine doğrudan Win32 `CF_UNICODETEXT`
   (UTF-16LE + CRLF) kullanımına geçildi; "Gizli özet kopyala" düğmesi artık `ş, ğ, ü, ö, ç, İ, ı` karakterlerini

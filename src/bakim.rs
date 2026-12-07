@@ -14,6 +14,48 @@ pub struct EskiKurulum {
     pub zip: bool,
 }
 
+/// larp/Gimzzy'nin `cache\shaders\00\<62hex>` ve `cache\pipelines\blobs*\00\<30hex>` (`VICBLOB1`)
+/// uzantısız içerik-adresli hex-hash dosyalarını tanır.
+fn hex_hash_dosya_mi(ad: &str) -> bool {
+    ad.len() >= 16 && ad.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn onbellek_dosyasi_mi(ad_lc: &str) -> bool {
+    ad_lc.ends_with(".bin")
+        || ad_lc.ends_with(".dxil")
+        || ad_lc.ends_with(".pso")
+        || ad_lc.ends_with(".cache")
+        || ad_lc.ends_with(".spv")
+        || ad_lc.ends_with(".dat")
+        || matches!(ad_lc, "drawn-pipelines.txt" | "quad-pipelines.txt")
+        || hex_hash_dosya_mi(ad_lc)
+}
+
+fn onbellek_alt_klasor_mu(ad_lc: &str) -> bool {
+    matches!(ad_lc, "pipelines" | "shaders" | "d3d12" | "cache" | "dxil" | "pso" | "blobs")
+        || ad_lc.starts_with("blobs-")
+}
+
+/// Hedef `pipelines\` içinde mevcut bir `blobs*` klasörü varsa (ör. resmi larp `blobs-windows-v1-...`
+/// veya Gimzzy `blobs`), uyumlu blob klasörünü o isme eşler.
+fn hedef_blob_klasoru(dst_ust: &Path, src_ad: &std::ffi::OsStr) -> PathBuf {
+    let lc = src_ad.to_string_lossy().to_ascii_lowercase();
+    if lc == "blobs" || lc.starts_with("blobs-") {
+        if let Ok(rd) = fs::read_dir(dst_ust) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    let ad = e.file_name().to_string_lossy().to_ascii_lowercase();
+                    if ad == "blobs" || ad.starts_with("blobs-") {
+                        return p;
+                    }
+                }
+            }
+        }
+    }
+    dst_ust.join(src_ad)
+}
+
 /// Önbellek / pipeline dosyalarının saklandığı alt klasörü bulur (kök, `cache`, `cache\pipelines`
 /// ya da doğrudan dosya klasörü seçilmiş olabilir).
 fn onbellek_kaynagi_bul(secilen: &Path) -> Option<PathBuf> {
@@ -23,10 +65,10 @@ fn onbellek_kaynagi_bul(secilen: &Path) -> Option<PathBuf> {
             let p = e.path();
             if p.is_file() {
                 let ad = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
-                ad.ends_with(".bin")
-                    || ad.ends_with(".dxil")
-                    || ad.ends_with(".pso")
-                    || ad.ends_with(".cache")
+                onbellek_dosyasi_mi(&ad)
+            } else if p.is_dir() {
+                let ad = e.file_name().to_string_lossy().to_ascii_lowercase();
+                onbellek_alt_klasor_mu(&ad) || (ad.len() == 2 && ad.bytes().all(|b| b.is_ascii_hexdigit()))
             } else {
                 false
             }
@@ -49,8 +91,15 @@ fn ayni_yol(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn onbellek_kopyala_ic(src: &Path, dst: &Path, derinlik: u8, sayi: &mut u32, bayt: &mut u64) -> Result<(), String> {
-    if derinlik > 4 {
+fn onbellek_kopyala_ic(
+    src: &Path,
+    dst: &Path,
+    derinlik: u8,
+    sayi: &mut u32,
+    atlanan: &mut u32,
+    bayt: &mut u64,
+) -> Result<(), String> {
+    if derinlik > 5 {
         return Ok(());
     }
     let rd = fs::read_dir(src).map_err(|e| t!("Klasör okunamadı: {e}", "Could not read folder: {e}"))?;
@@ -59,25 +108,33 @@ fn onbellek_kopyala_ic(src: &Path, dst: &Path, derinlik: u8, sayi: &mut u32, bay
         let ad = e.file_name();
         let ad_str = ad.to_string_lossy().to_ascii_lowercase();
         if p.is_dir() {
-            if matches!(ad_str.as_str(), "pipelines" | "shaders" | "d3d12" | "cache" | "dxil" | "pso") || derinlik >= 1 {
-                let yeni_dst = dst.join(&ad);
+            // dstorage ve images geçici varlık önbelleğidir, shader/pipeline aktarımı kapsamı dışındadır
+            if derinlik == 0 && matches!(ad_str.as_str(), "dstorage" | "images" | "logs") {
+                continue;
+            }
+            let iki_hex = ad_str.len() == 2 && ad_str.bytes().all(|b| b.is_ascii_hexdigit());
+            if onbellek_alt_klasor_mu(&ad_str) || iki_hex || derinlik >= 1 {
+                let yeni_dst = hedef_blob_klasoru(dst, &ad);
                 fs::create_dir_all(&yeni_dst)
                     .map_err(|e| t!("Klasör açılamadı: {e}", "Could not create folder: {e}"))?;
-                onbellek_kopyala_ic(&p, &yeni_dst, derinlik + 1, sayi, bayt)?;
+                onbellek_kopyala_ic(&p, &yeni_dst, derinlik + 1, sayi, atlanan, bayt)?;
             }
         } else if p.is_file() {
-            let ok = ad_str.ends_with(".bin")
-                || ad_str.ends_with(".dxil")
-                || ad_str.ends_with(".pso")
-                || ad_str.ends_with(".cache")
-                || ad_str.ends_with(".spv")
-                || ad_str.ends_with(".dat");
-            if !ok {
+            if !onbellek_dosyasi_mi(&ad_str) {
                 continue;
             }
             fs::create_dir_all(dst)
                 .map_err(|e| t!("Klasör açılamadı: {e}", "Could not create folder: {e}"))?;
             let hedef = dst.join(&ad);
+            // İçerik-adresli hex-hash dosyası hedefte aynı boyutta zaten varsa tekrar yazma (80 bin dosyada çok hızlandırır)
+            if hex_hash_dosya_mi(&ad_str) {
+                if let (Ok(sm), Ok(dm)) = (fs::metadata(&p), fs::metadata(&hedef)) {
+                    if dm.len() == sm.len() && dm.len() > 0 {
+                        *atlanan += 1;
+                        continue;
+                    }
+                }
+            }
             let kopya = fs::copy(&p, &hedef)
                 .map_err(|e| t!("Önbellek kopyalanamadı: {e}", "Could not copy cache: {e}"))?;
             *sayi += 1;
@@ -88,7 +145,8 @@ fn onbellek_kopyala_ic(src: &Path, dst: &Path, derinlik: u8, sayi: &mut u32, bay
 }
 
 /// Başka bir larp / Gimzzy / CNF / Vertex klasöründeki derlenmiş shader/pipeline dosyalarını
-/// aktif paketin önbellek klasörüne aktarır.
+/// (`created-pipelines.bin`, `drawn-pipelines.txt`, `cache\shaders\00..ff\*` ve `VICBLOB1`
+/// `cache\pipelines\blobs*\00..ff\*`) aktif paketin önbellek klasörüne aktarır.
 pub fn onbellek_aktar(secilen: &Path, hedef_cache: &Path) -> Result<(u32, u64), String> {
     let Some(kaynak) = onbellek_kaynagi_bul(secilen) else {
         return Err(t!(
@@ -103,12 +161,20 @@ pub fn onbellek_aktar(secilen: &Path, hedef_cache: &Path) -> Result<(u32, u64), 
         ));
     }
     let mut sayi = 0u32;
+    let mut atlanan = 0u32;
     let mut bayt = 0u64;
-    onbellek_kopyala_ic(&kaynak, hedef_cache, 0, &mut sayi, &mut bayt)?;
+    onbellek_kopyala_ic(&kaynak, hedef_cache, 0, &mut sayi, &mut atlanan, &mut bayt)?;
     if sayi == 0 {
+        if atlanan > 0 {
+            return Err(t!(
+                "Bu klasördeki tüm shader/pipeline dosyaları ({}) hedefte zaten var.",
+                "All shader/pipeline files ({}) from that folder are already present.",
+                atlanan
+            ));
+        }
         return Err(t!(
-            "Aktarılacak shader/pipeline dosyası (.bin, .dxil, .pso, .cache) bulunamadı.",
-            "No shader/pipeline files (.bin, .dxil, .pso, .cache) were found to import."
+            "Aktarılacak shader/pipeline dosyası bulunamadı.",
+            "No shader/pipeline files were found to import."
         ));
     }
     Ok((sayi, bayt))
@@ -403,19 +469,45 @@ mod test {
     fn onbellek_aktarimi_ve_ayni_klasor_korumasi() {
         let kok = std::env::temp_dir().join(format!("rampa-bakim-cache-{}", std::process::id()));
         let _ = fs::remove_dir_all(&kok);
-        let eski = kok.join("eski_larp");
+        let eski = kok.join("eski_gimzzy");
         let yeni = kok.join("yeni_cache");
-        fs::create_dir_all(eski.join("cache").join("pipelines")).unwrap();
+        // Kaynak: .bin + drawn-pipelines.txt + uzantısız DXIL shader + uzantısız VICBLOB1 blob + atlanacak dstorage/ignore.txt
+        fs::create_dir_all(eski.join("cache").join("pipelines").join("blobs").join("00")).unwrap();
+        fs::create_dir_all(eski.join("cache").join("shaders").join("0a")).unwrap();
+        fs::create_dir_all(eski.join("cache").join("dstorage")).unwrap();
         fs::write(eski.join("cache").join("pipelines").join("created-pipelines.bin"), b"pipe123").unwrap();
-        fs::write(eski.join("cache").join("pipelines").join("created-shaders.bin"), b"shdr4567").unwrap();
+        fs::write(eski.join("cache").join("pipelines").join("drawn-pipelines.txt"), b"hash1\n").unwrap();
+        fs::write(
+            eski.join("cache").join("pipelines").join("blobs").join("00").join("026306ed3435fc0b3d2fcc6a52b8a8"),
+            b"VICBLOB1payload",
+        )
+        .unwrap();
+        fs::write(
+            eski.join("cache").join("shaders").join("0a").join("02237ad7dacbc7e4b0a2c433122fc430d2dcbeb2821aa1a9b057b219593c29"),
+            b"DXILdata",
+        )
+        .unwrap();
+        fs::write(eski.join("cache").join("dstorage").join("temp.bin"), b"skipme").unwrap();
         fs::write(eski.join("cache").join("ignore.txt"), b"nope").unwrap();
 
+        // Hedefte resmi larp'ın blobs-windows-v1-* klasörü varsa Gimzzy'nin blobs'u onun içine eşlenir
+        let hedef_blob = yeni.join("pipelines").join("blobs-windows-v1-abc123-plain");
+        fs::create_dir_all(&hedef_blob).unwrap();
+
         let (n, b) = onbellek_aktar(&eski, &yeni).unwrap();
-        assert_eq!(n, 2);
-        assert_eq!(b, 15);
+        assert_eq!(n, 4);
+        assert_eq!(b, 7 + 6 + 15 + 8);
         assert!(yeni.join("pipelines").join("created-pipelines.bin").is_file());
+        assert!(yeni.join("pipelines").join("drawn-pipelines.txt").is_file());
+        assert!(hedef_blob.join("00").join("026306ed3435fc0b3d2fcc6a52b8a8").is_file());
+        assert!(yeni.join("shaders").join("0a").join("02237ad7dacbc7e4b0a2c433122fc430d2dcbeb2821aa1a9b057b219593c29").is_file());
+        assert!(!yeni.join("dstorage").exists(), "dstorage geçici önbelleği taşınmaz");
         assert!(!yeni.join("ignore.txt").exists());
         assert!(onbellek_aktar(&yeni, &yeni).is_err(), "aynı klasör reddedilmeli");
+
+        // İkinci aktarımda aynı hex-hash dosyaları atlanır (yalnız .bin + .txt yeniden yazılır)
+        let (n2, _) = onbellek_aktar(&eski, &yeni).unwrap();
+        assert_eq!(n2, 2);
 
         let _ = fs::remove_dir_all(&kok);
     }
