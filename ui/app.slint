@@ -342,6 +342,7 @@ export component AppWindow inherits Window {
     in property <bool> yeni-modlar;
     in property <bool> yetiskin-onay;
     callback yetiskin-onayla();
+    in-out property <bool> yetiskin-soru;   // +18 yaş onayı penceresi açık
     callback discord-ac();
     callback surukle();
     callback kucult();
@@ -680,7 +681,8 @@ export component AppWindow inherits Window {
                         drop-shadow-blur: secili ? 14px : 0; drop-shadow-color: #ff3d7850;
                         animate background, border-color, drop-shadow-blur { duration: 220ms; }
                         VerticalLayout { alignment: center; spacing: 1px;
-                            Text { text: a.ad; horizontal-alignment: center; font-size: 11px; font-weight: 700; overflow: elide;
+                            // "Performance" gibi uzun adlar dar çipe sığsın
+                            Text { text: a.ad; horizontal-alignment: center; font-size: a.ad.character-count > 9 ? 9.5px : 11px; font-weight: 700; overflow: elide;
                                 color: secili ? white : #d8cbe9; }
                             Text { text: a.fps; horizontal-alignment: center; font-size: 10.5px; font-family: T.sayi;
                                 color: secili ? T.pembe-acik : a.olculen ? T.yesil : T.sonuk; }
@@ -936,6 +938,7 @@ export component AppWindow inherits Window {
         mod-github(id) => { root.mod-github(id); }
         mod-klasor-ac => { root.mod-klasor-ac(); }
         yetiskin-onay: yetiskin-onay;
+        yas-sor <=> yetiskin-soru;
         yetiskin-onayla => { root.yetiskin-onayla(); }
         mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;

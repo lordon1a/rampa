@@ -3976,6 +3976,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_sayfa(n);
                     ui.invoke_sayfa_acildi(n);
                 }
+                if std::env::var_os("RAMPA_TEST_YAS").is_some() {
+                    ui.set_yetiskin_soru(true);
+                }
                 if let Some(f) = std::env::var("RAMPA_TEST_FILTRE").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_mod_filtre(f);
                     ui.invoke_mod_filtre_sec(f);

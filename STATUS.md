@@ -1,5 +1,9 @@
 # Rampa — STATUS
 
+## v0.5.7 (07.12) — görsel denetim düzeltmesi
+- Oyna'daki hazır ayar çiplerinde uzun ad ("Performance") kesilmiyor (9 harften uzunsa 9,5 px).
+- `RAMPA_TEST_YAS=1`: +18 yaş onayı penceresi açık başlar (ekran görüntüsü için). Pencere TR'de denetlendi.
+
 ## v0.5.6 (07.12) — Yiğit: Modlar öne + renkli, YENİ rozetleri, yılbaşı teması, controls.ini, +18 sekmesi
 - **Modlar sekmesi** Oyna'nın hemen yanında, pembe-turuncu kapsül + ışıldayan yıldız (`ui/app.slint` `Nav renkli`).
 - **YENİ rozetleri (`src/yenilik.rs`)**: görülmemiş sekme ve mod kartlarında "YENİ"; rampa.ini `gorulen`. Katalogdaki

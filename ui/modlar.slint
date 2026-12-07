@@ -50,7 +50,7 @@ export component ModlarSayfa inherits Rectangle {
     // +18 sekmesi: yaş onayı rampa.ini'de; onaysız hap kilitli, tıklayınca onay penceresi
     in property <bool> yetiskin-onay;
     callback yetiskin-onayla();
-    property <bool> yas-sor;
+    in-out property <bool> yas-sor;
     // MFG Unlocker
     in property <int> mfg-durum;               // 0 kurulu değil, 1 Rampa kurdu, 3 larp paketiyle geldi (Gimzzy gibi)
     in property <string> mfg-surum;
