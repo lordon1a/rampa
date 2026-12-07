@@ -344,6 +344,8 @@ export component AppWindow inherits Window {
     in property <bool> yetiskin-onay;
     callback yetiskin-onayla();
     in-out property <bool> yetiskin-soru;   // +18 yaş onayı penceresi açık
+    in property <bool> discord-rpc: true;
+    callback discord-rpc-degistir();
     callback discord-ac();
     callback surukle();
     callback kucult();
@@ -877,6 +879,7 @@ export component AppWindow inherits Window {
         rampa-surum: rampa-surum; rampa-yeni: rampa-yeni; larp-surum: larp-surum-kisa; larp-yeni: larp-yeni;
         gunc-durum: gunc-durum; gunc-suruyor: gunc-suruyor; gunc-ilerleme: gunc-ilerleme; gunc-metin: gunc-metin;
         eski-sayi: eski-sayi; eski-boyut: eski-boyut;
+        discord-rpc: discord-rpc;
         optimize => { root.optimize(); }
         adimlar-kapat => { root.adimlar-kapat(); }
         eylem(id) => { root.eylem(id); }
@@ -886,6 +889,7 @@ export component AppWindow inherits Window {
         gunc-denetle => { root.gunc-denetle(); }
         onbellek-aktar => { root.onbellek-aktar(); }
         eski-temizlik-ac => { root.eski-temizlik-ac(); }
+        discord-rpc-degistir => { root.discord-rpc-degistir(); }
     }
     // ================= GRAFİK =================
     GrafikSayfa {

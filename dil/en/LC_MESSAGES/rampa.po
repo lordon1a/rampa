@@ -1063,3 +1063,9 @@ msgstr "The most stable: the game's own settings, Rampa leaves them alone."
 
 msgid "en kararlı"
 msgstr "most stable"
+
+msgid "Discord: Açık"
+msgstr "Discord: On"
+
+msgid "Discord: Kapalı"
+msgstr "Discord: Off"

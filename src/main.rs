@@ -7,6 +7,7 @@ mod ayar;
 mod bakim;
 mod baslat;
 mod bul;
+mod discord_rpc;
 mod gecmis;
 mod grafik;
 mod guncelle;
@@ -1886,6 +1887,7 @@ fn oyunu_baslat(ui: &AppWindow) {
             dd.ornek = takilma::Ornekler::default();
             dd.son_cikis.clear();
             ui.set_oyun_acik(true);
+            discord_rpc::guncelle(true, dd.ayar.discord_rpc);
             ui.set_derleniyor(0);
             ui.set_derleme_oran(-1.0);
             ui.set_bildirim(if dd.ayar.port == Port::Ozel {
@@ -1914,7 +1916,9 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     let d = durum();
     let mut dd = d.borrow_mut();
     dd.oyun_bizde = false;
-    ui.set_oyun_acik(larp_acik());
+    let acik = larp_acik();
+    ui.set_oyun_acik(acik);
+    discord_rpc::guncelle(acik, dd.ayar.discord_rpc);
     ui.set_derleniyor(0);
     ui.set_derleme_oran(-1.0);
     let larp_port = dd.ayar.port == Port::Larp;
@@ -3252,7 +3256,11 @@ fn main() -> Result<(), slint::PlatformError> {
         modlar_yaz(&ui, &dd);
         yardim_yaz(&ui, &dd);
     }
-    ui.set_oyun_acik(larp_acik());
+    let acik_bas = larp_acik();
+    let rpc_bas = d.borrow().ayar.discord_rpc;
+    ui.set_discord_rpc(rpc_bas);
+    ui.set_oyun_acik(acik_bas);
+    discord_rpc::guncelle(acik_bas, rpc_bas);
     ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
     kontrol_baslat(&ui);
     gunc_denetle(&ui, false);
@@ -3872,10 +3880,14 @@ fn main() -> Result<(), slint::PlatformError> {
         zamanlayici.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
             let Some(ui) = z.upgrade() else { return };
             let d = durum();
-            let bizde = d.borrow().oyun_bizde;
+            let (bizde, rpc_etkin) = {
+                let dd = d.borrow();
+                (dd.oyun_bizde, dd.ayar.discord_rpc)
+            };
             let acik = bizde || larp_acik();
             let degisti = ui.get_oyun_acik() != acik;
             ui.set_oyun_acik(acik);
+            discord_rpc::guncelle(acik, rpc_etkin);
             if acik {
                 ornek_al(&ui);
             }
@@ -3944,11 +3956,23 @@ fn main() -> Result<(), slint::PlatformError> {
         kontrol_baslat(&ui);
         ram_yaz(&ui);
     });
+    bagla!(on_discord_rpc_degistir, |ui| {
+        let d = durum();
+        let (yeni, acik) = {
+            let mut dd = d.borrow_mut();
+            dd.ayar.discord_rpc = !dd.ayar.discord_rpc;
+            dd.ayar.yaz();
+            (dd.ayar.discord_rpc, dd.oyun_bizde || larp_acik())
+        };
+        ui.set_discord_rpc(yeni);
+        discord_rpc::guncelle(acik, yeni);
+    });
     ui.on_discord_ac(|| {
         let _ = Command::new("explorer").arg("https://discord.gg/ssYqQsQ3gp").spawn();
     });
     bagla!(on_kucult, |ui| { ui.window().set_minimized(true); });
     ui.on_kapat(|| {
+        discord_rpc::kapat();
         let _ = slint::quit_event_loop();
     });
 
@@ -4035,7 +4059,9 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    ui.run()
+    let r = ui.run();
+    discord_rpc::kapat();
+    r
 }
 
 // ---------------------------------------------------------------- Türkçe yama

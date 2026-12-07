@@ -32,6 +32,7 @@ export component SistemSayfa inherits Rectangle {
     in property <string> gunc-metin;
     in property <int> eski-sayi;
     in property <string> eski-boyut;
+    in property <bool> discord-rpc: true;
     in property <[Bilgi]> ram-yiyenler;
     in property <[string]> ram-eylem;
     in property <string> ram-ozet;
@@ -46,6 +47,7 @@ export component SistemSayfa inherits Rectangle {
     callback gunc-denetle();
     callback onbellek-aktar();
     callback eski-temizlik-ac();
+    callback discord-rpc-degistir();
 
     // ---------- sol (x: 48..596, sağ kartla 44px temiz boşluk) ----------
     Rectangle {
@@ -214,6 +216,14 @@ export component SistemSayfa inherits Rectangle {
                 renk: eski-sayi > 0 ? T.amber : #b9a9d4;
                 dolu: eski-sayi > 0;
                 tik => { eski-temizlik-ac(); }
+            }
+            Tus {
+                height: 32px;
+                metin: discord-rpc ? @tr("Discord: Açık") : @tr("Discord: Kapalı");
+                simge: "M6 9 C8 7 16 7 18 9 L19 16 C17 18 14 18 13 16 L11 16 C10 18 7 18 5 16 Z M9.5 13 A1 1 0 1 0 9.5 13.01 M14.5 13 A1 1 0 1 0 14.5 13.01";
+                renk: discord-rpc ? #8ea1e1 : #8d80a6;
+                dolu: discord-rpc;
+                tik => { discord-rpc-degistir(); }
             }
         }
         if !gunc-suruyor: Text { x: 20px; y: 180px; width: parent.width - 40px; color: T.sonuk; font-size: 11px; wrap: word-wrap;

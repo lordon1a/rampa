@@ -44,6 +44,8 @@ pub struct Ayar {
     pub tema: String,
     /// +18 sekmesi için yaş onayı verildi
     pub yetiskin: bool,
+    /// Discord Rich Presence ("Oynuyor: Grand Theft Auto VI")
+    pub discord_rpc: bool,
 }
 
 impl Default for Ayar {
@@ -66,6 +68,7 @@ impl Default for Ayar {
             gorulen: None,
             tema: "oto".into(),
             yetiskin: false,
+            discord_rpc: true,
         }
     }
 }
@@ -116,6 +119,7 @@ impl Ayar {
                     self.gorulen = Some(v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect())
                 }
                 "yetiskin" => self.yetiskin = evet(v),
+                "discord_rpc" => self.discord_rpc = evet(v),
                 "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
@@ -154,6 +158,7 @@ impl Ayar {
         if self.yetiskin {
             m += "yetiskin = 1\n";
         }
+        m += &format!("discord_rpc = {}\n", if self.discord_rpc { "1" } else { "0" });
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }
@@ -186,11 +191,12 @@ mod test {
         a.ozel_exe = Some(PathBuf::from(r"D:\port\oyun.exe"));
         a.ozel_arg = "--x 1".into();
         a.kucul = false;
+        a.discord_rpc = false;
         a.oto_kapat = Some(true);
         let mut b = Ayar::default();
         b.ayristir(&a.metin());
         assert_eq!(b.larp, a.larp);
-        assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul);
+        assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul && !b.discord_rpc);
         assert_eq!(b.ingilizce, Some(true));
         assert_eq!(b.istem, "playstation");
         assert_eq!(b.port, Port::Ozel);
@@ -204,6 +210,6 @@ mod test {
         // ilk sürümün yazdığı dosya: yeni anahtarlar yok → bizim klavye/fare düzenimiz varsayılan
         let mut a = Ayar::default();
         a.ayristir("larp = \nkonsol = s\n");
-        assert!(!a.kol && a.fare_1e1 && a.istem == "keys" && a.port == Port::Larp && a.kucul);
+        assert!(!a.kol && a.fare_1e1 && a.istem == "keys" && a.port == Port::Larp && a.kucul && a.discord_rpc);
     }
 }

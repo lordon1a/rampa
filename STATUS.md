@@ -1,5 +1,9 @@
 # Rampa — STATUS
 
+## v0.5.14 (07.12) — Yiğit: GTA VI Discord Rich Presence
+- Saf-Rust yerel Discord IPC (`src/discord_rpc.rs`, `\\.\pipe\discord-ipc-0..9`, sıfır harici crate): oyun açıkken Discord profilinde resmi `Grand Theft Auto VI` (`1445160676522856458`) başlığı, resmi kapak görseli ve canlı geçen süre (`🎮 SS:DD`) gösterilir; oyun kapanınca ya da Rampa çıkınca durum temizlenir.
+- Varsayılan açık (`rampa.ini` `discord_rpc = 1`), Sistem → Güncellemeler ve Bakım kartında `Discord: Açık / Kapalı` açma-kapama düğmesi.
+
 ## v0.5.13 (07.12) — KLASİK TEMEL AYAR (Yiğit kararı: herkes için en kararlı)
 - İlk açılışta hazır ayar yazılmaz (oyunun kendi ayarları); "Sistemi hazırla" Klasik uygular (+ tutarlılık düzeltmesi). Grafik'te ÖNERİLEN rozeti Klasik'te; hazır ayar kartlarında yok. Gerekçe paneli "HAZIR AYAR İSTERSEN {} UYGUN". Takılma uyarısındaki "Önerilene geç" (hafif hazır ayar) değişmedi.
 - larp sürümleri: kararlı son v1.2.3 (07.12 04:27); sonrası yalnız AMD/Linux pre-release.
