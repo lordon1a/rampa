@@ -35,6 +35,8 @@ pub struct Ayar {
     pub oto_kapat: Option<bool>,
     /// Grafik sayfasının ek satırları (secenek.rs): `ek.<id> = değer`
     pub ek: std::collections::BTreeMap<String, String>,
+    /// En son Oyna'da kullanılan kayıt klasörü: paket değişince kaldığın kayıt yenisine gelir
+    pub son_kayit: Option<PathBuf>,
 }
 
 impl Default for Ayar {
@@ -53,6 +55,7 @@ impl Default for Ayar {
             kucul: true,
             oto_kapat: None,
             ek: Default::default(),
+            son_kayit: None,
         }
     }
 }
@@ -98,6 +101,7 @@ impl Ayar {
                 "ozel_exe" if !v.is_empty() => self.ozel_exe = Some(PathBuf::from(v)),
                 "ozel_arg" => self.ozel_arg = v.into(),
                 "kucul" => self.kucul = evet(v),
+                "son_kayit" if !v.is_empty() => self.son_kayit = Some(PathBuf::from(v)),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
                     if let Some(id) = k.strip_prefix("ek.") {
@@ -127,6 +131,7 @@ impl Ayar {
         m += &format!("ozel_arg = {}\n", self.ozel_arg);
         m += &format!("kucul = {}\n", if self.kucul { "1" } else { "0" });
         m += &format!("ram_kapat = {}\n", match self.oto_kapat { Some(true) => "hep", Some(false) => "asla", None => "sor" });
+        m += &format!("son_kayit = {}\n", yolu(&self.son_kayit));
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }

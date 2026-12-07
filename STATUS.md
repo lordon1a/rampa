@@ -1,5 +1,26 @@
 # Rampa — STATUS
 
+## v0.3.10 (07.12) — kayıt aktarma (Discord Redoxicate), larp 1.2.x, Gimzzy 3.0.0, Modlar metinleri
+- Kayıtlar (kayit.rs): larp kaydı `<data>\7952987A\saves`. Paket kartında "Kayıtlar" satırı + düğmesi → pencere:
+  bu paketin kaydı, bilgisayardaki diğer kayıtlar (Rampa'nın bulduğu larp paketleri + bilinen başlatıcı evleri:
+  %LOCALAPPDATA%\CNF-Larp-AMD, CNF-Larp, larp, Darner, Vertex; %APPDATA%\GimzzyLarp…) ve Rampa yedekleri.
+  "Bunu al" mevcut kaydı yedekleyip seçileni koyar (dolu pakette iki tık onay); "Klasör seç…" ile herhangi bir
+  klasörden. Kopya tam değilse hiçbir şey değişmez (saves.rampa-yeni → yer değiştirme).
+- Otomatik yedek: her Oyna'da (değişmediyse alınmaz), son 15, %APPDATA%\Rampa\kayit-yedek\<unix>-<neden>\saves.
+- Kaldığın kayıt (Yiğit: "gimzzy build'iyle girdim eski save'den başladı"): rampa.ini `son_kayit` = en son Oyna'nın
+  kayıt klasörü. Oyna'da ve paket değişiminde o kayıt şimdikinden (>60 sn) yeniyse getirilir, şimdiki yedeklenir.
+- larp 1.2.0/1.2.1: NVIDIA zip adı "-windows-FULL/UPDATE.zip" oldu ("nvidia" yok) → Rampa NVIDIA'yı 1.1.12'de
+  bırakıyordu; sec() iki adı da alır. UPDATE zip bin\shader-replace'in tamamını taşır: güncellemede eski klasör
+  kenara alınır (1.1.12'den kalan 4 yama silinir), hata olursa geri konur. BUILD.txt "Shader Cache Impact/Compatibility"
+  NONE değilse bildirimde "ilk açılış birkaç dakika" uyarısı. Gerçek zip'lerle denetlendi: FULL ile UPDATE farkı
+  yalnız dlss/fsr/D3D12/vcruntime (1.1.10 ile birebir aynı), options.ini aynı.
+- Gimzzy 3.0.0: launch.ps1 bin\extra-env.txt'i okuyor (LARP_OWNED = Ultimate/Vice City kimlikleri) ve MFG DLL'ini
+  LARP_MFG_UNLOCKER_DLL'e veriyor; Rampa ikisini de paketin launch.ps1'ine bakarak aynı yapar (Gimzzy 2 eski adla).
+- Modlar adımları paket/karta göre: larp RTX 40/50 (yerleşik, F10), larp RTX 20/30 (Backspace menüsü), Gimzzy
+  (menü kapalı, F10 → MFG unlocker). HelixSR Gimzzy'de kapalı (denenmedi).
+- KANITLANMADI: gerçek oyunda kayıt aktarıldıktan sonra yükleme (kayıt biçimi aynı klasör adıyla; dosyalar birebir).
+- Açık: Redoxicate "Rampa'dan açınca FG patlıyor" — ortam launch.ps1 ile aynı, log istenmeli.
+
 ## v0.3.9 (06.12 21:20) — Discord mehmett: RTX 40'ta "MFG kullanılamıyor"; larp 1.1.12 BUILD.txt
 - MFG, RTX 40/50: Rampa artık dış MFG Unlocker indirmez; "Tek tıkla aç" yalnız larp'ın yerleşik açıcısını açar
   (iz binampa-mfg-yerlesik.txt → LARP_MFG_UNLOCKER=1) + DLSS 3x. Kök: larp bin\mfg'de DLL görünce yerleşik yolu

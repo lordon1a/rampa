@@ -18,6 +18,7 @@ export component ModlarSayfa inherits Rectangle {
     in property <string> mfg-mesaj;
     in property <bool> mfg-mesaj-hata;
     in property <bool> mfg-3x-hazir;           // kurulu ve kare üretimi zaten DLSS 3x/4x
+    in property <bool> gimzzy;                 // Gimzzy paketi: modun menüsü kapalı, kare üretimi F10'dan
     in property <bool> mfg-yerlesik;           // RTX 40/50: indirme yok, larp'ın kendi kilit açıcısı açılır/kapanır
     callback mfg-kur();
     callback mfg-kaldir();
@@ -78,9 +79,13 @@ export component ModlarSayfa inherits Rectangle {
         // nasıl çalışır: üç adım
         for a[i] in [
             { n: "1", m: mfg-yerlesik ? @tr("RTX 40/50'de indirme yok: Rampa larp'ın kendi kilit açıcısını açar.")
-                                      : @tr("Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar.") },
-            { n: "2", m: @tr("\"DLSS 3x'e geç\" kare üretimini DLSS 3x yapar (ölçekleyici de DLSS olur).") },
-            { n: "3", m: @tr("RTX 20/30: oyunda Backspace modun menüsünü açar. RTX 40/50: larp'ın kendisi açar, F10 → Kare üretimi'nden 2x-6x seç.") }]: Rectangle {
+                       : gimzzy ? @tr("Rampa modu resmi sayfasından indirir, doğrular ve Gimzzy'nin beklediği mfg klasörüne koyar.")
+                       : @tr("Rampa modu ve NVIDIA Streamline'ı resmi sayfalarından indirir, doğrular, larp'ın klasörüne koyar.") },
+            { n: "2", m: mfg-yerlesik ? @tr("\"Tek tıkla aç\" kare üretimini DLSS 3x yapar; başka bir şey kurulmaz.")
+                                      : @tr("Kurunca kare üretimi DLSS 3x olur (ölçekleyici de DLSS). \"DLSS 3x'e geç\" bunu sonradan geri getirir.") },
+            { n: "3", m: mfg-yerlesik ? @tr("Oyunda F10 → Kare üretimi'nden 2x-6x seç.")
+                       : gimzzy ? @tr("Gimzzy'de modun kendi menüsü kapalı: oyunda F10 → MFG unlocker'ı aç, Kare üretimi'nden 2x-6x seç.")
+                       : @tr("Oyunda Backspace modun menüsünü açar: 2x-6x'i oradan seç. F10'da kare üretimi DLSS kalmalı.") }]: Rectangle {
             x: 26px; y: 178px + i * 40px; width: parent.width - 52px; height: 34px;
             Rectangle { x: 0; y: 5px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff0d;
                 Text { text: a.n; color: T.pembe-acik; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
@@ -175,6 +180,7 @@ export component ModlarSayfa inherits Rectangle {
                  : !yalniz-larp ? @tr("Bu mod yalnız larp ile kurulur. Başka bir port seçtin.")
                  : helix-uygun == 2 ? @tr("Ekran kartın NVIDIA RTX değil ({}). Bu mod RTX 20 ve 30 için; senin kartında FSR kare üretimi kullan.", mfg-kart)
                  : helix-uygun == 1 && helix-durum != 1 ? @tr("Kartın RTX 40/50 ({}): larp'ın kendi DLSS kare üretimi var, bu moda gerek yok.", mfg-kart)
+                 : gimzzy && helix-durum != 1 ? @tr("HelixSR yalnız resmi larp paketiyle denendi; Gimzzy'de denenmediği için kapalı. Gimzzy'de RTX 20/30 için soldaki MFG Unlocker'ı kullan.")
                  : helix-durum == 2 ? @tr("larp'ın bin klasöründe başka bir modun dxgi.dll'i var. Onu kaldırmadan HelixSR kurulmaz.")
                  : helix-durum == 3 ? @tr("MFG Unlocker kurulu. İkisi aynı anda çalışmaz: HelixSR'ı denemek için soldan MFG Unlocker'ı kaldır.")
                  : @tr("Deneysel topluluk modu. Oyun açılmaz, görüntü bozulur ya da çökerse buradan kaldır; her şey eski haline döner.");
@@ -186,7 +192,7 @@ export component ModlarSayfa inherits Rectangle {
                 metin: helix-suruyor ? @tr("İNDİRİLİYOR · %{}", round(helix-ilerleme * 100))
                      : helix-durum == 1 ? (helix-son != "" && helix-son != helix-surum ? @tr("GÜNCELLE") : @tr("KALDIR"))
                      : @tr("TEK TIKLA KUR");
-                etkin: !helix-suruyor && !oyun-acik && yalniz-larp && (helix-durum == 1 || (helix-durum == 0 && helix-uygun == 0));
+                etkin: !helix-suruyor && !oyun-acik && yalniz-larp && (helix-durum == 1 || (helix-durum == 0 && helix-uygun == 0 && !gimzzy));
                 tik => { if helix-durum == 1 && !(helix-son != "" && helix-son != helix-surum) { helix-kaldir(); } else { helix-kur(); } }
             }
             if helix-durum == 1 && helix-son != "" && helix-son != helix-surum: VerticalLayout { alignment: center;

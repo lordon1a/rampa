@@ -748,3 +748,60 @@ msgstr "TURN OFF"
 
 msgid "TEK TIKLA AÇ"
 msgstr "TURN ON"
+
+msgid "Kayıtlar"
+msgstr "Saves"
+
+msgid "KAYITLAR"
+msgstr "SAVES"
+
+msgid "Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki ya da başka başlatıcıdaki kaydını buradan bu pakete al. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."
+msgstr "Every launcher keeps saves in its own folder. Bring your save from another larp or another launcher into this package here. This package's save is backed up first; Rampa also backs up on every Play."
+
+msgid "Bu paketteki kayıt: {}"
+msgstr "Save in this package: {}"
+
+msgid "Bilgisayardaki diğer kayıtlar aranıyor…"
+msgstr "Looking for other saves on this PC…"
+
+msgid "Başka kayıt bulamadım. Kaydın başka bir yerdeyse \"Klasör seç…\" ile o klasörü göster."
+msgstr "No other saves found. If yours is somewhere else, point to that folder with \"Choose folder…\"."
+
+msgid "Eminim, al"
+msgstr "Yes, take it"
+
+msgid "Geri yükle"
+msgstr "Restore"
+
+msgid "Bunu al"
+msgstr "Take this"
+
+msgid "Bu paketteki kayıt bununla değişecek (önce yedeklenir). Onaylamak için tekrar tıkla."
+msgstr "This package's save will be replaced (backed up first). Click again to confirm."
+
+msgid "Klasör seç…"
+msgstr "Choose folder…"
+
+msgid "Yedek klasörü"
+msgstr "Backup folder"
+
+msgid "Rampa modu resmi sayfasından indirir, doğrular ve Gimzzy'nin beklediği mfg klasörüne koyar."
+msgstr "Rampa downloads the mod from its official page, verifies it and puts it into the mfg folder Gimzzy expects."
+
+msgid "\"Tek tıkla aç\" kare üretimini DLSS 3x yapar; başka bir şey kurulmaz."
+msgstr "\"Turn on\" sets frame generation to DLSS 3x; nothing else is installed."
+
+msgid "Kurunca kare üretimi DLSS 3x olur (ölçekleyici de DLSS). \"DLSS 3x'e geç\" bunu sonradan geri getirir."
+msgstr "Installing sets frame generation to DLSS 3x (the upscaler to DLSS too). \"Switch to DLSS 3x\" brings it back later."
+
+msgid "Oyunda F10 → Kare üretimi'nden 2x-6x seç."
+msgstr "In game, pick 2x-6x in F10 → Frame generation."
+
+msgid "Gimzzy'de modun kendi menüsü kapalı: oyunda F10 → MFG unlocker'ı aç, Kare üretimi'nden 2x-6x seç."
+msgstr "On Gimzzy the mod's own menu is off: in game, F10 → turn on MFG unlocker, then pick 2x-6x under Frame generation."
+
+msgid "Oyunda Backspace modun menüsünü açar: 2x-6x'i oradan seç. F10'da kare üretimi DLSS kalmalı."
+msgstr "In game, Backspace opens the mod's menu: pick 2x-6x there. Keep frame generation on DLSS in F10."
+
+msgid "HelixSR yalnız resmi larp paketiyle denendi; Gimzzy'de denenmediği için kapalı. Gimzzy'de RTX 20/30 için soldaki MFG Unlocker'ı kullan."
+msgstr "HelixSR was only tested with the official larp package; it's off on Gimzzy because it's untested there. On Gimzzy, use MFG Unlocker on the left for RTX 20/30."

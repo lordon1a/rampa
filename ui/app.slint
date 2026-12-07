@@ -32,6 +32,7 @@ component Nav inherits Rectangle {
 // ---------------------------------------------------------------- pencere
 
 // paket seçme penceresi satırı (bul::Aday)
+export struct KayitSatir { ad: string, ayrinti: string, yedek: bool }
 export struct PaketAday { ad: string, surum: string, yer: string, zip: bool, secili: bool, onbellek: string }
 
 export component AppWindow inherits Window {
@@ -77,6 +78,18 @@ export component AppWindow inherits Window {
     in property <[PaketAday]> paket-adaylar;
     in-out property <bool> paket-secici;
     callback paket-sec(int);
+    // kayıtlar
+    in property <string> kayit-ozet;
+    in-out property <bool> kayit-pencere;
+    in property <string> kayit-mevcut;
+    in property <bool> kayit-dolu;
+    in-out property <int> kayit-onay: -1;
+    in property <bool> kayit-araniyor;
+    in property <[KayitSatir]> kayit-satirlar;
+    callback kayit-ac();
+    callback kayit-al(int);
+    callback kayit-klasor();
+    callback kayit-yedekler();
     callback paket-degistir();
     callback onayar-sec(int);
     callback klasik-sec();
@@ -245,6 +258,7 @@ export component AppWindow inherits Window {
     in property <bool> mfg-mesaj-hata;
     in property <bool> mfg-3x-hazir;
     in property <bool> mfg-yerlesik;
+    in property <bool> paket-gimzzy;
     callback mfg-kur();
     callback mfg-kaldir();
     callback mfg-3x();
@@ -557,12 +571,16 @@ export component AppWindow inherits Window {
             baslik: @tr("LARP PAKETİ");
             rozet: surum;
             rozet-renk: T.pembe-acik;
-            Tus { x: parent.width - self.width - 140px; y: 12px; height: 24px; metin: @tr("Paket değiştir");
+            pd := Tus { x: parent.width - self.width - 140px; y: 12px; height: 24px; metin: @tr("Paket değiştir");
                 simge: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20"; tik => { paket-degistir(); } }
-            for r[i] in [{ a: @tr("Oyun"), b: oyun-klasoru }, { a: "larp", b: larp-klasoru }, { a: @tr("Önbellek"), b: @tr("{} · derlenmiş shader'lar, silme", onbellek) }]: Rectangle {
-                x: 20px; y: 56px + i * 25px; width: parent.width - 40px; height: 24px;
-                Path { x: 0; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+            Tus { x: pd.x - self.width - 8px; y: 12px; height: 24px; metin: @tr("Kayıtlar");
+                simge: "M5 3 L16 3 L20 7 L20 21 L5 21 Z M8 3 L8 8 L15 8 L15 3 M8 21 L8 14 L17 14 L17 21"; tik => { kayit-ac(); } }
+            for r[i] in [{ a: @tr("Oyun"), b: oyun-klasoru }, { a: "larp", b: larp-klasoru }, { a: @tr("Önbellek"), b: @tr("{} · derlenmiş shader'lar, silme", onbellek) },
+                         { a: @tr("Kayıtlar"), b: kayit-ozet }]: Rectangle {
+                x: 20px; y: 50px + i * 22px; width: parent.width - 40px; height: 22px;
+                Path { x: 0; y: 4px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
                     commands: i == 2 ? "M4 7 C4 4 20 4 20 7 L20 17 C20 20 4 20 4 17 Z M4 7 C4 10 20 10 20 7 M4 12 C4 15 20 15 20 12"
+                            : i == 3 ? "M5 3 L16 3 L20 7 L20 21 L5 21 Z M8 3 L8 8 L15 8 L15 3 M8 21 L8 14 L17 14 L17 21"
                                      : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
                     stroke: #8f80aa; stroke-width: 1.8px; fill: transparent; }
                 Text { x: 24px; width: 80px; text: r.a; color: T.sonuk; font-size: 12.5px; vertical-alignment: center; }
@@ -772,7 +790,7 @@ export component AppWindow inherits Window {
         yalniz-larp: !port-ozel; oyun-acik: oyun-acik;
         mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
-        mfg-3x-hazir: mfg-3x-hazir; mfg-yerlesik: mfg-yerlesik;
+        mfg-3x-hazir: mfg-3x-hazir; mfg-yerlesik: mfg-yerlesik; gimzzy: paket-gimzzy;
         mfg-kur => { root.mfg-kur(); } mfg-kaldir => { root.mfg-kaldir(); } mfg-3x => { root.mfg-3x(); }
         helix-durum: helix-durum; helix-surum: helix-surum; helix-son: helix-son; helix-uygun: helix-uygun;
         helix-suruyor: helix-suruyor; helix-ilerleme: helix-ilerleme; helix-mesaj: helix-mesaj; helix-mesaj-hata: helix-mesaj-hata;
@@ -1066,6 +1084,99 @@ export component AppWindow inherits Window {
                 background: pvta.has-hover ? #ffffff12 : transparent;
                 pvt := Text { text: @tr("Vazgeç"); color: #a99bc4; font-size: 13.5px; }
                 pvta := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; } }
+            }
+        }
+    }
+
+    // ---------- kayıtlar penceresi ----------
+    Rectangle {
+        background: #05030a; opacity: kayit-pencere ? 0.78 : 0; animate opacity { duration: 260ms; }
+        if kayit-pencere: TouchArea { clicked => { kayit-pencere = false; } }
+    }
+    Rectangle {
+        property <int> n: min(7, kayit-satirlar.length);
+        property <length> liste-y: 150px;
+        // onay ilk tıktan 0,7 sn sonra açılır: çift tık kaydı tek hareketle değiştirmesin
+        property <bool> onay-hazir;
+        onay-sayac := Timer { interval: 700ms; running: false; triggered => { onay-hazir = true; self.running = false; } }
+        width: 680px; height: liste-y + (kayit-araniyor ? 40px : 0px) + max(1, n) * 60px + 110px; x: (parent.width - self.width) / 2;
+        y: kayit-pencere ? (parent.height - self.height) / 2 - 10px : (parent.height - self.height) / 2 + 26px;
+        opacity: kayit-pencere ? 1 : 0; visible: self.opacity > 0.01;
+        animate y { duration: 460ms; easing: T.yay; } animate opacity { duration: 220ms; }
+        border-radius: 22px; background: @linear-gradient(180deg, #1d1230 0%, #0f0919 100%);
+        border-width: 1px; border-color: #ff8ab440;
+        drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
+        TouchArea {}
+        Text { x: 32px; y: 26px; text: @tr("KAYITLAR"); color: #ff8ab4; font-size: 11.5px; font-weight: 700; letter-spacing: 2.4px; }
+        Text { x: 32px; y: 46px; width: parent.width - 64px; wrap: word-wrap; color: #cdbfe2; font-size: 13px;
+            text: @tr("Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki ya da başka başlatıcıdaki kaydını buradan bu pakete al. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."); }
+        // bu paketin kaydı
+        Rectangle {
+            x: 24px; y: 98px; width: parent.width - 48px; height: 38px; border-radius: 12px; background: #ffffff08;
+            Path { x: 14px; y: 11px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M5 3 L16 3 L20 7 L20 21 L5 21 Z M8 3 L8 8 L15 8 L15 3 M8 21 L8 14 L17 14 L17 21";
+                stroke: T.yesil; stroke-width: 1.8px; fill: transparent; }
+            Text { x: 40px; width: parent.width - 52px; vertical-alignment: center; overflow: elide; color: #e6dcf5; font-size: 13px;
+                text: @tr("Bu paketteki kayıt: {}", kayit-mevcut); }
+        }
+        if kayit-araniyor || kayit-satirlar.length == 0: Text {
+            x: 32px; y: parent.liste-y + 14px; width: parent.width - 64px; color: kayit-araniyor ? T.sonuk : T.amber; font-size: 13px; wrap: word-wrap;
+            text: kayit-araniyor ? @tr("Bilgisayardaki diğer kayıtlar aranıyor…")
+                                 : @tr("Başka kayıt bulamadım. Kaydın başka bir yerdeyse \"Klasör seç…\" ile o klasörü göster.");
+        }
+        for a[i] in kayit-satirlar: Rectangle {
+            visible: i < 7;
+            x: 24px; y: parent.liste-y + (kayit-araniyor ? 40px : 0px) + i * 60px; width: parent.width - 48px; height: 52px; border-radius: 14px;
+            background: kayit-onay == i ? @linear-gradient(160deg, #ffb84d26 0%, #ff804010 100%) : ksa.has-hover ? #ffffff10 : #ffffff06;
+            border-width: 1px; border-color: kayit-onay == i ? #ffb84dcc : ksa.has-hover ? #ffffff30 : #ffffff12;
+            animate background, border-color { duration: 160ms; }
+            Path { x: 16px; y: 15px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+                commands: a.yedek ? "M12 4 A8 8 0 1 0 20 12 M20 4 L20 9 L15 9 M12 8 L12 12 L15 14"
+                                  : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
+                stroke: a.yedek ? #9fd4ff : #a99bc4; stroke-width: 1.7px; fill: transparent; }
+            Text { x: 52px; y: 8px; width: parent.width - 52px - 170px; text: a.ad; color: white; font-size: 14px; font-weight: 700; overflow: elide; }
+            Text { x: 52px; y: 29px; width: parent.width - 52px - 170px; text: a.ayrinti; color: T.sonuk; font-size: 11.5px; overflow: elide; }
+            Rectangle {
+                x: parent.width - self.width - 12px; y: 11px; height: 30px; width: kt.preferred-width + 28px; border-radius: 15px;
+                background: kayit-onay == i ? #ffb84d40 : ksa.has-hover ? #ff6a9a30 : #ff6a9a18;
+                border-width: 1px; border-color: kayit-onay == i ? #ffb84d : #ff6a9a66;
+                kt := Text { color: kayit-onay == i ? T.amber : T.pembe-acik; font-size: 12.5px; font-weight: 700;
+                    text: kayit-onay == i ? @tr("Eminim, al") : a.yedek ? @tr("Geri yükle") : @tr("Bunu al"); }
+            }
+            ksa := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if !kayit-dolu || (kayit-onay == i && onay-hazir) {
+                        kayit-onay = -1; kayit-al(i);
+                    } else if kayit-onay != i {
+                        kayit-onay = i; onay-hazir = false; onay-sayac.running = true;
+                    }
+                }
+            }
+        }
+        if kayit-onay >= 0: Text {
+            x: 32px; y: parent.height - 24px - 40px - 26px; width: parent.width - 64px; color: T.amber; font-size: 12px; overflow: elide;
+            text: @tr("Bu paketteki kayıt bununla değişecek (önce yedeklenir). Onaylamak için tekrar tıkla.");
+        }
+        HorizontalLayout {
+            x: 32px; y: parent.height - 24px - 40px; height: 40px; spacing: 10px; alignment: start;
+            Rectangle {
+                width: kkt.preferred-width + 36px; border-radius: 20px;
+                background: kkta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
+                kkt := Text { text: @tr("Klasör seç…"); color: #d8cbe9; font-size: 13.5px; }
+                kkta := TouchArea { mouse-cursor: pointer; clicked => { kayit-klasor(); } }
+            }
+            Rectangle {
+                width: kyt.preferred-width + 36px; border-radius: 20px;
+                background: kyta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
+                kyt := Text { text: @tr("Yedek klasörü"); color: #d8cbe9; font-size: 13.5px; }
+                kyta := TouchArea { mouse-cursor: pointer; clicked => { kayit-yedekler(); } }
+            }
+            Rectangle {
+                width: kvt.preferred-width + 36px; border-radius: 20px;
+                background: kvta.has-hover ? #ffffff12 : transparent;
+                kvt := Text { text: @tr("Kapat"); color: #a99bc4; font-size: 13.5px; }
+                kvta := TouchArea { mouse-cursor: pointer; clicked => { kayit-pencere = false; kayit-onay = -1; } }
             }
         }
     }

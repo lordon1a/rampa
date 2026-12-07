@@ -10,6 +10,7 @@ mod gecmis;
 mod grafik;
 mod guncelle;
 mod helix;
+mod kayit;
 mod indir;
 mod larp;
 mod larp_indir;
@@ -171,6 +172,8 @@ struct Durum {
     derleme_tepe: u32,
     /// paket seçme penceresindeki adaylar
     adaylar: Vec<bul::Aday>,
+    /// Kayıtlar penceresindeki satırların kayıt klasörleri
+    kayit_yollar: Vec<PathBuf>,
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
     oto_rampa: bool,
     oto_larp: bool,
@@ -234,6 +237,7 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_mfg_kart(kart.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", " Laptop").into());
     ui.set_mfg_uygun(if kart.is_empty() { 0 } else { mfg_uygun(&kart) });
     ui.set_mfg_son(d.mfg_son.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default().into());
+    ui.set_paket_gimzzy(d.paket.as_ref().map_or(false, |p| p.gimzzy()));
     let Some(p) = d.paket.as_ref().filter(|_| d.ayar.port == Port::Larp) else {
         ui.set_mfg_durum(0);
         ui.set_mfg_3x_hazir(false);
@@ -369,12 +373,14 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
             ui.set_larp_surum_kisa(p.surum().into());
             ui.set_larp_klasoru(kisalt(&p.dir).into());
             ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| t!("seçilmedi", "not chosen")).into());
+            ui.set_kayit_ozet(kayit_ozet_metin(&kayit::ozet(&kayit_dir(p))).into());
         }
         None => {
             ui.set_surum(t!("larp yok", "no larp").into());
             ui.set_larp_surum_kisa("".into());
             ui.set_larp_klasoru(t!("seçilmedi", "not chosen").into());
             ui.set_oyun_klasoru("—".into());
+            ui.set_kayit_ozet("—".into());
         }
     }
     ui.set_series_x(d.ayar.series_x);
@@ -384,6 +390,111 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_rampa_surum(format!("v{}", guncelle::SURUM).into());
     grafik_yaz(ui, d);
     tus_ozet_yaz(ui, d);
+}
+
+/// Paketin kayıt klasörü (larp: data\7952987A\saves; Gimzzy: %APPDATA%\GimzzyLarp\data\…).
+fn kayit_dir(p: &Paket) -> PathBuf {
+    p.ayar_dosyasi().with_file_name("saves")
+}
+
+fn kayit_ozet_metin(o: &kayit::Ozet) -> String {
+    if o.bos() {
+        return t!("henüz kayıt yok", "no saves yet");
+    }
+    let tarih = gecmis::tarih(o.son);
+    if o.yuva > 0 {
+        t!("{} kayıt · son: {}", "{} saves · last: {}", o.yuva, tarih)
+    } else {
+        t!("{} dosya · son: {}", "{} files · last: {}", o.dosya, tarih)
+    }
+}
+
+/// Kayıtlar penceresi: bu paketin kaydı, bilgisayardaki diğer kayıtlar (başka larp'lar, başka başlatıcılar)
+/// ve Rampa'nın yedekleri. Diğer kayıtlar arka planda aranır (diskler taranır).
+fn kayit_pencere_ac(ui: &AppWindow) {
+    let d = durum();
+    let dd = d.borrow();
+    let Some(p) = dd.paket.as_ref() else {
+        ui.set_bildirim(t!("Önce larp klasörünü seç.", "Choose the larp folder first.").into());
+        return;
+    };
+    let simdiki = kayit_dir(p);
+    let o = kayit::ozet(&simdiki);
+    ui.set_kayit_mevcut(kayit_ozet_metin(&o).into());
+    ui.set_kayit_dolu(!o.bos());
+    ui.set_kayit_onay(-1);
+    ui.set_kayit_araniyor(true);
+    ui.set_kayit_pencere(true);
+    drop(dd);
+    kayit_satirlar_yaz(ui, Vec::new());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let paketler: Vec<(String, PathBuf)> = bul::adaylar()
+            .into_iter()
+            .filter(|a| !a.zip)
+            .filter_map(|a| {
+                let p = Paket::ac(&a.yol)?;
+                Some((format!("larp {} · {}", a.surum, kisalt(&a.yol)), p.data_dir()))
+            })
+            .collect();
+        let v = kayit::adaylar(&simdiki, &paketler);
+        ana(&z, move |ui| {
+            ui.set_kayit_araniyor(false);
+            kayit_satirlar_yaz(&ui, v);
+        });
+    });
+}
+
+/// Pencerenin satırları: önce bulunan diğer kayıtlar, sonra Rampa yedekleri (en çok 7 satır).
+fn kayit_satirlar_yaz(ui: &AppWindow, adaylar: Vec<kayit::Aday>) {
+    let mut satir: Vec<KayitSatir> = Vec::new();
+    let mut yollar: Vec<PathBuf> = Vec::new();
+    for a in adaylar.into_iter().take(4) {
+        satir.push(KayitSatir {
+            ad: a.ad.into(),
+            ayrinti: format!("{}  ·  {}", kayit_ozet_metin(&a.ozet), kisalt(&a.saves)).into(),
+            yedek: false,
+        });
+        yollar.push(a.saves);
+    }
+    let kalan = 7 - satir.len();
+    for (s, z, neden) in kayit::yedekler().into_iter().take(kalan) {
+        let o = kayit::ozet(&s);
+        let neden = match neden.as_str() {
+            "oyna" => t!("Oyna'dan önce", "before Play"),
+            "aktarma-oncesi" => t!("aktarmadan önce", "before an import"),
+            _ => neden,
+        };
+        satir.push(KayitSatir {
+            ad: t!("Rampa yedeği · {}", "Rampa backup · {}", gecmis::tarih(z)).into(),
+            ayrinti: format!("{}  ·  {}", kayit_ozet_metin(&o), neden).into(),
+            yedek: true,
+        });
+        yollar.push(s);
+    }
+    durum().borrow_mut().kayit_yollar = yollar;
+    ui.set_kayit_satirlar(model(satir));
+}
+
+/// Seçilen kaydı bu paketin kaydı yapar (öncesinde mevcut kayıt yedeklenir).
+fn kayit_al(ui: &AppWindow, kaynak: &std::path::Path) {
+    let d = durum();
+    let dd = d.borrow();
+    if dd.oyun_bizde || larp_acik() {
+        ui.set_bildirim(t!("Önce oyunu kapat: oyun açıkken kayıt değiştirilemez.", "Close the game first: saves can't be changed while it runs.").into());
+        return;
+    }
+    let Some(p) = dd.paket.as_ref() else { return };
+    let hedef = kayit_dir(p);
+    match kayit::aktar(kaynak, &hedef) {
+        Ok((o, _)) => {
+            ui.set_kayit_pencere(false);
+            ui.set_kayit_ozet(kayit_ozet_metin(&kayit::ozet(&hedef)).into());
+            ui.set_bildirim(t!("Kayıt aktarıldı ({}). Önceki kaydın yedeklendi: Kayıtlar'dan geri alabilirsin.",
+                               "Save imported ({}). Your previous save was backed up: you can restore it from Saves.", kayit_ozet_metin(&o)).into());
+        }
+        Err(e) => ui.set_bildirim(e.into()),
+    }
 }
 
 /// Hazır ayar kartları, tahmin, gerekçe, ana ve tüm ayarlar.
@@ -824,6 +935,15 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
             if !t.is_empty() {
                 ui.set_bildirim(t!("Eski larp'tan taşındı: {}. Eskisi yerinde duruyor.", "Carried over from the old larp: {}. The old one is untouched.",
                                    t.join(", ")).into());
+            } else {
+                // iki pakette de kayıt var: eskisindeki daha yeniyse (kaldığın yer) yenisine gelir, oradaki yedeklenir
+                match kayit::son_oynanani_getir(&kayit_dir(e), &kayit_dir(y)) {
+                    Ok(Some(o)) => ui.set_bildirim(t!("Kaldığın kayıt yeni pakete taşındı ({}). Oradaki eski kayıt yedeklendi: Kayıtlar'dan geri alınır.",
+                                                      "Your latest save moved to the new package ({}). The older one there was backed up: restore it from Saves.",
+                                                      kayit_ozet_metin(&o)).into()),
+                    Ok(None) => {}
+                    Err(e) => ui.set_bildirim(e.into()),
+                }
             }
         }
     }
@@ -1096,7 +1216,26 @@ fn oyunu_baslat(ui: &AppWindow) {
             ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
             return;
         }
+        // kaldığın kayıt: en son Oyna'da kullanılan kayıt (başka paket/Gimzzy) bu paketinkinden yeniyse gelir
+        let simdi = kayit_dir(dd.paket.as_ref().unwrap());
+        if let Some(onceki) = dd.ayar.son_kayit.clone() {
+            match kayit::son_oynanani_getir(&onceki, &simdi) {
+                Ok(Some(o)) => ui.set_bildirim(t!("Kaldığın kayıt bu pakete getirildi ({}). Bu paketteki eski kayıt yedeklendi: Kayıtlar'dan geri alınır.",
+                                                  "Your latest save was brought into this package ({}). The older one here was backed up: restore it from Saves.",
+                                                  kayit_ozet_metin(&o)).into()),
+                Ok(None) => {}
+                Err(e) => ui.set_bildirim(e.into()),
+            }
+        }
+        if dd.ayar.son_kayit.as_deref() != Some(simdi.as_path()) {
+            dd.ayar.son_kayit = Some(simdi);
+            dd.ayar.yaz();
+        }
         let p = dd.paket.as_ref().unwrap();
+        // her Oyna'da kaydın yedeği (değişmediyse alınmaz; son 15 tutulur)
+        if let Err(e) = kayit::yedekle(&kayit_dir(p), "oyna") {
+            ui.set_bildirim(e.into());
+        }
         baslat::larp(p, &dd.ayar)
     };
     match baslangic {
@@ -1864,7 +2003,7 @@ fn larp_guncelle(ui: &AppWindow) {
             });
         }, || iptal.load(Ordering::Relaxed))
         .and_then(|zip| {
-            let r = larp_indir::ac(&zip, &dir);
+            let r = larp_indir::guncelle_ac(&zip, &dir);
             let _ = std::fs::remove_file(&zip);
             r
         });
@@ -1874,7 +2013,12 @@ fn larp_guncelle(ui: &AppWindow) {
                 Ok(_) => {
                     ui.set_larp_yeni("".into());
                     ui.set_gunc_durum(t!("larp {} kuruldu", "larp {} installed", tag).into());
-                    ui.set_bildirim(t!("larp {} kuruldu. Ayarların, önbelleğin ve Türkçe yaman yerinde.", "larp {} installed. Your settings, cache and Turkish patch are kept.", tag).into());
+                    let mut b = t!("larp {} kuruldu. Ayarların, önbelleğin ve Türkçe yaman yerinde.", "larp {} installed. Your settings, cache and Turkish patch are kept.", tag);
+                    if larp_indir::yeniden_derler(&dir) {
+                        b.push(' ');
+                        b.push_str(&t!("Bu sürüm shader'ları bir kez yeniden hazırlar: ilk açılış uzun sürer (işlemciye göre 10-30 dk). Oyunu kapatmadan bir kez bitmesini bekle; sonraki açılışlar hızlıdır.", "This version rebuilds the shaders once: the first start takes long (10-30 min depending on the CPU). Let it finish once without closing the game; later starts are fast."));
+                    }
+                    ui.set_bildirim(b.into());
                     let d = durum();
                     let mut dd = d.borrow_mut();
                     let dir = dd.paket.as_ref().map(|p| p.dir.clone());
@@ -2082,6 +2226,11 @@ fn helix_kur(ui: &AppWindow) {
         kurulum_ac(ui, 1);
         return;
     };
+    if dd.paket.as_ref().map_or(false, |p| p.gimzzy()) && !helix::durum(&bin).kurulu {
+        ui.set_helix_mesaj(t!("HelixSR Gimzzy'de denenmedi; resmi larp paketiyle kur.", "HelixSR is untested on Gimzzy; install it with the official larp package.").into());
+        ui.set_helix_mesaj_hata(true);
+        return;
+    }
     let onceki = dd.helix_son.clone();
     let iptal = dd.indir_iptal.clone();
     drop(dd);
@@ -2296,6 +2445,7 @@ fn main() -> Result<(), slint::PlatformError> {
         helix_son: None,
         derleme_tepe: 0,
         adaylar: Vec::new(),
+        kayit_yollar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
         son_denetim: Instant::now(),
@@ -2473,6 +2623,30 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         if let Some(y) = yol {
             let _ = Command::new("explorer").arg(y).spawn();
+        }
+    });
+    // ---------- Kayıtlar
+    bagla!(on_kayit_ac, |ui| { kayit_pencere_ac(&ui); });
+    bagla!(on_kayit_al, |ui, i| {
+        let yol = durum().borrow().kayit_yollar.get(i as usize).cloned();
+        if let Some(y) = yol {
+            kayit_al(&ui, &y);
+        }
+    });
+    bagla!(on_kayit_klasor, |ui| {
+        let Some(dir) = klasor_sec(&t!("Kaydın olduğu klasörü seç (başka larp ya da başlatıcı klasörü, data ya da saves)",
+                                      "Choose the folder with the save (another larp or launcher folder, data or saves)")) else { return };
+        let bulunan = kayit::bul(&dir).into_iter().max_by_key(|s| kayit::ozet(s).son);
+        match bulunan {
+            Some(s) => kayit_al(&ui, &s),
+            None => ui.set_bildirim(t!("Bu klasörde larp kaydı bulamadım.", "I found no larp save in that folder.").into()),
+        }
+    });
+    bagla!(on_kayit_yedekler, |ui| {
+        let _ = &ui;
+        if let Some(k) = ayar::veri_dir().map(|d| d.join("kayit-yedek")) {
+            let _ = std::fs::create_dir_all(&k);
+            let _ = Command::new("explorer").arg(k).spawn();
         }
     });
     bagla!(on_sayfa_acildi, |ui, n| {
@@ -2657,7 +2831,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
                   ("picture", "frame_generator", "dlss".to_string())];
         if grafik::yaz(&p.ayar_dosyasi(), &kv).is_ok() {
-            ui.set_mfg_mesaj(if baslat::YENI_KART.load(Ordering::Relaxed) {
+            ui.set_mfg_mesaj(if p.gimzzy() {
+                t!("Kare üretimi DLSS 3x oldu. Gimzzy'de oyunda F10 → MFG unlocker'ı aç, Kare üretimi'nden 2x-6x seç.",
+                   "Frame generation set to DLSS 3x. On Gimzzy, in game: F10 → turn on MFG unlocker, then pick 2x to 6x under Frame generation.")
+            } else if baslat::YENI_KART.load(Ordering::Relaxed) {
                 t!("Kare üretimi DLSS 3x oldu. RTX 40/50'de larp'ın kendi kilit açıcısı çalışır: oyunda F10 → Kare üretimi'nden 2x-6x.",
                    "Frame generation set to DLSS 3x. On RTX 40/50 larp's own unlocker works: in game, F10 → Frame generation for 2x to 6x.")
             } else {
@@ -2894,6 +3071,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(s) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(s);
                     if s == 4 { ui.invoke_turkce_acildi(); } else { ui.invoke_sayfa_acildi(s); }
+                }
+                // ekran görüntüsü için: RAMPA_TEST_KAYIT=1 Kayıtlar penceresini açar
+                if std::env::var_os("RAMPA_TEST_KAYIT").is_some() {
+                    ui.invoke_kayit_ac();
                 }
                 // uçtan uca deneme: RAMPA_TEST_MFG=3x açılınca "DLSS 3x'e geç"e basar
                 if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("3x") {

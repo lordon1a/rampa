@@ -157,11 +157,38 @@ fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<
     if s.grafik == "ultra" {
         v.push(("LARP_GRAPHICS".into(), "ultra".into()));
     }
+    // paketin kendi launch.ps1'i ne diyorsa: Gimzzy 2 DLL yolunu LARP_MFG_UNLOCKER'a, Gimzzy 3
+    // LARP_MFG_UNLOCKER_DLL'e verir
+    let betik = fs::read_to_string(bin.join("launch.ps1")).unwrap_or_default();
     let mfg = crate::mfg::dll_yolu(&bin);
     if mfg.is_file() {
-        v.push(("LARP_MFG_UNLOCKER".into(), mfg.display().to_string()));
+        let ad = if betik.contains("LARP_MFG_UNLOCKER_DLL") { "LARP_MFG_UNLOCKER_DLL" } else { "LARP_MFG_UNLOCKER" };
+        v.push((ad.into(), mfg.display().to_string()));
+    }
+    // Gimzzy 3: bin\extra-env.txt'teki LARP_* satırları (launch.ps1 önce bunları koyar, sonra kendininkiler
+    // üstüne yazar): Rampa'nın verdiği bir değişken yoksa eklenir (LARP_OWNED, LARP_KEPT_MIPS_MB gibi)
+    if betik.contains("extra-env.txt") {
+        for (k, d) in ek_ortam(&bin.join("extra-env.txt")) {
+            if !v.iter().any(|(a, _)| a.eq_ignore_ascii_case(&k)) {
+                v.push((k, d));
+            }
+        }
     }
     v
+}
+
+/// `LARP_AD = değer` satırları (launch.ps1'in `^\s*(LARP_\w+)\s*=\s*(.*?)\s*$` kuralıyla aynı).
+fn ek_ortam(dosya: &Path) -> Vec<(String, String)> {
+    let Ok(m) = fs::read_to_string(dosya) else { return vec![] };
+    m.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(|l| {
+            let (k, d) = l.trim().split_once('=')?;
+            let k = k.trim();
+            let ad_ok = k.len() > 5 && k[..5].eq_ignore_ascii_case("LARP_") && k[5..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            ad_ok.then(|| (k.to_string(), d.trim().to_string()))
+        })
+        .collect()
 }
 
 fn klavye_simgesi(v: &[(String, String)]) -> bool {
@@ -578,6 +605,24 @@ graphics = ultra
         for k in ["LARP_MOUSE_CAMERA", "LARP_TRAINER", "LARP_MFG_UNLOCKER_DLL", "LARP_FG_BACKEND"] {
             assert!(bul(k).is_none(), "{k} Gimzzy'de verilmez");
         }
+        // Gimzzy 3: launch.ps1 DLL'i LARP_MFG_UNLOCKER_DLL'e verir ve bin\extra-env.txt'i okur
+        let eski_betik = fs::read(d.join("bin").join("launch.ps1")).ok();
+        fs::write(d.join("bin").join("launch.ps1"), "$extraEnv = Join-Path $bin 'extra-env.txt'\r\n$env:LARP_MFG_UNLOCKER_DLL = $mfg\r\n").unwrap();
+        fs::write(d.join("bin").join("extra-env.txt"), "\u{feff}LARP_OWNED=9PN4LLBR8RCH,9PLVSSH8849X\r\n# LARP_YORUM=1\r\n  LARP_KEPT_MIPS_MB = 768 \r\nLARP_FRAME_RATE=30\r\nBASKA=1\r\n").unwrap();
+        let o3 = larp_ortam(&p, &Ayar::default(), &s);
+        let bul3 = |k: &str| o3.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+        assert_eq!(bul3("LARP_MFG_UNLOCKER_DLL"), Some(d.join("bin").join("mfg").join("MFGUnlocker.dll").display().to_string()));
+        assert!(bul3("LARP_MFG_UNLOCKER").is_none());
+        assert_eq!(bul3("LARP_OWNED").as_deref(), Some("9PN4LLBR8RCH,9PLVSSH8849X"));
+        assert_eq!(bul3("LARP_KEPT_MIPS_MB").as_deref(), Some("768"));
+        assert_eq!(bul3("LARP_FRAME_RATE").as_deref(), Some("40"), "Rampa'nın verdiği değer kalır");
+        assert!(bul3("LARP_YORUM").is_none() && bul3("BASKA").is_none());
+        assert_eq!(o3.iter().filter(|(a, _)| a == "LARP_FRAME_RATE").count(), 1);
+        match eski_betik {
+            Some(b) => fs::write(d.join("bin").join("launch.ps1"), b).unwrap(),
+            None => { let _ = fs::remove_file(d.join("bin").join("launch.ps1")); }
+        }
+        let _ = fs::remove_file(d.join("bin").join("extra-env.txt"));
         // settings.ini'deki keyboard_prompts da açılır (değişken tutmazsa)
         let ini = ev.join("data").join("7952987A").join("settings.ini");
         fs::write(&ini, "[picture]
