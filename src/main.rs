@@ -925,7 +925,8 @@ fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
 fn paket_yaz(ui: &AppWindow, d: &Durum) {
     match &d.paket {
         Some(p) => {
-            ui.set_surum(format!("larp {}", p.surum()).into());
+            let sv = p.surum();
+            ui.set_surum(if sv.starts_with("Gimzzy") { sv.clone() } else { format!("larp {sv}") }.into());
             ui.set_larp_surum_kisa(p.surum().into());
             ui.set_larp_klasoru(kisalt(&p.dir).into());
             ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| t!("seçilmedi", "not chosen")).into());
@@ -2478,7 +2479,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                     let amd = dd.paket.as_ref().and_then(|p| larp_indir::amd_mi(&p.dir)).unwrap_or(false);
                     let mevcut = dd.paket.as_ref().map(|p| p.surum()).unwrap_or_default();
                     // Gimzzy kendi larp'ı: resmi larp sürümü onun üstüne yazılmaz, önerilmez
-                    let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy());
+                    let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy()) || mevcut.starts_with("Gimzzy");
                     let yeni = larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t)
                         .filter(|t| !gimzzy && !mevcut.is_empty() && indir::yeni_mi(t, &mevcut));
                     ui.set_larp_yeni(yeni.unwrap_or_default().into());

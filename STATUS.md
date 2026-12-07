@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.5.10 (07.12) — Yiğit: "Gimzzy açınca larp v1.2.3 gözüküyor"
+- KeyboardFix+Stability (Gimzzy 3.0.0 yeniden derlemesi) COPYRIGHT-GIMZZY.txt taşımıyor; BUILD.txt tabanın sürümünü
+  ("LARP v1.2.3") söylüyor. `Paket::surum` artık CHANGES.txt ilk satırı "GIMZZY …" ise "Gimzzy 3.0.0" der
+  (src/larp.rs); üst çip "larp Gimzzy…" yazmaz. Bu pakete resmi larp güncellemesi önerilmez/kurulmaz
+  (main.rs larp_yeni süzgeci) — önceden 1.2.4 çıkınca Gimzzy'nin larp.exe'sinin üstüne yazılabilirdi.
+- MFG teşhisi (oyunda, 3070 Ti, KeyboardFix): MFG Unlocker 1.7.3 RTX 30'da DLSS-G'yi açıyor (larp: "DLSS FG 6x'e
+  kadar var"); önceki oturumda settings.ini `frame_generator = fsr` → oyun FSR FG kullandı, MFG `gameFG=0` boşta.
+  DLSS 3x ile açılış: oyun menü/yüklemedeydi, dünyada üretim henüz görülmedi (kanıtlanmadı).
+
 ## v0.5.9 (07.12) — Discord (emrebroz): "Araçta kamera ortalansın / Klavye ile sürüş Gimzzy'de çalışmıyor"
 - Gimzzy 3.0 (ve COPYRIGHT-GIMZZY.txt'siz KeyboardFix+Stability yeniden derlemesi) klavyeyi Darner'dan alır
   (`binindings.ini`, CHANGES.txt); larp'ın controls.ini araç ayarları orada yok. Tuşlar sayfasında

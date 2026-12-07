@@ -39,10 +39,15 @@ impl Paket {
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
     pub fn surum(&self) -> String {
-        // Gimzzy: CHANGES.txt ilk satırı "GIMZZY larp 2.0.0 - CHANGES (…)" -> "Gimzzy 2.0.0"
-        if self.gimzzy() {
+        // Gimzzy: CHANGES.txt ilk satırı "GIMZZY larp 2.0.0 - CHANGES (…)" -> "Gimzzy 2.0.0". COPYRIGHT-GIMZZY.txt'siz
+        // yeniden derlemeler (KeyboardFix+Stability) de bu satırla Gimzzy görünür; BUILD.txt onlarda tabanın
+        // ("LARP v1.2.3") sürümünü söyler
+        {
             if let Some(s) = fs::read_to_string(self.dir.join("CHANGES.txt")).ok().and_then(|m| {
-                let l = m.lines().next()?.to_string();
+                let l = m.trim_start_matches('\u{feff}').lines().next()?.to_string();
+                if !l.trim_start().to_ascii_uppercase().starts_with("GIMZZY") {
+                    return None;
+                }
                 let i = l.find("larp ")? + 5;
                 l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"))
             }) {
