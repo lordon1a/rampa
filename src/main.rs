@@ -392,6 +392,12 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
     tus_ozet_yaz(ui, d);
 }
 
+/// Oturumdaki kare üretimi çarpanı (F10 ayarından): 2x → 2 … ; kapalı ya da varsayılan → 1.
+fn fg_carpani(p: &Paket) -> f32 {
+    let v = grafik::deger(&p.ayar_dosyasi(), "frame_generation");
+    v.strip_suffix('x').and_then(|n| n.parse::<f32>().ok()).filter(|n| (2.0..=8.0).contains(n)).unwrap_or(1.0)
+}
+
 /// Paketin kayıt klasörü (larp: data\7952987A\saves; Gimzzy: %APPDATA%\GimzzyLarp\data\…).
 fn kayit_dir(p: &Paket) -> PathBuf {
     p.ayar_dosyasi().with_file_name("saves")
@@ -1287,7 +1293,7 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     if larp_port {
         if let (Some(l), Some(p)) = (logs, dd.paket.as_ref()) {
             let onayar = dd.oyun_onayar.clone();
-            if let Some(k) = gecmis::kaydet(&l, &onayar, dd.ayar.series_x, &p.surum()) {
+            if let Some(k) = gecmis::kaydet(&l, &onayar, dd.ayar.series_x, &p.surum(), fg_carpani(p)) {
                 ui.set_bildirim(t!("Oturum kaydedildi: {} dk, ortalama {:.0} fps, {} donma. Ayrıntı Rapor sayfasında.",
                                    "Session saved: {} min, {:.0} fps on average, {} freezes. Details on the Report page.", k.dakika, k.ort_fps, k.donma).into());
             }
@@ -2416,7 +2422,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Rampa dışında oynanmış son oturum da geçmişe girsin
     if let Some(p) = &paket {
         if !larp_acik() {
-            gecmis::kaydet(&p.log_dir(), "Özel", ayar.series_x, &p.surum());
+            gecmis::kaydet(&p.log_dir(), "Özel", ayar.series_x, &p.surum(), fg_carpani(p));
         }
     }
     let d = Rc::new(RefCell::new(Durum {
@@ -2981,7 +2987,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if degisti && !acik && !bizde {
                 let mut dd = d.borrow_mut();
                 if let Some(p) = &dd.paket {
-                    gecmis::kaydet(&p.log_dir(), "Özel", dd.ayar.series_x, &p.surum());
+                    gecmis::kaydet(&p.log_dir(), "Özel", dd.ayar.series_x, &p.surum(), fg_carpani(p));
                 }
                 dd.gecmis = gecmis::oku();
                 rapor_yaz(&ui, &dd);

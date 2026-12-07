@@ -1,5 +1,17 @@
 # Rampa — STATUS
 
+## v0.3.11 (07.12) — Yiğit: hazır ayar önerisi yanlış, Gimzzy'de Xbox tuşları, fps 15-20
+- Öneri tavanı (tahmin::tavan): kart belleği <5.5 GB → Patates, <9.5 → Performans, <11.5 → Dengeli, <15.5 → Kalite;
+  RAM <13 → Patates, <30 → Performans. Kök: öneri yalnız fps'e bakıyordu, 3x kare üretimiyle ölçülen 56 fps'i
+  ölçekleyip 8 GB / 16 GB bilgisayara Kalite öneriyordu. Hazır ayar açıklamaları ve gerekçe satırları aynı eşiklerde.
+  Tavan üstündeki ayarda uyarı + %15 düşük tahmin.
+- fps: log ekrana gelen kareyi sayıyor (FG dahil). oturumlar.tsv'ye 10. sütun "fg" (settings.ini frame_generation
+  çarpanı); ort_fps artık gerçek kare hızı (görünen / çarpan). Çarpanı olmayan eski kayıtlar tahmine katılmaz.
+  Dayanak 24 → 17.5 (Yiğit: bizim bilgisayar Patates'te 15-20).
+- Gimzzy 3 tuş simgeleri: ayar adı `key_icons` / LARP_KEY_ICONS (log: "unknown key `keyboard_prompts`"). Rampa
+  larp.exe'de LARP_KEY_ICONS varsa yeni adları verir, yoksa Gimzzy 2'nin eskilerini.
+- KANITLANMADI: oyunda klavye simgeleri (Gimzzy 3, yeniden başlatınca yüklenir).
+
 ## v0.3.10 (07.12) — kayıt aktarma (Discord Redoxicate), larp 1.2.x, Gimzzy 3.0.0, Modlar metinleri
 - Kayıtlar (kayit.rs): larp kaydı `<data>\7952987A\saves`. Paket kartında "Kayıtlar" satırı + düğmesi → pencere:
   bu paketin kaydı, bilgisayardaki diğer kayıtlar (Rampa'nın bulduğu larp paketleri + bilinen başlatıcı evleri:

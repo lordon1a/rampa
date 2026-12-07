@@ -18,6 +18,9 @@ pub struct Kayit {
     pub onayar: String,
     pub series_x: bool,
     pub larp: String,
+    /// Oturumdaki kare üretimi çarpanı (1 kapalı, 2 = 2x …). `ort_fps` bununla bölünmüş gerçek kare hızıdır
+    /// (log ekrana gelen kareleri sayar). 0: eski kayıt, çarpan bilinmiyor (tahmine katılmaz).
+    pub fg: f32,
 }
 
 fn dosya() -> Option<PathBuf> {
@@ -26,8 +29,8 @@ fn dosya() -> Option<PathBuf> {
 
 fn satir(k: &Kayit) -> String {
     let temiz = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-    format!("{}\t{}\t{:.1}\t{}\t{:.0}\t{}\t{}\t{}\t{}\n", k.zaman, k.dakika, k.ort_fps, k.donma, k.en_uzun_ms, k.cizim,
-            temiz(&k.onayar), if k.series_x { "x" } else { "s" }, temiz(&k.larp))
+    format!("{}\t{}\t{:.1}\t{}\t{:.0}\t{}\t{}\t{}\t{}\t{:.0}\n", k.zaman, k.dakika, k.ort_fps, k.donma, k.en_uzun_ms, k.cizim,
+            temiz(&k.onayar), if k.series_x { "x" } else { "s" }, temiz(&k.larp), k.fg)
 }
 
 fn ayristir(l: &str) -> Option<Kayit> {
@@ -45,6 +48,7 @@ fn ayristir(l: &str) -> Option<Kayit> {
         onayar: p[6].into(),
         series_x: p[7] == "x",
         larp: p[8].trim().into(),
+        fg: p.get(9).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0),
     })
 }
 
@@ -58,7 +62,7 @@ pub fn oku() -> Vec<Kayit> {
 }
 
 /// play.log'daki oturum geçmişte yoksa ekler. Döner: eklenen kayıt.
-pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp: &str) -> Option<Kayit> {
+pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp: &str, fg: f32) -> Option<Kayit> {
     let log = log_dir.join("play.log");
     let zaman = fs::metadata(&log).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
     let mevcut = oku_yol(yol);
@@ -71,8 +75,10 @@ pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp
     if !o.var || o.dunya_dk < 1 || o.dunya_fps <= 0.0 {
         return None;
     }
-    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
-                    onayar: onayar.into(), series_x, larp: larp.into() };
+    // log ekrana gelen kareleri sayar: kare üretimi açıkken (2x, 3x …) gerçek kare hızı bölünerek bulunur
+    let fg = fg.max(1.0);
+    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps / fg, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
+                    onayar: onayar.into(), series_x, larp: larp.into(), fg };
     if let Some(d) = yol.parent() {
         let _ = fs::create_dir_all(d);
     }
@@ -82,8 +88,8 @@ pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp
     Some(k)
 }
 
-pub fn kaydet(log_dir: &Path, onayar: &str, series_x: bool, larp: &str) -> Option<Kayit> {
-    kaydet_yol(&dosya()?, log_dir, onayar, series_x, larp)
+pub fn kaydet(log_dir: &Path, onayar: &str, series_x: bool, larp: &str, fg: f32) -> Option<Kayit> {
+    kaydet_yol(&dosya()?, log_dir, onayar, series_x, larp, fg)
 }
 
 /// Unix zamanı → "06.12 14:05" (yerel saat; Windows'un saat dilimiyle).
@@ -151,14 +157,19 @@ mod test {
         }
         fs::write(logs.join("play.log"), log).unwrap();
         let yol = d.join("oturumlar.tsv");
-        let k = kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6").expect("ilk kayıt");
+        let k = kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6", 3.0).expect("ilk kayıt");
         assert_eq!(k.dakika, 3);
-        assert!((k.ort_fps - 30.0).abs() < 0.01);
-        assert!(kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6").is_none(), "aynı log ikinci kez sayılmaz");
+        assert!((k.ort_fps - 10.0).abs() < 0.01, "3x kare üretimiyle 30 görünen = 10 gerçek");
+        assert_eq!(k.fg, 3.0);
+        assert!(kaydet_yol(&yol, &logs, "Patates", false, "v1.1.6", 1.0).is_none(), "aynı log ikinci kez sayılmaz");
         let g = oku_yol(&yol);
         assert_eq!(g.len(), 1);
         assert_eq!(g[0].onayar, "Patates");
         assert_eq!(g[0].cizim, 5000);
+        assert_eq!(g[0].fg, 3.0);
+        // eski 9 sütunlu satır: çarpan bilinmiyor
+        let eski = ayristir("1\t5\t56.0\t0\t0\t5000\tPatates\ts\tv1.1.12").unwrap();
+        assert_eq!(eski.fg, 0.0);
         let _ = fs::remove_dir_all(d);
     }
 

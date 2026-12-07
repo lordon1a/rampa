@@ -1,7 +1,7 @@
 //! "Kaç fps alırım?" Oynamadan önce donanımdan yaklaşık tahmin, oynadıktan sonra kendi ölçümün.
 //!
-//! Dayanak tek gerçek ölçüm: i7-12700H (20 iş parçacığı) + RTX 3070 Ti Laptop 8 GB + 16 GB RAM, Series S,
-//! "Patates" ayarı → 17 dk oturum, ortalama 24 fps (06.12, Yiğit'in bilgisayarı). Oyun bu porta göre
+//! Dayanak: i7-12700H (20 iş parçacığı) + RTX 3070 Ti Laptop 8 GB + 16 GB RAM, Series S, "Patates" ayarı →
+//! gerçek 15-20 fps (Yiğit, 07.12; 06.12'deki 24 ve 56 ölçümleri kare üretimli ekran karesiydi). Oyun bu porta göre
 //! işlemciye ve RAM'e çok yükleniyor (kare başına 6.000+ çizim, 16 GB'ta 1 sn üstü donmalar), bu yüzden
 //! ekran kartının etkisi kökü alınarak yumuşatılır. Bu bir tahmindir; ekranda hep "yaklaşık" yazar.
 //! Kullanıcı bir hazır ayarla en az 3 dakika oynayınca o ayarın sayısı ölçüme döner, diğer ayarlar da o
@@ -83,7 +83,9 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     let agirlik = |j: usize| ONAYAR[j].agirlik;
     // 1) kendi ölçümün: bu ayarla ≥3 dk oynanmış oturumların ortalaması
     let olcum = |j: usize| {
+        // kare üretimi çarpanı bilinmeyen eski kayıtlar sayılmaz: ekrana gelen kareyi saydıkları için şişik
         let o: Vec<&Kayit> = gecmis.iter().filter(|k| k.onayar == ONAYAR[j].ad && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x
+            && k.fg > 0.0
             // eski kayıtlar: menüde/derlemede geçen oturum (birkaç çizim/kare) ölçüm değil
             && k.cizim >= 500).collect();
         (!o.is_empty()).then(|| (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32, o.len()))
@@ -92,8 +94,12 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     if d.ram_gb < 30.0 {
         not = t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", d.ram_gb.round());
     }
-    if d.vram_gb > 0.0 && d.vram_gb < 7.5 && i >= 2 {
-        not = t!("Ekran kartı belleği {:.0} GB: bu ayar takılabilir, Performans daha iyi.", "{:.0} GB of graphics memory: this preset may stutter, Performance is better.", d.vram_gb.round());
+    let tv = tavan(d);
+    if i > tv {
+        let ad = if crate::dil::en() { ONAYAR[tv].ad_en } else { ONAYAR[tv].ad };
+        not = t!("Bu ayar için kart belleği ({:.0} GB) ya da RAM ({:.0} GB) az: takılma olur, {} daha akıcı.",
+                 "Not enough graphics memory ({:.0} GB) or RAM ({:.0} GB) for this preset: expect stutter, {} is smoother.",
+                 d.vram_gb.round(), d.ram_gb.round(), ad);
     }
     if let Some((f, n)) = olcum(i) {
         let f = f.min(kare_siniri);
@@ -105,12 +111,14 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
         Some(b) => b * agirlik(i),
         None => {
             let gpu = kart_gucu(&d.kart).unwrap_or_else(|| (d.vram_gb * 9.0).clamp(25.0, 120.0));
-            let mut f = 24.0 * (gpu / 78.0).sqrt() * islemci_carpani(d) * ram_carpani(d.ram_gb) * agirlik(i);
+            let mut f = 17.5 * (gpu / 78.0).sqrt() * islemci_carpani(d) * ram_carpani(d.ram_gb) * agirlik(i);
             if series_x {
                 f *= 0.85;
             }
             if d.vram_gb > 0.0 && d.vram_gb < 7.5 && i >= 2 {
                 f *= 0.75;
+            } else if i > tavan(d) {
+                f *= 0.85; // bellek dolunca takılma ortalamayı da düşürür
             }
             f
         }
@@ -119,9 +127,34 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     Tahmin { fps: ham.min(kare_siniri), alt: alt.min(kare_siniri), ust: ust.min(kare_siniri), olculen: false, oturum_sayisi: 0, not }
 }
 
-/// En iyi görüntüyü verip yine de akıcı kalan ayar: tahmini ≥ 28 fps olan en yüksek ayar (yoksa Patates).
+/// En iyi görüntüyü verip yine de akıcı kalan ayar: gerçek kare hızı tahmini ≥ 20 olan en yüksek ayar, kart belleği ve RAM tavanını geçmeden (yoksa Patates).
 pub fn oneri(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) -> usize {
-    (0..ONAYAR.len()).rev().find(|i| hesapla(d, *i, series_x, kare_siniri, gecmis).fps >= 28.0).unwrap_or(0)
+    // gerçek kare hızı (kare üretimi hariç) en az 20: FG açıkken ekranda ~34 görünür
+    let fps_ile = (0..ONAYAR.len()).rev().find(|i| hesapla(d, *i, series_x, kare_siniri, gecmis).fps >= 20.0).unwrap_or(0);
+    fps_ile.min(tavan(d))
+}
+
+/// Kart belleği ve RAM'in izin verdiği en yüksek hazır ayar (hazır ayar açıklamalarıyla aynı eşikler): fps yetse
+/// de bellek dolunca oyun takılır. 4 GB kart / 12 GB RAM → Patates; 6-8 GB kart ya da 16 GB RAM → Performans;
+/// 10 GB → Dengeli; 12 GB → Kalite; 16 GB kart + 32 GB RAM → Ultra.
+pub fn tavan(d: &Donanim) -> usize {
+    let kart = if d.vram_gb <= 0.0 {
+        ONAYAR.len() - 1
+    } else {
+        match d.vram_gb {
+            g if g < 5.5 => 0,
+            g if g < 9.5 => 1,
+            g if g < 11.5 => 2,
+            g if g < 15.5 => 3,
+            _ => 4,
+        }
+    };
+    let ram = match d.ram_gb {
+        g if g < 13.0 => 0,
+        g if g < 30.0 => 1,
+        _ => 4,
+    };
+    kart.min(ram)
 }
 
 /// "Bu bilgisayar oyunu kaldırır mı?" sorusunun tek cümlelik cevabı.
@@ -146,11 +179,12 @@ pub fn karar(d: &Donanim, kare_siniri: f32, gecmis: &[Kayit]) -> Karar {
     let ayar = if crate::dil::en() { ONAYAR[i].ad_en } else { ONAYAR[i].ad };
     // seviye: en hafif ayarda ulaşılan fps (ne kadar pay var)
     let en_cok = hesapla(d, 0, false, kare_siniri, gecmis).fps;
-    let seviye = if d.ram_gb < 11.0 || (d.vram_gb > 0.0 && d.vram_gb < 3.5) || gpu < 22.0 || en_cok < 14.0 {
+    // eşikler gerçek kare hızına göre (FG hariç; bizim bilgisayar Patates'te 15-20 → "Oynanır" sınırı)
+    let seviye = if d.ram_gb < 11.0 || (d.vram_gb > 0.0 && d.vram_gb < 3.5) || gpu < 22.0 || en_cok < 10.0 {
         0
-    } else if en_cok < 24.0 {
+    } else if en_cok < 17.0 {
         1
-    } else if en_cok < 35.0 {
+    } else if en_cok < 26.0 {
         2
     } else {
         3
@@ -163,7 +197,7 @@ pub fn karar(d: &Donanim, kare_siniri: f32, gecmis: &[Kayit]) -> Karar {
     };
     let fps = if t.olculen { t!("{:.0} fps (senin ölçümün)", "{:.0} fps (your measurement)", t.fps) } else { t!("yaklaşık {:.0} fps", "about {:.0} fps", t.fps) };
     let mut m = t!("Series S + {}: {}.", "Series S + {}: {}.", ayar, fps);
-    if seviye >= 1 && t.fps < 45.0 {
+    if seviye >= 1 && t.fps < 33.0 {
         let fg = fg_fps(t.fps).min(kare_siniri * 2.0);
         m += &t!(" Kare üretimi (FG) açınca ekranda ~{:.0} fps görünür; tepki {:.0} fps'te kalır.",
                  " With frame generation (FG) you see ~{:.0} fps; input still feels like {:.0} fps.", fg, t.fps);
@@ -213,22 +247,23 @@ pub fn gerekce(d: &Donanim) -> Vec<Gerekce> {
     let s = basamak(g, [35.0, 55.0, 80.0, 120.0, 180.0]);
     let etki = match s {
         0 => t!("çok zayıf: Patates ayarı, düşük fps", "very weak: Potato preset, low fps"),
-        1 => t!("zayıf: Patates ya da Performans", "weak: Potato or Performance"),
-        2 => t!("orta: Performans ya da Dengeli", "mid-range: Performance or Balanced"),
-        3 => t!("iyi: Dengeli ya da Kalite", "good: Balanced or Quality"),
-        4 => t!("güçlü: Kalite rahat", "strong: Quality runs fine"),
-        _ => t!("canavar: Ultra bile rahat", "beast: even Ultra runs fine"),
+        1 => t!("zayıf: Patates", "weak: Potato"),
+        2 => t!("orta: Patates ya da Performans", "mid-range: Potato or Performance"),
+        3 => t!("iyi: Performans ya da Dengeli", "good: Performance or Balanced"),
+        4 => t!("güçlü: Dengeli ya da Kalite", "strong: Balanced or Quality"),
+        _ => t!("canavar: Kalite, Ultra da olur", "beast: Quality, Ultra works too"),
     };
     let etki = if kart_gucu(&d.kart).is_none() { t!("tanınmadı, belleğine göre: {}", "not recognized, judged by memory: {}", etki) } else { etki };
     v.push(Gerekce { ad: t!("Ekran kartı", "Graphics card"), deger: if kisa.is_empty() { "?".into() } else { kisa }, seviye: s, etki });
     if d.vram_gb > 0.0 {
         let s = basamak(d.vram_gb, [3.5, 5.5, 9.5, 11.5, 15.5]);
         let etki = match s {
-            0 => t!("çok az: dokular 2 seviye düşük, takılma olur", "very low: textures two levels down, stutters likely"),
-            1 => t!("az: dokular düşürülür", "low: textures are lowered"),
-            2 => t!("sınırda: Dengeli üstünde takılabilir", "borderline: may stutter above Balanced"),
-            3 => t!("yeterli: Kalite'ye kadar tam doku", "enough: full textures up to Quality"),
-            _ => t!("bol: her ayarda tam doku", "plenty: full textures on any preset"),
+            0 => t!("çok az: Patates, dokular 2 seviye düşük", "very low: Potato, textures two levels down"),
+            1 => t!("az: Patates, dokular düşürülür", "low: Potato, textures are lowered"),
+            2 => t!("sınırda: Performans'a kadar akıcı", "borderline: smooth up to Performance"),
+            3 => t!("yeterli: Dengeli'ye kadar", "enough: up to Balanced"),
+            4 => t!("iyi: Kalite'ye kadar tam doku", "good: full textures up to Quality"),
+            _ => t!("bol: Ultra dahil her ayar", "plenty: any preset, Ultra included"),
         };
         v.push(Gerekce { ad: t!("Kart belleği", "Graphics memory"), deger: format!("{:.0} GB", d.vram_gb), seviye: s, etki });
     }
@@ -236,7 +271,7 @@ pub fn gerekce(d: &Donanim) -> Vec<Gerekce> {
     let etki = match s {
         0 => t!("çok az: sık donma, oyun açılmayabilir", "very low: frequent freezes, may not start"),
         1 => t!("az: sık donma, en hafif ayar", "low: frequent freezes, lightest preset"),
-        2 => t!("az: ara ara 1-2 sn donma, arka planı kapat", "low: occasional 1-2 s freezes, close background apps"),
+        2 => t!("az: Performans'a kadar, ara ara 1-2 sn donma; arka planı kapat", "low: up to Performance, occasional 1-2 s freezes; close background apps"),
         _ => t!("yeterli: donma beklenmez", "enough: no freezes expected"),
     };
     v.push(Gerekce { ad: "RAM".into(), deger: format!("{:.0} GB", d.ram_gb.round()), seviye: s, etki });
@@ -275,21 +310,24 @@ mod test {
     #[test]
     fn dayanak_olcumu_tutar() {
         let t = hesapla(&bizimki(), 0, false, 60.0, &[]);
-        assert!((t.fps - 24.0).abs() < 1.5, "Patates, bizim bilgisayar ≈ 24 fps: {}", t.fps);
+        assert!(t.fps >= 15.0 && t.fps <= 20.0, "Patates, bizim bilgisayar 15-20 fps (Yiğit, 07.12): {}", t.fps);
         assert!(!t.olculen);
         assert!(t.not.contains("32 GB"));
     }
 
     #[test]
     fn olcum_tahminin_yerini_alir_ve_digerlerini_olcekler() {
-        let g = vec![Kayit { onayar: "Performans".into(), dakika: 10, ort_fps: 40.0, cizim: 5000, ..Default::default() }];
+        let g = vec![Kayit { onayar: "Performans".into(), dakika: 10, ort_fps: 40.0, cizim: 5000, fg: 1.0, ..Default::default() }];
         let t = hesapla(&bizimki(), 1, false, 60.0, &g);
         assert!(t.olculen && (t.fps - 40.0).abs() < 0.01);
         let k = hesapla(&bizimki(), 3, false, 60.0, &g);
         assert!(!k.olculen && (k.fps - 40.0 / 0.9 * 0.64).abs() < 0.1);
         // kısa oturum sayılmaz
-        let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, cizim: 5000, ..Default::default() }];
+        let kisa = vec![Kayit { onayar: "Performans".into(), dakika: 1, ort_fps: 90.0, cizim: 5000, fg: 1.0, ..Default::default() }];
         assert!(!hesapla(&bizimki(), 1, false, 60.0, &kisa).olculen);
+        // çarpanı bilinmeyen eski kayıt (06.12'nin 3x ile 56 görünen ölçümü) sayılmaz
+        let eski = vec![Kayit { onayar: "Patates".into(), dakika: 20, ort_fps: 56.0, cizim: 6000, ..Default::default() }];
+        assert!(!hesapla(&bizimki(), 0, false, 60.0, &eski).olculen);
     }
 
     #[test]
@@ -300,6 +338,11 @@ mod test {
         assert!(t.fps > 40.0 && t.fps <= 60.0 && t.ust <= 60.0);
         assert!(t.not.is_empty());
         assert!(oneri(&g, false, 60.0, &[]) >= 2);
+        // bizim bilgisayar (8 GB kart, 16 GB RAM): ölçüm ne kadar yüksek olursa olsun Performans'ın üstü önerilmez
+        let yuksek = vec![Kayit { onayar: "Patates".into(), dakika: 20, ort_fps: 56.0, cizim: 6000, fg: 1.0, ..Default::default() }];
+        assert_eq!(tavan(&bizimki()), 1);
+        assert!(oneri(&bizimki(), false, 60.0, &yuksek) <= 1);
+        assert!(!hesapla(&bizimki(), 3, false, 60.0, &[]).not.is_empty(), "tavanın üstündeki ayarda uyarı");
         // zayıf: GTX 1650, 8 GB RAM
         let z = Donanim { kart: "NVIDIA GeForce GTX 1650".into(), vram_gb: 4.0, ram_gb: 8.0, is_parcacigi: 8,
                           islemci: "Intel(R) Core(TM) i5-10300H".into() };

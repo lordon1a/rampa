@@ -140,7 +140,7 @@ fn gimzzy_ortam(p: &Paket, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<
     // Rampa standardı: klavyeyle oynayana oyunda klavye tuşları. Gimzzy bunu LARP_PROMPTS'tan değil kendi
     // LARP_KEY_PROMPTS'undan okur (varsayılanı kapalı: Xbox simgeleri).
     if klavye_simgesi(&v) {
-        v.push(("LARP_KEY_PROMPTS".into(), "on".into()));
+        v.push((gimzzy_simge_adlari(&bin).1.into(), "on".into()));
     }
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
@@ -202,9 +202,17 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
     }
     let istenen = if klavye_simgesi(&larp_ortam(p, a, s)) { "on" } else { "default" };
     let dosya = p.ayar_dosyasi();
-    if crate::grafik::deger(&dosya, "keyboard_prompts") != istenen && dosya.is_file() {
-        let _ = crate::grafik::yaz(&dosya, &[("picture", "keyboard_prompts", istenen.to_string())]);
+    let anahtar = gimzzy_simge_adlari(&p.dir.join("bin")).0;
+    if crate::grafik::deger(&dosya, anahtar) != istenen && dosya.is_file() {
+        let _ = crate::grafik::yaz(&dosya, &[("picture", anahtar, istenen.to_string())]);
     }
+}
+
+/// Klavye tuş simgelerinin adları (settings.ini anahtarı, ortam değişkeni): Gimzzy 3 "key_icons" /
+/// LARP_KEY_ICONS okur (eskisini "unknown key" diye atlar), Gimzzy 2 "keyboard_prompts" / LARP_KEY_PROMPTS.
+fn gimzzy_simge_adlari(bin: &Path) -> (&'static str, &'static str) {
+    let yeni = fs::read(bin.join("larp.exe")).map_or(false, |b| b.windows(14).any(|w| w == b"LARP_KEY_ICONS"));
+    if yeni { ("key_icons", "LARP_KEY_ICONS") } else { ("keyboard_prompts", "LARP_KEY_PROMPTS") }
 }
 
 /// Gimzzy MFG'li paket: modun kendi menüsü kapalı (ToggleKey=135, F24), kare üretimi F10'dan.
@@ -636,6 +644,16 @@ x = default
         assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "on");
         gimzzy_tus_simgesi(&p, &kol, &s);
         assert_eq!(crate::grafik::deger(&ini, "keyboard_prompts"), "default", "kola geçince eski haline");
+        // Gimzzy 3: larp.exe LARP_KEY_ICONS okuyorsa key_icons yazılır ve o değişken verilir
+        let exe = d.join("bin").join("larp.exe");
+        let eski_exe = fs::read(&exe).ok();
+        fs::write(&exe, b"MZ...LARP_MEMORY_SAVERkey_iconsKeyboard icons...LARP_KEY_ICONSreflex").unwrap();
+        gimzzy_tus_simgesi(&p, &Ayar::default(), &s);
+        assert_eq!(crate::grafik::deger(&ini, "key_icons"), "on");
+        let o4 = larp_ortam(&p, &Ayar::default(), &s);
+        assert!(o4.iter().any(|(k, v)| k == "LARP_KEY_ICONS" && v == "on"));
+        assert!(o4.iter().all(|(k, _)| k != "LARP_KEY_PROMPTS"));
+        match eski_exe { Some(b) => fs::write(&exe, b).unwrap(), None => { let _ = fs::remove_file(&exe); } }
         // modun Backspace menüsü F24'e
         fs::write(d.join("bin").join("RTX40MFG-UI.ini"), "[Overlay]
 ToggleKey=8
