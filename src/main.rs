@@ -3090,6 +3090,9 @@ fn main() -> Result<(), slint::PlatformError> {
         kontrol_baslat(&ui);
         ram_yaz(&ui);
     });
+    ui.on_discord_ac(|| {
+        let _ = Command::new("explorer").arg("https://discord.gg/ssYqQsQ3gp").spawn();
+    });
     bagla!(on_kucult, |ui| { ui.window().set_minimized(true); });
     ui.on_kapat(|| {
         let _ = slint::quit_event_loop();

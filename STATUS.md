@@ -1,5 +1,10 @@
 # Rampa — STATUS
 
+## v0.3.16 (07.12) — Yiğit: üst çubuğa Discord ikonu
+- Üst sağ çubukta `port-cip` (`larp …`) rozetinin hemen soluna tıklanınca `https://discord.gg/ssYqQsQ3gp` adresini
+  açan Discord ikonu düğmesi eklendi (`ui/app.slint` `discord-tus`, `src/main.rs` `on_discord_ac`). Yeni sürüm
+  rozeti (`rampa-yeni`) çakışmayacak şekilde onun soluna yaslandı.
+
 ## v0.3.15 (07.12) — Gimzzy klavye tuş simgeleri (`rampa-tuslar` xinput1_4 proxy DLL)
 - Kök: Gimzzy 3.0.0 larp.exe bu oyun build'ini tanımadığı ("build unknown") için larp'ın kendi prompts kancası hiç
   kurulmuyordu; klavye kullanıcısı Xbox simgeleri (Y/A) görüyordu.
