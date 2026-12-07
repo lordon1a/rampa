@@ -11,7 +11,7 @@ $surum = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matche
 $etiket = "v$surum"
 Write-Host "Rampa $etiket"
 
-cargo test --release
+cargo test --profile hizli
 if ($LASTEXITCODE -ne 0) { throw 'testler geçmedi' }
 cargo build --release --bins
 if ($LASTEXITCODE -ne 0) { throw 'derleme olmadı' }
