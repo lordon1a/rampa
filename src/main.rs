@@ -384,6 +384,13 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
 
         liste.push(ToplulukMod {
             id: t.id.into(),
+            kapak_no: match t.id {
+                "kerosene" => 0,
+                "protagonist_swap" => 1,
+                "menyoo" => 2,
+                "vise" => 3,
+                _ => 0,
+            },
             ad: t.ad.into(),
             yazar: t.yazar.into(),
             lisans: t.lisans.into(),
@@ -3484,6 +3491,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(s) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(s);
                     if s == 4 { ui.invoke_turkce_acildi(); } else { ui.invoke_sayfa_acildi(s); }
+                }
+                if let Some(f) = std::env::var("RAMPA_TEST_MOD_FILTRE").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    ui.set_mod_filtre(f);
+                    ui.invoke_mod_filtre_sec(f);
                 }
                 // ekran görüntüsü için: RAMPA_TEST_KAYIT=1 Kayıtlar penceresini açar
                 if std::env::var_os("RAMPA_TEST_KAYIT").is_some() {

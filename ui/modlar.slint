@@ -5,6 +5,7 @@ import { T, BuyukTus, Tus, Kutu } from "ortak.slint";
 
 export struct ToplulukMod {
     id: string,
+    kapak-no: int,        // 0 kerosene, 1 protagonist_swap, 2 menyoo, 3 vise
     ad: string,
     yazar: string,
     lisans: string,
@@ -73,10 +74,10 @@ export component ModlarSayfa inherits Rectangle {
 
     property <bool> topluluk-goster: filtre != 2 && topluluk.length > 0;
     property <int> topluluk-satir: Math.ceil(topluluk.length / 2);
-    property <length> topluluk-yukseklik: topluluk-goster ? (32px + topluluk-satir * 292px) : 0px;
+    property <length> topluluk-yukseklik: topluluk-goster ? (32px + topluluk-satir * 354px) : 0px;
     property <bool> fps-goster: filtre == 0 || filtre == 2 || (filtre == 3 && (mfg-durum == 1 || mfg-durum == 3 || helix-durum == 1));
     property <length> fps-y: topluluk-goster ? (topluluk-yukseklik + 14px) : 0px;
-    property <length> icerik-yukseklik: (fps-goster ? (fps-y + 520px) : (topluluk-goster ? topluluk-yukseklik + 24px : 220px));
+    property <length> icerik-yukseklik: (fps-goster ? (fps-y + 572px) : (topluluk-goster ? topluluk-yukseklik + 24px : 220px));
 
     // ---------- üst bant: başlık + kategori filtreleri ----------
     Rectangle {
@@ -153,76 +154,96 @@ export component ModlarSayfa inherits Rectangle {
                 property <int> sutun: Math.mod(i, 2);
                 property <int> satir: Math.floor(i / 2);
                 x: sutun * 602px;
-                y: 30px + satir * 292px;
-                width: 582px; height: 276px;
+                y: 30px + satir * 354px;
+                width: 582px; height: 338px;
                 border-radius: 20px; clip: true;
-                background: @linear-gradient(155deg, #1a102ef0 0%, #0d0817f2 100%);
+                background: @linear-gradient(180deg, #160d28f6 0%, #0d0817f4 100%);
                 border-width: 1px;
                 border-color: m.kurulu ? #7dffb055 : m.cakisma != "" ? #ff5d6c55 : T.cizgi;
                 drop-shadow-blur: 24px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000060;
 
-                // üst aksan şeridi
+                // üst önizleme kapak görseli
                 Rectangle {
-                    x: 0; y: 0; width: parent.width; height: 2px;
-                    background: @linear-gradient(90deg, m.renk.with-alpha(0.8) 0%, m.renk.with-alpha(0.0) 65%);
-                }
-
-                // ikon kutusu
-                Rectangle {
-                    x: 22px; y: 20px; width: 48px; height: 48px; border-radius: 14px;
-                    background: m.renk.with-alpha(0.16); border-width: 1px; border-color: m.renk.with-alpha(0.42);
-                    Path {
-                        x: 11px; y: 11px; width: 26px; height: 26px; viewbox-width: 24; viewbox-height: 24;
-                        commands: m.simge;
-                        stroke: m.renk; stroke-width: 1.9px; stroke-line-cap: round; stroke-line-join: round; fill: transparent;
+                    x: 0; y: 0; width: parent.width; height: 138px; clip: true;
+                    Image {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        image-fit: cover;
+                        source: m.kapak-no == 0 ? @image-url("img/mod_kerosene.png")
+                              : m.kapak-no == 1 ? @image-url("img/mod_swap.png")
+                              : m.kapak-no == 2 ? @image-url("img/mod_menyoo.png")
+                              : @image-url("img/mod_vise.png");
                     }
-                }
-
-                // ad + yazar/lisans
-                Text { x: 82px; y: 18px; width: 320px; overflow: elide; text: m.ad; font-family: T.sayi; font-size: 21px; font-weight: 700; color: white; }
-                Text { x: 82px; y: 45px; text: m.yazar + " · " + m.lisans; color: T.sonuk; font-size: 11px; }
-
-                // sağ üst: tuş rozeti + GitHub düğmesi
-                HorizontalLayout {
-                    x: parent.width - self.width - 20px; y: 20px; height: 24px; spacing: 6px; alignment: end;
-                    if m.tus != "": Rectangle {
-                        width: kt.preferred-width + 16px; border-radius: 8px;
-                        background: #ffffff10; border-width: 1px; border-color: #ffffff26;
-                        kt := Text { text: m.tus; color: white; font-family: T.sayi; font-size: 11px; font-weight: 700; vertical-alignment: center; }
-                    }
+                    // üst rozet okunurluğu için hafif gölge
                     Rectangle {
-                        width: 26px; border-radius: 8px;
-                        background: gha.has-hover ? #ffffff1e : #ffffff0b; border-width: 1px; border-color: #ffffff1a;
-                        Path {
-                            x: 6px; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
-                            commands: "M14 4 L20 4 L20 10 M20 4 L11 13 M17 13 L17 19 L5 19 L5 7 L11 7";
-                            stroke: gha.has-hover ? white : #b9a9d4; stroke-width: 2px; stroke-line-cap: round; fill: transparent;
-                        }
-                        gha := TouchArea { mouse-cursor: pointer; clicked => { mod-github(m.id); } }
+                        x: 0; y: 0; width: parent.width; height: 48px;
+                        background: @linear-gradient(180deg, #090512cc 0%, #09051200 100%);
                     }
-                }
+                    // alt kart gövdesine yumuşak geçiş
+                    Rectangle {
+                        x: 0; y: 42px; width: parent.width; height: 96px;
+                        background: @linear-gradient(180deg, #160d2800 0%, #160d28a6 55%, #160d28ff 100%);
+                    }
+                    // üst aksan şeridi
+                    Rectangle {
+                        x: 0; y: 0; width: parent.width; height: 2px;
+                        background: @linear-gradient(90deg, m.renk.with-alpha(0.95) 0%, m.renk.with-alpha(0.0) 65%);
+                    }
 
-                // durum rozetleri
-                HorizontalLayout {
-                    x: 22px; y: 76px; height: 20px; spacing: 6px; alignment: start;
-                    for r in [
-                        { t: m.kurulu ? (m.surum != "" ? @tr("KURULU · {}", m.surum) : @tr("KURULU")) : @tr("KURULU DEĞİL"),
-                          c: m.kurulu ? T.yesil : T.sonuk },
-                        { t: m.guncelleme ? @tr("YENİ SÜRÜM · {}", m.son) : (m.son != "" && !m.kurulu ? @tr("SON SÜRÜM {}", m.son) : ""),
-                          c: m.guncelleme ? T.amber : #9fd4ff },
-                        { t: m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
-                          c: m.renk }
-                    ]: Rectangle {
-                        visible: r.t != "";
-                        width: r.t == "" ? 0 : mrt.preferred-width + 14px; border-radius: 10px;
-                        background: r.c.with-alpha(0.13); border-width: 1px; border-color: r.c.with-alpha(0.38);
-                        mrt := Text { text: r.t; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
+                    // sol üst: durum rozetleri (görsel üstünde koyu cam kapsül)
+                    HorizontalLayout {
+                        x: 14px; y: 12px; height: 22px; spacing: 6px; alignment: start;
+                        for r in [
+                            { t: m.kurulu ? (m.surum != "" ? @tr("KURULU · {}", m.surum) : @tr("KURULU")) : @tr("KURULU DEĞİL"),
+                              c: m.kurulu ? T.yesil : #d6c9ea },
+                            { t: m.guncelleme ? @tr("YENİ SÜRÜM · {}", m.son) : (m.son != "" && !m.kurulu ? @tr("SON SÜRÜM {}", m.son) : ""),
+                              c: m.guncelleme ? T.amber : #9fd4ff },
+                            { t: m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
+                              c: m.renk }
+                        ]: Rectangle {
+                            visible: r.t != "";
+                            width: r.t == "" ? 0 : mrt.preferred-width + 14px; border-radius: 11px;
+                            background: #0b0614d4; border-width: 1px; border-color: r.c.with-alpha(0.55);
+                            mrt := Text { text: r.t; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
+                        }
                     }
+
+                    // sağ üst: tuş rozeti + GitHub düğmesi
+                    HorizontalLayout {
+                        x: parent.width - self.width - 14px; y: 12px; height: 24px; spacing: 6px; alignment: end;
+                        if m.tus != "": Rectangle {
+                            width: kt.preferred-width + 16px; border-radius: 8px;
+                            background: #0b0614d8; border-width: 1px; border-color: #ffffff38;
+                            kt := Text { text: m.tus; color: white; font-family: T.sayi; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            width: 26px; border-radius: 8px;
+                            background: gha.has-hover ? #1d1233ee : #0b0614d4; border-width: 1px; border-color: #ffffff30;
+                            Path {
+                                x: 6px; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M14 4 L20 4 L20 10 M20 4 L11 13 M17 13 L17 19 L5 19 L5 7 L11 7";
+                                stroke: gha.has-hover ? white : #d6c9ea; stroke-width: 2px; stroke-line-cap: round; fill: transparent;
+                            }
+                            gha := TouchArea { mouse-cursor: pointer; clicked => { mod-github(m.id); } }
+                        }
+                    }
+
+                    // kapak altı: ikon + ad + yazar/lisans
+                    Rectangle {
+                        x: 20px; y: 92px; width: 38px; height: 38px; border-radius: 11px;
+                        background: #120922e0; border-width: 1px; border-color: m.renk.with-alpha(0.55);
+                        Path {
+                            x: 8px; y: 8px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+                            commands: m.simge;
+                            stroke: m.renk; stroke-width: 1.9px; stroke-line-cap: round; stroke-line-join: round; fill: transparent;
+                        }
+                    }
+                    Text { x: 68px; y: 90px; width: 494px; overflow: elide; text: m.ad; font-family: T.sayi; font-size: 20px; font-weight: 700; color: white; }
+                    Text { x: 68px; y: 114px; width: 494px; overflow: elide; text: m.yazar + " · " + m.lisans; color: #c7b8df; font-size: 11px; }
                 }
 
                 // açıklama
                 Text {
-                    x: 22px; y: 104px; width: parent.width - 44px; height: 42px;
+                    x: 20px; y: 146px; width: parent.width - 40px; height: 40px;
                     wrap: word-wrap; overflow: elide;
                     color: #d6c9ea; font-size: 12.5px;
                     text: m.aciklama;
@@ -230,7 +251,7 @@ export component ModlarSayfa inherits Rectangle {
 
                 // bilgi / çakışma / durum kutusu
                 Kutu {
-                    x: 22px; y: 150px; width: parent.width - 44px;
+                    x: 20px; y: 192px; width: parent.width - 40px;
                     tur: m.mesaj != "" ? (m.mesaj-hata ? 2 : 0) : m.cakisma != "" ? 2 : 1;
                     metin: m.mesaj != "" ? m.mesaj
                          : !hedef-hazir ? @tr("Önce Oyna sayfasından larp veya port klasörünü seç.")
@@ -240,7 +261,7 @@ export component ModlarSayfa inherits Rectangle {
 
                 // alt düğmeler
                 HorizontalLayout {
-                    x: 22px; y: parent.height - 56px; height: 40px; spacing: 10px; alignment: start;
+                    x: 20px; y: parent.height - 56px; height: 40px; spacing: 10px; alignment: start;
                     BuyukTus {
                         height: 40px; yazi: 12.5px;
                         metin: m.suruyor ? @tr("İNDİRİLİYOR · %{}", round(m.ilerleme * 100))
@@ -261,7 +282,7 @@ export component ModlarSayfa inherits Rectangle {
                     }
                 }
                 if m.suruyor: Rectangle {
-                    x: 22px; y: parent.height - 10px; width: parent.width - 44px; height: 4px; border-radius: 2px; background: #ffffff12;
+                    x: 20px; y: parent.height - 10px; width: parent.width - 40px; height: 4px; border-radius: 2px; background: #ffffff12;
                     Rectangle { x: 0; width: parent.width * m.ilerleme; border-radius: 2px; background: @linear-gradient(90deg, m.renk 0%, #ff2d75 100%); }
                 }
             }
@@ -269,7 +290,7 @@ export component ModlarSayfa inherits Rectangle {
 
         // ---------- Bölüm 2: Kare Üretimi (MFG Unlocker + HelixSR FG) ----------
         if fps-goster: Rectangle {
-            x: 0; y: fps-y; width: 1184px; height: 506px;
+            x: 0; y: fps-y; width: 1184px; height: 556px;
             Text {
                 x: 2px; y: 4px;
                 text: @tr("KARE ÜRETİMİ VE PERFORMANS (NVIDIA RTX)");
@@ -278,32 +299,40 @@ export component ModlarSayfa inherits Rectangle {
 
             // MFG Unlocker
             Rectangle {
-                x: 0; y: 30px; width: 582px; height: 468px;
+                x: 0; y: 30px; width: 582px; height: 506px;
                 border-radius: 20px; clip: true;
-                background: @linear-gradient(160deg, #1d1033f2 0%, #0d0817f2 100%);
+                background: @linear-gradient(180deg, #1b0f30f6 0%, #0d0817f4 100%);
                 border-width: 1px; border-color: mfg-durum == 1 || mfg-durum == 3 ? #7dffb055 : T.cizgi;
                 drop-shadow-blur: 24px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000060;
 
-                Rectangle { x: 22px; y: 20px; width: 52px; height: 52px; border-radius: 15px;
-                    background: @linear-gradient(135deg, #76b90033 0%, #ff3d7826 100%); border-width: 1px; border-color: #ffffff1a;
-                    for k in 3: Rectangle { x: 11px + k * 6px; y: 11px + k * 4px; width: 20px; height: 18px; border-radius: 3px;
-                        background: k == 2 ? @linear-gradient(135deg, #ffd25e 0%, #ff2d75 100%) : #ffffff1c; border-width: 1px; border-color: #ffffff30; }
-                }
-                Text { x: 86px; y: 20px; text: "MFG Unlocker"; font-family: T.sayi; font-size: 22px; font-weight: 700; color: white; }
-                HorizontalLayout { x: 86px; y: 50px; height: 20px; spacing: 6px; alignment: start;
-                    for r in [
-                        { m: mfg-yerlesik && mfg-durum != 3 ? (mfg-durum == 1 ? @tr("AÇIK · LARP'IN KENDİSİ") : @tr("KAPALI"))
-                           : mfg-durum == 1 ? @tr("KURULU · {}", mfg-surum) : mfg-durum == 3 ? @tr("PAKETLE GELDİ") : @tr("KURULU DEĞİL"),
-                          c: mfg-durum == 1 || mfg-durum == 3 ? T.yesil : T.sonuk },
-                        { m: @tr("DENEYSEL"), c: T.amber },
-                        { m: mfg-son != "" && !mfg-yerlesik ? @tr("SON SÜRÜM {}", mfg-son) : "", c: T.sonuk }]: Rectangle {
-                        visible: r.m != "";
-                        width: r.m == "" ? 0 : rt.preferred-width + 14px; border-radius: 10px; background: r.c.with-alpha(0.12);
-                        border-width: 1px; border-color: r.c.with-alpha(0.35);
-                        rt := Text { text: r.m; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
+                // üst kapak görseli
+                Rectangle {
+                    x: 0; y: 0; width: parent.width; height: 112px; clip: true;
+                    Image { x: 0; y: 0; width: parent.width; height: parent.height; image-fit: cover; source: @image-url("img/mod_mfg.png"); }
+                    Rectangle { x: 0; y: 0; width: parent.width; height: 38px; background: @linear-gradient(180deg, #090512a8 0%, #09051200 100%); }
+                    Rectangle { x: 0; y: 54px; width: parent.width; height: 58px; background: @linear-gradient(180deg, #1b0f3000 0%, #1b0f30ff 100%); }
+                    HorizontalLayout { x: 14px; y: 10px; height: 22px; spacing: 6px; alignment: start;
+                        for r in [
+                            { m: mfg-yerlesik && mfg-durum != 3 ? (mfg-durum == 1 ? @tr("AÇIK · LARP'IN KENDİSİ") : @tr("KAPALI"))
+                               : mfg-durum == 1 ? @tr("KURULU · {}", mfg-surum) : mfg-durum == 3 ? @tr("PAKETLE GELDİ") : @tr("KURULU DEĞİL"),
+                              c: mfg-durum == 1 || mfg-durum == 3 ? T.yesil : #d6c9ea },
+                            { m: @tr("DENEYSEL"), c: T.amber },
+                            { m: mfg-son != "" && !mfg-yerlesik ? @tr("SON SÜRÜM {}", mfg-son) : "", c: #9fd4ff }]: Rectangle {
+                            visible: r.m != "";
+                            width: r.m == "" ? 0 : rt.preferred-width + 14px; border-radius: 11px; background: #0b0614d4;
+                            border-width: 1px; border-color: r.c.with-alpha(0.55);
+                            rt := Text { text: r.m; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
+                        }
                     }
                 }
-                Text { x: 22px; y: 86px; width: parent.width - 44px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
+
+                Rectangle { x: 20px; y: 118px; width: 38px; height: 38px; border-radius: 11px;
+                    background: @linear-gradient(135deg, #76b90033 0%, #ff3d7826 100%); border-width: 1px; border-color: #ffffff24;
+                    for k in 3: Rectangle { x: 7px + k * 5px; y: 7px + k * 3px; width: 14px; height: 13px; border-radius: 2.5px;
+                        background: k == 2 ? @linear-gradient(135deg, #ffd25e 0%, #ff2d75 100%) : #ffffff1c; border-width: 1px; border-color: #ffffff30; }
+                }
+                Text { x: 68px; y: 124px; text: "MFG Unlocker"; font-family: T.sayi; font-size: 20px; font-weight: 700; color: white; }
+                Text { x: 20px; y: 164px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
                     text: @tr("NVIDIA'nın 3x ve 4x kare üretimini RTX 20, 30 ve 40'ta açmayı dener: aynı kartla ekranda daha akıcı görüntü."); }
                 for a[i] in [
                     { n: "1", m: mfg-yerlesik ? @tr("RTX 40/50'de indirme yok: Rampa larp'ın kendi kilit açıcısını açar.")
@@ -314,13 +343,13 @@ export component ModlarSayfa inherits Rectangle {
                     { n: "3", m: mfg-yerlesik ? @tr("Oyunda F10 → Kare üretimi'nden 2x-6x seç.")
                                : gimzzy ? @tr("Gimzzy'de F10 → MFG unlocker'ı aç, Kare üretimi'nden 2x-6x seç.")
                                : @tr("Oyunda Backspace menüsünden 2x-6x seç. F10'da kare üretimi DLSS kalmalı.") }]: Rectangle {
-                    x: 22px; y: 140px + i * 42px; width: parent.width - 44px; height: 36px;
+                    x: 20px; y: 208px + i * 42px; width: parent.width - 40px; height: 36px;
                     Rectangle { x: 0; y: 6px; width: 22px; height: 22px; border-radius: 11px; background: #ffffff0d;
                         Text { text: a.n; color: T.pembe-acik; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
                     Text { x: 32px; width: parent.width - 32px; text: a.m; color: #cdbfe2; font-size: 12px; vertical-alignment: center; wrap: word-wrap; }
                 }
                 Kutu {
-                    x: 22px; y: 274px; width: parent.width - 44px;
+                    x: 20px; y: 342px; width: parent.width - 40px;
                     visible: self.metin != "";
                     tur: mfg-mesaj != "" ? (mfg-mesaj-hata ? 2 : 0) : 1;
                     metin: mfg-mesaj != "" ? mfg-mesaj
@@ -332,14 +361,13 @@ export component ModlarSayfa inherits Rectangle {
                          : @tr("Deneysel: görüntü bozulur ya da oyun çökerse buradan kaldır, her şey eski haline döner.");
                 }
                 HorizontalLayout {
-                    x: 22px; y: parent.height - 68px; height: 44px; spacing: 10px; alignment: start;
-                    BuyukTus {
+                    x: 20px; y: parent.height - 64px; height: 44px; spacing: 10px; alignment: start;
+                    if mfg-durum != 3: BuyukTus {
                         height: 44px; yazi: 13px;
                         metin: mfg-suruyor ? @tr("İNDİRİLİYOR · %{}", round(mfg-ilerleme * 100))
                              : mfg-yerlesik ? (mfg-durum == 1 ? @tr("KAPAT") : @tr("TEK TIKLA AÇ"))
                              : mfg-durum == 1 ? (mfg-son != "" && mfg-son != mfg-surum ? @tr("GÜNCELLE") : @tr("KALDIR"))
                              : @tr("TEK TIKLA KUR");
-                        visible: mfg-durum != 3;
                         etkin: !mfg-suruyor && !oyun-acik && yalniz-larp && (mfg-uygun == 0 || mfg-durum == 1);
                         tik => { if mfg-durum == 1 && (mfg-yerlesik || !(mfg-son != "" && mfg-son != mfg-surum)) { mfg-kaldir(); } else { mfg-kur(); } }
                     }
@@ -349,53 +377,61 @@ export component ModlarSayfa inherits Rectangle {
                         Tus { metin: mfg-3x-hazir ? @tr("✓ DLSS 3x açık") : @tr("DLSS 3x'e geç"); dolu: !mfg-3x-hazir; renk: T.pembe-acik;
                             tik => { if !mfg-3x-hazir { mfg-3x(); } } } }
                 }
-                if oyun-acik: Text { x: 22px; y: parent.height - 18px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 10.5px; }
-                if mfg-suruyor: Rectangle { x: 22px; y: parent.height - 14px; width: parent.width - 44px; height: 4px; border-radius: 2px; background: #ffffff10;
+                if oyun-acik: Text { x: 20px; y: parent.height - 17px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 10.5px; }
+                if mfg-suruyor: Rectangle { x: 20px; y: parent.height - 12px; width: parent.width - 40px; height: 4px; border-radius: 2px; background: #ffffff10;
                     Rectangle { x: 0; width: parent.width * mfg-ilerleme; border-radius: 2px; background: @linear-gradient(90deg, #ffd25e 0%, #ff2d75 100%); } }
             }
 
             // HelixSR FG
             Rectangle {
-                x: 602px; y: 30px; width: 582px; height: 468px;
+                x: 602px; y: 30px; width: 582px; height: 506px;
                 border-radius: 20px; clip: true;
-                background: @linear-gradient(170deg, #10203af2 0%, #0d0817f2 100%);
+                background: @linear-gradient(180deg, #101e36f6 0%, #0d0817f4 100%);
                 border-width: 1px; border-color: helix-durum == 1 ? #7dffb055 : T.cizgi;
                 drop-shadow-blur: 24px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000060;
 
-                Rectangle { x: 22px; y: 20px; width: 52px; height: 52px; border-radius: 15px;
-                    background: @linear-gradient(135deg, #3dd6ff33 0%, #ff3d7826 100%); border-width: 1px; border-color: #ffffff1a;
-                    Path { x: 10px; y: 10px; width: 32px; height: 32px; viewbox-width: 24; viewbox-height: 24;
+                // üst kapak görseli
+                Rectangle {
+                    x: 0; y: 0; width: parent.width; height: 112px; clip: true;
+                    Image { x: 0; y: 0; width: parent.width; height: parent.height; image-fit: cover; source: @image-url("img/mod_helix.png"); }
+                    Rectangle { x: 0; y: 0; width: parent.width; height: 38px; background: @linear-gradient(180deg, #090512a8 0%, #09051200 100%); }
+                    Rectangle { x: 0; y: 54px; width: parent.width; height: 58px; background: @linear-gradient(180deg, #101e3600 0%, #101e36ff 100%); }
+                    HorizontalLayout { x: 14px; y: 10px; height: 22px; spacing: 6px; alignment: start;
+                        for r in [
+                            { m: helix-durum == 1 ? @tr("KURULU · {}", helix-surum) : @tr("KURULU DEĞİL"), c: helix-durum == 1 ? T.yesil : #d6c9ea },
+                            { m: @tr("DENEYSEL"), c: T.amber },
+                            { m: helix-son != "" ? @tr("SON SÜRÜM {}", helix-son) : "", c: #9fd4ff }]: Rectangle {
+                            visible: r.m != "";
+                            width: r.m == "" ? 0 : hrt.preferred-width + 14px; border-radius: 11px; background: #0b0614d4;
+                            border-width: 1px; border-color: r.c.with-alpha(0.55);
+                            hrt := Text { text: r.m; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
+                        }
+                    }
+                }
+
+                Rectangle { x: 20px; y: 118px; width: 38px; height: 38px; border-radius: 11px;
+                    background: @linear-gradient(135deg, #3dd6ff33 0%, #ff3d7826 100%); border-width: 1px; border-color: #ffffff24;
+                    Path { x: 7px; y: 7px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24;
                         commands: "M7 2 C19 7 5 13 17 22 M17 2 C5 7 19 13 7 22";
                         stroke: #7fe3ff; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
-                    Path { x: 10px; y: 10px; width: 32px; height: 32px; viewbox-width: 24; viewbox-height: 24;
+                    Path { x: 7px; y: 7px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24;
                         commands: "M9.5 5.2 L14.5 5.2 M10 12 L14 12 M9.5 18.8 L14.5 18.8";
                         stroke: #ff6fa0; stroke-width: 1.6px; stroke-line-cap: round; fill: transparent; }
                 }
-                Text { x: 86px; y: 20px; text: "HelixSR FG"; font-family: T.sayi; font-size: 22px; font-weight: 700; color: white; }
-                HorizontalLayout { x: 86px; y: 50px; height: 20px; spacing: 6px; alignment: start;
-                    for r in [
-                        { m: helix-durum == 1 ? @tr("KURULU · {}", helix-surum) : @tr("KURULU DEĞİL"), c: helix-durum == 1 ? T.yesil : T.sonuk },
-                        { m: @tr("DENEYSEL"), c: T.amber },
-                        { m: helix-son != "" ? @tr("SON SÜRÜM {}", helix-son) : "", c: T.sonuk }]: Rectangle {
-                        visible: r.m != "";
-                        width: r.m == "" ? 0 : hrt.preferred-width + 14px; border-radius: 10px; background: r.c.with-alpha(0.12);
-                        border-width: 1px; border-color: r.c.with-alpha(0.35);
-                        hrt := Text { text: r.m; color: r.c; font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; vertical-alignment: center; }
-                    }
-                }
-                Text { x: 22px; y: 86px; width: parent.width - 44px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
+                Text { x: 68px; y: 124px; text: "HelixSR FG"; font-family: T.sayi; font-size: 20px; font-weight: 700; color: white; }
+                Text { x: 20px; y: 164px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12.5px;
                     text: @tr("RTX 20 ve 30 için çoklu kare üretimi (OptiScaler / HelixSR-FG). 3x, FSR'ın 2x'inden akıcı; 4x'te hafif gölgelenme olabilir."); }
                 for a[i] in [
                     { n: "1", m: @tr("Resmi GitHub sayfasından indirir, doğrular; yalnız kare üretimi kısmını bin'e koyar.") },
                     { n: "2", m: @tr("Kurunca kare üretimini DLSS 3x yapar. MFG Unlocker ve Menyoo DX12 ile aynı anda kurulmaz.") },
                     { n: "3", m: @tr("Oyunda F10 → Kare üretimi'nden 2x-4x dene. 3x en dengelisi.") }]: Rectangle {
-                    x: 22px; y: 140px + i * 42px; width: parent.width - 44px; height: 36px;
+                    x: 20px; y: 208px + i * 42px; width: parent.width - 40px; height: 36px;
                     Rectangle { x: 0; y: 6px; width: 22px; height: 22px; border-radius: 11px; background: #ffffff0d;
                         Text { text: a.n; color: #7fe3ff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
                     Text { x: 32px; width: parent.width - 32px; text: a.m; color: #cdbfe2; font-size: 12px; vertical-alignment: center; wrap: word-wrap; }
                 }
                 Kutu {
-                    x: 22px; y: 274px; width: parent.width - 44px;
+                    x: 20px; y: 342px; width: parent.width - 40px;
                     visible: self.metin != "";
                     tur: helix-mesaj != "" ? (helix-mesaj-hata ? 2 : 0) : (helix-durum == 2 || helix-durum == 3 ? 2 : 1);
                     metin: helix-mesaj != "" ? helix-mesaj
@@ -408,7 +444,7 @@ export component ModlarSayfa inherits Rectangle {
                          : @tr("Deneysel topluluk modu. Sorun olursa buradan kaldır; her şey eski haline döner.");
                 }
                 HorizontalLayout {
-                    x: 22px; y: parent.height - 68px; height: 44px; spacing: 10px; alignment: start;
+                    x: 20px; y: parent.height - 64px; height: 44px; spacing: 10px; alignment: start;
                     BuyukTus {
                         height: 44px; yazi: 13px;
                         metin: helix-suruyor ? @tr("İNDİRİLİYOR · %{}", round(helix-ilerleme * 100))
@@ -423,9 +459,9 @@ export component ModlarSayfa inherits Rectangle {
                         Tus { metin: helix-hazir ? @tr("✓ DLSS kare üretimi açık") : @tr("DLSS 3x'e geç"); dolu: !helix-hazir; renk: #7fe3ff;
                             tik => { if !helix-hazir { helix-3x(); } } } }
                 }
-                if helix-suruyor: Rectangle { x: 22px; y: parent.height - 14px; width: parent.width - 44px; height: 4px; border-radius: 2px; background: #ffffff10;
+                if helix-suruyor: Rectangle { x: 20px; y: parent.height - 12px; width: parent.width - 40px; height: 4px; border-radius: 2px; background: #ffffff10;
                     Rectangle { x: 0; width: parent.width * helix-ilerleme; border-radius: 2px; background: @linear-gradient(90deg, #7fe3ff 0%, #ff2d75 100%); } }
-                if oyun-acik: Text { x: 22px; y: parent.height - 18px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 10.5px; }
+                if oyun-acik: Text { x: 20px; y: parent.height - 17px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 10.5px; }
             }
         }
     }

@@ -1,5 +1,11 @@
 # Rampa — STATUS
 
+## v0.4.1 (07.12) — Yiğit: Modlar Merkezi kartlarına önizleme görselleri
+- Modlar Merkezi (`ui/modlar.slint`, `ui/img/mod_*.png`): her mod kartının üstüne tam genişlikte kapak görseli eklendi
+  (`Kerosene`, `Protagonist Swap`, `Menyoo DX12` ve `VISE` için resmi mod ekran görüntüleri/banner'ları; `MFG Unlocker`
+  ve `HelixSR FG` için koyu/neon temalı özel kapaklar). Durum rozetleri, kısayol tuşu ve GitHub düğmesi görsel üstünde
+  koyu cam kapsüllerle okunaklı yerleştirildi; alt gövdeye yumuşak degrade geçiş eklendi.
+
 ## v0.4.0 (07.12) — Modlar Merkezi (Kerosene, Protagonist Swap, Menyoo DX12, VISE) + Evrensel Çakışmasız Mod/Tuş Yükleyici
 - Yeni veri-güdümlü Modlar Merkezi (`src/modlar.rs`, `ui/modlar.slint` baştan yenilendi): kaydırılabilir 2 sütunlu
   kart ızgarası, kategori filtreleri (Tümü / Oynanış & Menü / Kare Üretimi / Kurulu), hedef port/klasör rozeti,
