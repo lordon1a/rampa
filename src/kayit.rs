@@ -9,6 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Yedeklerin en çok kaçı tutulur (eskisi silinir).
 const YEDEK_SAYISI: usize = 15;
+/// Yedeklerin toplam boyut sınırı: kaydı büyük olanda (bir yedek GB'larca) 15 yedek diski doldurmasın
+/// (07.12, kullanıcı: 40 GB). En yeni yedek her zaman kalır.
+const YEDEK_SINIRI: u64 = 4 << 30;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ozet {
@@ -237,12 +240,21 @@ fn yedekle_in(saves: &Path, neden: &str, kok: Option<&Path>) -> Result<Option<Pa
         let _ = fs::remove_dir_all(hedef.parent().unwrap_or(&hedef));
         return Err(t!("Kayıt yedeği eksik çıktı, alınmadı.", "The save backup came out incomplete and was dropped."));
     }
-    for (s, _, _) in yedekler_in(Some(kok)).into_iter().skip(YEDEK_SAYISI) {
-        if let Some(p) = s.parent() {
-            let _ = fs::remove_dir_all(p);
+    budama(kok, YEDEK_SINIRI);
+    Ok(Some(hedef))
+}
+
+/// Eski yedekleri siler: en çok YEDEK_SAYISI tane ve toplamı `sinir`ı aşmayacak kadar (en yenisi hep kalır).
+fn budama(kok: &Path, sinir: u64) {
+    let mut toplam = 0u64;
+    for (i, (s, _, _)) in yedekler_in(Some(kok)).into_iter().enumerate() {
+        toplam += ozet(&s).boyut;
+        if i >= YEDEK_SAYISI || (i > 0 && toplam > sinir) {
+            if let Some(p) = s.parent() {
+                let _ = fs::remove_dir_all(p);
+            }
         }
     }
-    Ok(Some(hedef))
 }
 
 /// `kaynak` kayıtlarını `hedef` (şu anki paketin saves klasörü) yerine koyar. Önce hedefteki kayıt yedeklenir;
@@ -468,6 +480,23 @@ mod test {
         // boş paketten dışa aktarma reddedilir
         assert!(zip_yaz(&k.join("C").join("saves"), &k.join("bos.zip")).is_err());
         let _ = fs::remove_dir_all(k);
+    }
+
+    #[test]
+    fn buyuk_yedekler_boyut_sinirinda_budanir() {
+        let k = std::env::temp_dir().join(format!("rampa-budama-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&k);
+        for (z, n) in [(100u64, 300usize), (200, 300), (300, 300), (400, 10)] {
+            let d = k.join(format!("{z}-oyna")).join("saves");
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("manifest"), vec![0u8; n]).unwrap();
+        }
+        budama(&k, 500);
+        let kalan: Vec<u64> = yedekler_in(Some(&k)).iter().map(|x| x.1).collect();
+        assert_eq!(kalan, vec![400, 300], "en yeniler sınıra kadar kalır");
+        budama(&k, 1);
+        assert_eq!(yedekler_in(Some(&k)).len(), 1, "en yeni yedek hep kalır");
+        let _ = fs::remove_dir_all(&k);
     }
 
     #[test]

@@ -1,5 +1,8 @@
 # Rampa — STATUS
 
+## v0.5.12 (07.12) — kayıt yedekleri toplam 4 GB
+- Kullanıcı (itsallgone): kayit-yedek 40 GB (büyük kayıt × 15 yedek). kayit::budama: en çok 15 ve toplam 4 GB, en yeni hep kalır. Test: buyuk_yedekler_boyut_sinirinda_budanir.
+
 ## v0.5.11 (07.12) — Gimzzy yeniden derlemesi (KeyboardFix) tuşlarını alır
 - Kök: COPYRIGHT-GIMZZY.txt'siz Gimzzy exe'sine Rampa resmi larp ortamı veriyordu → LARP_MNK_BINDINGS yok → fare dönmüyor, Tab harita, tuşlar ham. Yeni Paket::gimzzy_tabani() (CHANGES.txt "GIMZZY") ortamı gimzzy_ortam'dan verir; kayıt/önbellek yeri değişmez. Test: gimzzy_yeniden_derlemesi_tuslarini_alir.
 
