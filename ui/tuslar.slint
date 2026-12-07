@@ -99,8 +99,8 @@ export component TuslarSayfa inherits Rectangle {
         rozet-renk: T.amber;
         opacity: kol ? 0.5 : 1;
         animate opacity { duration: 300ms; }
-        property <length> bas: mesaj != "" ? 108px : 56px;
-        if mesaj != "": Kutu { x: 20px; y: 54px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj; }
+        property <length> bas: mesaj != "" ? 54px + tus-mesaj-kutu.height + 10px : 56px;
+        tus-mesaj-kutu := Kutu { visible: mesaj != ""; x: 20px; y: 54px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj; }
         for t[i] in tuslar: Rectangle {
             property <int> sut: i < 15 ? 0 : 1;
             property <int> sira: i < 15 ? i : i - 15;

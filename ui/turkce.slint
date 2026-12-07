@@ -117,7 +117,7 @@ export component TurkceSayfa inherits Rectangle {
         VerticalLayout {
             x: 22px; y: 56px; width: parent.width - 44px;
             BilgiSatir { ad: @tr("Kurulu sürüm"); deger: kurulu ? kurulu-surum : "—"; }
-            BilgiSatir { ad: @tr("Son sürüm"); deger: son-surum == "" ? "bakılıyor…" : son-surum + (son-tarih != "" ? " · " + son-tarih : ""); }
+            BilgiSatir { ad: @tr("Son sürüm"); deger: son-surum == "" ? @tr("bakılıyor…") : son-surum + (son-tarih != "" ? " · " + son-tarih : ""); }
             BilgiSatir { ad: @tr("Yer"); deger: yer; }
             BilgiSatir {
                 ad: @tr("Oyunda çalıştı mı");

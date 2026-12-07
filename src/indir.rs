@@ -7,10 +7,18 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 const UA: &str = concat!("Rampa/", env!("CARGO_PKG_VERSION"));
 const API_ONBELLEK_SN: u64 = 900;
+static TAZE_ISTEK: AtomicBool = AtomicBool::new(false);
+
+/// Kullanıcı elle yenile düğmesine bastığında 15 dk'lık önbelleği bir kereliğine atlayıp
+/// GitHub'dan taze sürüm ister (403/429 olursa yine eski önbelleğe düşer).
+pub fn taze_yenile_ac(acik: bool) {
+    TAZE_ISTEK.store(acik, Ordering::Relaxed);
+}
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Varlik {
@@ -68,9 +76,11 @@ fn ajan() -> ureq::Agent {
 pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "latest"));
-    if let Some(p) = &onbellek {
-        if let Some(s) = api_onbellek_oku::<Surum>(p, true) {
-            return Ok(s);
+    if !TAZE_ISTEK.load(Ordering::Relaxed) {
+        if let Some(p) = &onbellek {
+            if let Some(s) = api_onbellek_oku::<Surum>(p, true) {
+                return Ok(s);
+            }
         }
     }
     let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{repo}/releases/latest"));
@@ -106,9 +116,11 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
 pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "list"));
-    if let Some(p) = &onbellek {
-        if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, true) {
-            return Ok(v);
+    if !TAZE_ISTEK.load(Ordering::Relaxed) {
+        if let Some(p) = &onbellek {
+            if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, true) {
+                return Ok(v);
+            }
         }
     }
     let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{repo}/releases?per_page=10"));

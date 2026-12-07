@@ -213,6 +213,7 @@ export component AppWindow inherits Window {
     in property <[KayitSatir]> eski-satirlar;
     in property <bool> eski-araniyor;
     in property <string> eski-mesaj;
+    in property <bool> eski-mesaj-hata;
     callback eski-temizlik-ac();
     callback eski-sil(int);
     callback eski-klasor-ac(int);
@@ -544,24 +545,24 @@ export component AppWindow inherits Window {
             }
         }
 
-        // ---------- sağ: sistem kontrolü (sabit yükseklik + kaydırılabilir, alttaki karta asla binmez) ----------
+        // ---------- sağ: sistem kontrolü (tam 6 satır sığar, fazlası kayar; alttaki karta binmez) ----------
         Kart {
-            x: 868px; yer-y: 70px; width: 372px; height: 244px;
+            x: 868px; yer-y: 70px; width: 372px; height: 262px;
             gorun: yuklendi && sayfa == 0; gecikme: 150ms;
             baslik: @tr("SİSTEM KONTROLÜ");
             nokta: kontrol-suruyor ? T.soluk : kontrol-renk == 0 ? T.yesil : kontrol-renk == 1 ? T.amber : T.kirmizi;
             rozet: kontrol-suruyor ? @tr("bakıyorum…") : @tr("{} tamam", kontrol-ozet);
             rozet-renk: kontrol-suruyor ? T.soluk : kontrol-renk == 0 ? T.yesil : kontrol-renk == 1 ? T.amber : T.kirmizi;
             // kontrol sürerken iskelet satırlar
-            for i in (kontrol-suruyor ? 5 : 0): Rectangle {
-                x: 20px; y: 54px + i * 34px; width: parent.width - 40px; height: 34px;
+            for i in (kontrol-suruyor ? 6 : 0): Rectangle {
+                x: 20px; y: 52px + i * 34px; width: parent.width - 40px; height: 34px;
                 property <float> nabiz: 0.5 + 0.5 * Math.sin((animation-tick() / 1ms - i * 120) * 0.3deg);
                 Rectangle { x: 0; y: 7px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff; opacity: 0.05 + 0.05 * nabiz; }
                 Rectangle { x: 30px; y: 12px; width: 120px - i * 9px; height: 10px; border-radius: 5px; background: #ffffff; opacity: 0.05 + 0.06 * nabiz; }
                 Rectangle { x: parent.width - self.width; y: 12px; width: 60px + i * 7px; height: 10px; border-radius: 5px; background: #ffffff; opacity: 0.04 + 0.04 * nabiz; }
             }
             if !kontrol-suruyor: Rectangle {
-                x: 20px; y: 52px; width: parent.width - 30px; height: parent.height - 60px;
+                x: 20px; y: 52px; width: parent.width - 30px; height: 204px;
                 sk-fl := Flickable {
                     width: parent.width - 14px; height: parent.height;
                     content-width: parent.width - 14px;
@@ -583,7 +584,7 @@ export component AppWindow inherits Window {
 
         // ---------- sağ: hazır ayar + tahmini fps ----------
         Kart {
-            x: 868px; yer-y: 330px; width: 372px; height: 214px;
+            x: 868px; yer-y: 344px; width: 372px; height: 214px;
             gorun: yuklendi && sayfa == 0; gecikme: 260ms;
             baslik: @tr("KAÇ FPS ALIRSIN?");
             rozet: port-ozel ? "" : onayar == -1 ? @tr("senin ayarın") : "";
@@ -642,7 +643,7 @@ export component AppWindow inherits Window {
                 simge: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20"; tik => { paket-degistir(); } }
             Tus { x: pd.x - self.width - 8px; y: 11px; height: 24px; metin: @tr("Kayıtlar");
                 simge: "M5 3 L16 3 L20 7 L20 21 L5 21 Z M8 3 L8 8 L15 8 L15 3 M8 21 L8 14 L17 14 L17 21"; tik => { kayit-ac(); } }
-            for r[i] in [{ a: @tr("Oyun"), b: oyun-klasoru }, { a: "larp", b: larp-klasoru }, { a: @tr("Önbellek"), b: @tr("{} · derlenmiş shader'lar, silme", onbellek) },
+            for r[i] in [{ a: @tr("Oyun"), b: oyun-klasoru }, { a: "larp", b: larp-klasoru }, { a: @tr("Önbellek"), b: onbellek != "" ? @tr("{} · derlenmiş shader'lar, silme", onbellek) : @tr("hesaplanıyor…") },
                          { a: @tr("Kayıtlar"), b: kayit-ozet }]: Rectangle {
                 x: 20px; y: 50px + i * 22px; width: parent.width - 40px; height: 22px;
                 Path { x: 0; y: 4px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
@@ -1295,13 +1296,16 @@ export component AppWindow inherits Window {
             for e[i] in eski-satirlar: Rectangle {
                 y: i * 56px; width: parent.width; height: 48px; border-radius: 12px;
                 background: #ffffff07; border-width: 1px; border-color: #ffffff12;
-                Text { x: 14px; y: 6px; width: parent.width - 170px; text: e.ad; color: white; font-size: 13px; font-weight: 600; overflow: elide; }
-                Text { x: 14px; y: 25px; width: parent.width - 170px; text: e.ayrinti; color: T.sonuk; font-size: 11px; overflow: elide; }
-                Tus { x: parent.width - 150px; y: 10px; height: 28px; metin: @tr("Göster"); tik => { eski-klasor-ac(i); } }
-                Tus { x: parent.width - 66px; y: 10px; height: 28px; metin: @tr("Sil"); dolu: true; renk: T.kirmizi; tik => { eski-sil(i); } }
+                Text { x: 14px; y: 6px; width: parent.width - eski-btn.width - 34px; text: e.ad; color: white; font-size: 13px; font-weight: 600; overflow: elide; }
+                Text { x: 14px; y: 25px; width: parent.width - eski-btn.width - 34px; text: e.ayrinti; color: T.sonuk; font-size: 11px; overflow: elide; }
+                eski-btn := HorizontalLayout {
+                    x: parent.width - self.width - 10px; y: 10px; width: self.preferred-width; height: 28px; spacing: 8px;
+                    Tus { height: 28px; metin: @tr("Göster"); tik => { eski-klasor-ac(i); } }
+                    Tus { height: 28px; metin: @tr("Sil"); dolu: true; renk: T.kirmizi; tik => { eski-sil(i); } }
+                }
             }
         }
-        if eski-mesaj != "": Text { x: 32px; y: parent.height - 80px; width: parent.width - 64px; text: eski-mesaj; color: #bff5d6; font-size: 12px; overflow: elide; }
+        if eski-mesaj != "": Text { x: 32px; y: parent.height - 80px; width: parent.width - 64px; text: eski-mesaj; color: eski-mesaj-hata ? #ffb3ba : #bff5d6; font-size: 12px; overflow: elide; }
         HorizontalLayout {
             x: 32px; y: parent.height - 54px; height: 34px; spacing: 10px; alignment: end; width: parent.width - 64px;
             Tus { height: 34px; metin: @tr("Kapat"); tik => { eski-pencere = false; } }
@@ -1405,8 +1409,12 @@ export component AppWindow inherits Window {
                 tus-yakala(e.text);
                 return accept;
             }
+            if (e.text == Key.Escape && eski-pencere) { eski-pencere = false; return accept; }
+            if (e.text == Key.Escape && kayit-pencere) { kayit-pencere = false; kayit-onay = -1; return accept; }
+            if (e.text == Key.Escape && paket-secici) { paket-secici = false; return accept; }
+            if (e.text == Key.Escape && onay-acik) { onay-hayir(); return accept; }
             if (e.text == Key.Escape && port-menu) { port-menu = false; return accept; }
-            if (e.text == Key.Return && sayfa == 0 && kurulum == 0 && !oyun-acik && !kontrol-suruyor && !port-menu) { oyna(); return accept; }
+            if (e.text == Key.Return && sayfa == 0 && kurulum == 0 && !oyun-acik && !kontrol-suruyor && !port-menu && !eski-pencere && !kayit-pencere && !paket-secici && !onay-acik) { oyna(); return accept; }
             reject
         }
     }

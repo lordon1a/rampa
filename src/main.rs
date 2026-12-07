@@ -2263,17 +2263,23 @@ fn optimize(ui: &AppWindow) {
 
 // ---------------------------------------------------------------- güncellemeler
 
-fn gunc_denetle(ui: &AppWindow) {
+fn gunc_denetle(ui: &AppWindow, taze: bool) {
     if std::env::var_os("RAMPA_GUNCELLEME_YOK").is_some() {
         return;
     }
     ui.set_gunc_durum(t!("bakıyorum…", "checking…").into());
     let z = ui.as_weak();
     std::thread::spawn(move || {
+        if taze {
+            indir::taze_yenile_ac(true);
+        }
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
         let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
         let h = indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME").ok();
+        if taze {
+            indir::taze_yenile_ac(false);
+        }
         ana(&z, move |ui| {
             let d = durum();
             let mut dd = d.borrow_mut();
@@ -2867,6 +2873,7 @@ fn eski_kurulum_yenile(ui: &AppWindow, ac_pencere: bool) {
     if ac_pencere {
         ui.set_eski_araniyor(true);
         ui.set_eski_mesaj("".into());
+        ui.set_eski_mesaj_hata(false);
         ui.set_eski_pencere(true);
     }
     let z = ui.as_weak();
@@ -3068,8 +3075,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_oyun_acik(larp_acik());
     ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
     kontrol_baslat(&ui);
-    gunc_denetle(&ui);
+    gunc_denetle(&ui, false);
     kendiliginden_kur(&ui);
+    eski_kurulum_yenile(&ui, false);
 
     macro_rules! bagla {
         ($ad:ident, |$ui:ident $(, $a:ident)*| $govde:block) => {{
@@ -3417,11 +3425,15 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         match bakim::eski_kurulum_sil(&yol, aktif.as_deref()) {
             Ok(b) => {
+                ui.set_eski_mesaj_hata(false);
                 ui.set_eski_mesaj(t!("Silindi: {} yer açıldı.", "Deleted: freed {}.", sistem::gb(b)).into());
                 eski_kurulum_yenile(&ui, false);
                 kontrol_baslat(&ui);
             }
-            Err(e) => ui.set_eski_mesaj(e.into()),
+            Err(e) => {
+                ui.set_eski_mesaj_hata(true);
+                ui.set_eski_mesaj(e.into());
+            }
         }
     });
     bagla!(on_kontrol_yenile, |ui| {
@@ -3440,7 +3452,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     });
-    bagla!(on_gunc_denetle, |ui| { gunc_denetle(&ui); });
+    bagla!(on_gunc_denetle, |ui| { gunc_denetle(&ui, true); });
     bagla!(on_rampa_guncelle, |ui| { rampa_guncelle(&ui); });
     bagla!(on_rampa_yeniden, |ui| { rampa_yeniden(&ui); });
     bagla!(on_larp_guncelle, |ui| { larp_guncelle(&ui); });
@@ -3602,6 +3614,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.port = Port::Ozel;
         dd.ayar.yaz();
         paket_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
     });
     bagla!(on_ozel_arg_yaz, |ui, s| {
         let d = durum();
@@ -3609,6 +3622,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.ozel_arg = s.to_string();
         dd.ayar.yaz();
         paket_yaz(&ui, &dd);
+        modlar_yaz(&ui, &dd);
     });
 
     // Sürekli hareketin saati: 24 fps, yalnız oyun kapalı ve pencere öndeyken
@@ -3681,7 +3695,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 if bekleyen {
                     oto_guncelle(&ui);
                 } else if eski && !ui.get_gunc_suruyor() {
-                    gunc_denetle(&ui);
+                    gunc_denetle(&ui, false);
                 }
             }
         });
@@ -3790,6 +3804,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 match std::env::var("RAMPA_TEST_PENCERE").as_deref() {
                     Ok("onay") => onbellek_temizle_sor(&ui),
                     Ok("port") => ui.set_port_menu(true),
+                    Ok("eski") => eski_kurulum_yenile(&ui, true),
                     Ok("on") => {
                         ui.set_on_liste(model(vec![Bilgi { ad: "Chrome".into(), deger: "2,1 GB".into() }, Bilgi { ad: "Discord".into(), deger: "640 MB".into() }]));
                         ui.set_on_metin(t!("Boş RAM {} kaldı. Bu oyun çok RAM ister; RAM dolunca oyun saniyelerce donar. Şunlar arka planda {} yiyor:",

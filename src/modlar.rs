@@ -745,4 +745,51 @@ mod test {
         assert!(!hv.rampa_yukleyici);
         assert!(hv.mods_dir.ends_with(Path::new("victory").join("mods")));
     }
+
+    #[test]
+    fn mod_ac_kapa_ve_ayar_dosyasi() {
+        let d = std::env::temp_dir().join(format!("rampa-modlar-toggle-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            port_ad: "Gimzzy".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let vz = d.join("v.zip");
+        sahte_zip(
+            &vz,
+            &[
+                ("VISE/vise_core.dll", b"MZ_CORE"),
+                ("VISE/vise.ini", b"enabled=1"),
+                ("VISE/plugins/menu.asi", b"MZ_ASI"),
+            ],
+        );
+        let vt = bul("vise").unwrap();
+        kur(vt, &vz, &h, "v0.3.1").unwrap();
+        assert!(xinput_yukleyici_gerekli(&h.bin_dir, &h.mods_dir));
+        assert!(durum(vt, &h).ayar_dosyasi.is_some());
+        assert!(!durum(vt, &h).pasif);
+
+        // Geçici kapat -> .kapali olur, ortak yükleyici artık gerekmez
+        ac_kapa(vt, &h, false).unwrap();
+        assert!(durum(vt, &h).pasif);
+        assert!(!h.bin_dir.join("vise_core.dll").exists());
+        assert!(h.bin_dir.join("vise_core.dll.kapali").is_file());
+        assert!(!xinput_yukleyici_gerekli(&h.bin_dir, &h.mods_dir));
+
+        // Tekrar aç -> geri gelir
+        ac_kapa(vt, &h, true).unwrap();
+        assert!(!durum(vt, &h).pasif);
+        assert!(h.bin_dir.join("vise_core.dll").is_file());
+        assert!(xinput_yukleyici_gerekli(&h.bin_dir, &h.mods_dir));
+
+        // Kapalıyken kaldır -> .kapali dosyaları da temizler
+        ac_kapa(vt, &h, false).unwrap();
+        kaldir(vt, &h).unwrap();
+        assert!(!durum(vt, &h).kurulu);
+        assert!(!h.bin_dir.join("vise_core.dll.kapali").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
 }

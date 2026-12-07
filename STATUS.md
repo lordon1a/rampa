@@ -1,5 +1,25 @@
 # Rampa — STATUS
 
+## v0.5.1 (07.12) — Kapsamlı QA hata avı ve düzeltmeleri (yayın öncesi sıfır-hata doğrulaması)
+- **Türkçe pano kopyalama düzeltmesi (`src/bakim.rs`)**: `clip.exe` yerine doğrudan Win32 `CF_UNICODETEXT`
+  (UTF-16LE + CRLF) kullanımına geçildi; "Gizli özet kopyala" düğmesi artık `ş, ğ, ü, ö, ç, İ, ı` karakterlerini
+  bozmadan (mojibake olmadan) panoya yazar.
+- **VRAM tahmin modeli düzeltmesi (`src/grafik.rs`, `ui/grafik.slint`)**: `texture_detail` ve gerçek `rt_*` gölge
+  anahtarları kullanılacak şekilde düzeltildi; `vram-uyari` ve `mesaj` kutularının yüksekliği dinamik yapılarak
+  uzun uyarılarda ilk ayar satırının üstüne binme ihtimali sıfırlandı.
+- **Eski kurulum temizleyici ve pencere cilası (`src/bakim.rs`, `ui/app.slint`, `src/main.rs`)**:
+  - Açıldıktan sonra İndirilenler/Masaüstünde kalan eski larp/Gimzzy `.zip` kurulum dosyaları da güvenle
+    listeleniyor (aktif paket ve oyun dosyaları kesin korumalı); tarama açılışta başlar.
+  - Eski kurulumlar penceresindeki "Göster"/"Sil" ("Show"/"Delete") düğmeleri sağa yaslı dinamik yerleşime
+    alındı, hata mesajı kırmızı renkle ayrıldı ve tüm açık pencerelere `Esc` ile kapatma eklendi.
+- **Güncelleme elle yenileme önbellek atlama (`src/indir.rs`, `src/main.rs`)**: 15 dk GitHub API önbelleği
+  korunurken kullanıcı yenile düğmesine bastığında taze sürüm sorgulanır (403/429 gelirse yine önbelleğe düşer).
+- **UI & çeviri düzeltmeleri (`ui/app.slint`, `ui/tuslar.slint`, `ui/turkce.slint`, `dil/en/LC_MESSAGES/rampa.po`)**:
+  - `Oyna` sayfasındaki `SİSTEM KONTROLÜ` tam 6 satıra oturtuldu (altta yarım kesik satır kalmaz); önbellek
+    yüklenirken baştaki tek `·` yerine `"hesaplanıyor…"` gösterilir.
+  - `turkce.slint` sabit `"bakılıyor…"` metni `@tr` yapıldı, eksik EN çeviriler tamamlandı (0 eksik çeviri).
+  - Özel port exe seçildiğinde `modlar_yaz` anında güncellenir; 3 yeni birim testi eklendi (69 geçti, 0 hata).
+
 ## v0.5.0 (07.12) — Yiğit: Vertex seviyesi sistem/bakım/mod özellikleri + tam UI cilası + Gimzzy Tek Tık Optimize düzeltmesi
 - **Tek Tık Optimize & Gimzzy Shader Heap düzeltmesi (`src/larp.rs`, `src/main.rs`)**:
   - Kök neden: Gimzzy `larp.exe`'de `nv-profile` alt komutu yok; paket `bin\nvidia-profile.ps1` kullanıyor. Rampa

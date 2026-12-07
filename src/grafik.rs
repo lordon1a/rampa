@@ -415,11 +415,14 @@ pub fn vram_tahmin(dosya: &Path, series_x: bool, res: &str, gimzzy_rt: &str) -> 
         gb += 0.45;
     }
     let rt_kapali = gimzzy_rt == "off"
-        || (al("rt_reflections") == "off" && al("rt_directional_shadows") == "off");
+        || (al("rt_directional_shadows") == "low"
+            && al("rt_local_shadows") == "low"
+            && al("rt_lod_light_shadows") == "off"
+            && al("rt_dynamic_shadows") == "off");
     if !rt_kapali {
         gb += if gimzzy_rt == "reduced" { 0.45 } else { 0.9 };
     }
-    match al("texture_mip_bias").as_str() {
+    match al("texture_detail").as_str() {
         "1 level down" => gb -= 0.7,
         "2 levels down" => gb -= 1.3,
         _ => {}
@@ -564,5 +567,21 @@ frame_generator = fsr
         assert_eq!(kart_turu("NVIDIA GeForce RTX 5090"), Kart::RtxYeni);
         assert_eq!(kart_turu("NVIDIA GeForce GTX 1660 SUPER"), Kart::Diger);
         assert_eq!(kart_turu("AMD Radeon RX 7800 XT"), Kart::Diger);
+    }
+
+    #[test]
+    fn vram_tahmin_ve_uyari_hesabi() {
+        let f = gecici("vram");
+        // Series X + 4K + DLSS + FG + RT açık -> 8 GB kartta %90 üstü uyarı verir
+        fs::write(&f, "[picture]\r\nupscaler = dlss\r\nframe_generation = 2x\r\ntexture_detail = full\r\n").unwrap();
+        let agir = vram_tahmin(&f, true, "3840x2160", "full");
+        assert!(agir > 8.0, "Series X 4K RT tahmini 8 GB üstü olmalı: {agir}");
+        assert!(vram_uyari(&f, true, "3840x2160", "full", 8.0).is_some());
+        assert!(vram_uyari(&f, true, "3840x2160", "full", 16.0).is_none());
+        // Series S + 720p + 2 seviye düşük doku + RT kapalı -> rahat, uyarı yok
+        fs::write(&f, "[picture]\r\nupscaler = dlss\r\ntexture_detail = 2 levels down\r\n").unwrap();
+        let hafif = vram_tahmin(&f, false, "1280x720", "off");
+        assert!(hafif < 4.5, "Series S 720p düşük doku tahmini hafif olmalı: {hafif}");
+        assert!(vram_uyari(&f, false, "1280x720", "off", 8.0).is_none());
     }
 }

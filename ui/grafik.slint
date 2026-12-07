@@ -147,17 +147,22 @@ export component GrafikSayfa inherits Rectangle {
                 TouchArea { mouse-cursor: pointer; clicked => { sekme = i; } }
             }
         }
-        property <length> bas: sorun != "" ? 116px : vram-uyari != "" ? 114px : mesaj != "" ? 108px : 58px;
+        property <length> bas: sorun != "" ? 116px
+            : vram-uyari != "" ? 58px + vram-kutu.height + 10px
+            : mesaj != "" ? 58px + mesaj-kutu.height + 10px
+            : 58px;
         animate bas { duration: 300ms; easing: T.yay; }
         if sorun != "": Kutu {
             x: 20px; y: 58px; width: parent.width - 40px; height: 48px; tur: 2;
             metin: sorun;
             Tus { height: 28px; metin: @tr("Düzelt"); dolu: true; renk: T.kirmizi; tik => { duzelt(); } }
         }
-        if sorun == "" && vram-uyari != "": Kutu {
+        vram-kutu := Kutu {
+            visible: sorun == "" && vram-uyari != "";
             x: 20px; y: 58px; width: parent.width - 40px; tur: 1; metin: vram-uyari;
         }
-        if sorun == "" && vram-uyari == "" && mesaj != "": Kutu {
+        mesaj-kutu := Kutu {
+            visible: sorun == "" && vram-uyari == "" && mesaj != "";
             x: 20px; y: 58px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj;
         }
         // ana

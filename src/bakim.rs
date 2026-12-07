@@ -4,12 +4,7 @@
 
 use crate::larp::Paket;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 
 #[derive(Clone, Debug)]
 pub struct EskiKurulum {
@@ -144,9 +139,17 @@ fn oyun_dosyasi_var(yol: &Path) -> bool {
     tara(yol, 0)
 }
 
-/// Aktif larp dışındaki eski larp/Gimzzy kurulumlarını ve indirilen zip'leri listeler.
+/// Aktif larp dışındaki eski larp/Gimzzy kurulumlarını ve indirilen larp zip'lerini listeler.
 pub fn eski_kurulumlar(aktif: Option<&Path>) -> Vec<EskiKurulum> {
     let mut liste = Vec::new();
+    let mut goruldu: Vec<PathBuf> = Vec::new();
+    let mut ekle = |yol: PathBuf, ad: String, boyut: u64, zip: bool| {
+        if goruldu.iter().any(|g| ayni_yol(g, &yol)) {
+            return;
+        }
+        goruldu.push(yol.clone());
+        liste.push(EskiKurulum { yol, ad, boyut, zip });
+    };
     for a in crate::bul::adaylar() {
         if let Some(ak) = aktif {
             if ayni_yol(&a.yol, ak) {
@@ -170,12 +173,29 @@ pub fn eski_kurulumlar(aktif: Option<&Path>) -> Vec<EskiKurulum> {
         } else {
             format!("larp {}", a.surum)
         };
-        liste.push(EskiKurulum {
-            yol: a.yol,
-            ad,
-            boyut,
-            zip: a.zip,
-        });
+        ekle(a.yol, ad, boyut, a.zip);
+    }
+    // Açılmış olsalar bile İndirilenler/Masaüstünde kalan eski larp/Gimzzy zip arşivleri de güvenle temizlenebilir
+    if let Some(ev) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        for alt in ["Downloads", "Desktop", "OneDrive\\Desktop", "OneDrive\\Masaüstü"] {
+            let k = ev.join(alt);
+            let Ok(rd) = fs::read_dir(&k) else { continue };
+            for e in rd.flatten() {
+                let p = e.path();
+                if !p.is_file() || !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+                    continue;
+                }
+                let boy = e.metadata().map_or(0, |m| m.len());
+                if boy == 0 || boy >= 2 << 30 || !crate::bul::larp_zip_mi(&p) {
+                    continue;
+                }
+                let ad = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "larp.zip".into());
+                ekle(p, ad, boy, true);
+            }
+        }
     }
     liste.sort_by(|a, b| b.boyut.cmp(&a.boyut));
     liste
@@ -314,24 +334,65 @@ pub fn gizli_teshis_raporu(
     yol_maskele(&out, oyun_dir.as_deref())
 }
 
-/// Metni Windows panosuna kopyalar (`clip.exe`, penceresiz).
+fn utf16_pano_hazirla(metin: &str) -> Vec<u16> {
+    // Windows panosu CRLF ister; UTF-16LE + NUL Türkçe karakterleri (şğüöçİı) bozmadan taşır.
+    let norm = metin.replace("\r\n", "\n").replace('\n', "\r\n");
+    norm.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Metni Windows panosuna UTF-16 Unicode (`CF_UNICODETEXT`) olarak kopyalar (Türkçe karakter bozulmaz).
+#[cfg(windows)]
 pub fn panoya_kopyala(metin: &str) -> Result<(), String> {
-    let mut c = Command::new("clip");
-    c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
-    let mut child = c.spawn().map_err(|e| t!("Pano açılamadı: {e}", "Could not open clipboard: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(metin.as_bytes())
-            .map_err(|e| t!("Panoya yazılamadı: {e}", "Could not write to clipboard: {e}"))?;
+    const CF_UNICODETEXT: u32 = 13;
+    const GMEM_MOVEABLE: u32 = 0x0002;
+    #[link(name = "user32")]
+    extern "system" {
+        fn OpenClipboard(hwnd: isize) -> i32;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(fmt: u32, hmem: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+        fn CloseClipboard() -> i32;
     }
-    let st = child.wait().map_err(|e| e.to_string())?;
-    if st.success() {
-        Ok(())
-    } else {
-        Err(t!("Panoya kopyalanamadı.", "Could not copy to clipboard."))
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalAlloc(flags: u32, bytes: usize) -> *mut core::ffi::c_void;
+        fn GlobalLock(hmem: *mut core::ffi::c_void) -> *mut u16;
+        fn GlobalUnlock(hmem: *mut core::ffi::c_void) -> i32;
+        fn GlobalFree(hmem: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
     }
+    let w = utf16_pano_hazirla(metin);
+    let bayt = w.len() * std::mem::size_of::<u16>();
+    // SAFETY: Standart Win32 CF_UNICODETEXT pano akışı; SetClipboardData başarılı olunca bellek Windows'a devredilir.
+    unsafe {
+        if OpenClipboard(0) == 0 {
+            return Err(t!("Pano şu an meşgul, tekrar dene.", "Clipboard is busy right now, try again."));
+        }
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, bayt);
+        if hmem.is_null() {
+            CloseClipboard();
+            return Err(t!("Pano belleği ayrılamadı.", "Could not allocate clipboard memory."));
+        }
+        let ptr = GlobalLock(hmem);
+        if ptr.is_null() {
+            GlobalFree(hmem);
+            CloseClipboard();
+            return Err(t!("Pano belleği kilitlenemedi.", "Could not lock clipboard memory."));
+        }
+        std::ptr::copy_nonoverlapping(w.as_ptr(), ptr, w.len());
+        GlobalUnlock(hmem);
+        EmptyClipboard();
+        let res = SetClipboardData(CF_UNICODETEXT, hmem);
+        CloseClipboard();
+        if res.is_null() {
+            GlobalFree(hmem);
+            return Err(t!("Panoya kopyalanamadı.", "Could not copy to clipboard."));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn panoya_kopyala(_metin: &str) -> Result<(), String> {
+    Err("Clipboard copy is only supported on Windows.".into())
 }
 
 #[cfg(test)]
@@ -389,5 +450,14 @@ mod test {
         assert_eq!(b, 6);
         assert!(!eski.exists());
         let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn utf16_pano_turkce_karakterleri_korur() {
+        let ornek = "Rampa Özet: şğüöçİı\nSatır 2";
+        let w = utf16_pano_hazirla(ornek);
+        assert_eq!(*w.last().unwrap(), 0);
+        let geri = String::from_utf16(&w[..w.len() - 1]).unwrap();
+        assert_eq!(geri, "Rampa Özet: şğüöçİı\r\nSatır 2");
     }
 }
