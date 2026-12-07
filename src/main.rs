@@ -1253,13 +1253,13 @@ fn oyunu_baslat(ui: &AppWindow) {
                                    "RTX 40/50: multi frame generation now uses larp's own unlocker; the old mod was removed (F10 → Frame generation for 2x-6x).").into());
             }
         }
-        // uyumsuz grafik ayarlarını oyundan önce düzelt (kare üretimi açık + ölçekleyici kapalı gibi)
+        // uyumsuz grafik ayarı (kare üretimi açık + ölçekleyici kapalı gibi): yalnız söylenir. Kare üretimi,
+        // üretici ve ölçekleyici oyuncunun/larp'ın kendi seçimi; Rampa kendiliğinden değiştirmez (07.12: AMD'de
+        // Rampa'nın değiştirdiği ayarlarla kare üretimi yanıp söndü). Düzeltme Grafik'teki "Düzelt" ile.
         let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
-        if !sorun.is_empty() {
-            let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
-            if grafik::yaz(&dosya, &duz).is_ok() {
-                ui.set_bildirim(t!("Uyumsuz grafik ayarı düzeltildi: {}", "Fixed a mismatched graphics setting: {}", sorun[0].metin).into());
-            }
+        if let Some(s) = sorun.first() {
+            ui.set_bildirim(t!("Grafik ayarında uyumsuzluk olabilir: {} Değiştirmedim; istersen Grafik → Düzelt.",
+                               "There may be a graphics setting mismatch: {} I left it as is; Graphics → Fix if you want.", s.metin).into());
         }
         if test_modu() {
             ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
@@ -1808,13 +1808,7 @@ fn optimize(ui: &AppWindow) {
                     let t = tahmin::hesapla(&donanim(&dd), i, dd.ayar.series_x, kare_siniri(&dd), &dd.gecmis);
                     adim.push((0, t!("Hazır ayar: {} ({} fps bekleniyor)", "Preset: {} ({} fps expected)", onayar_gorunen(i), fps_metin(&t))));
                 }
-                // 5) tutarlılık (hazır ayar zaten tutarlı; elle değişmişse)
-                let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
-                if !sorun.is_empty() {
-                    let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
-                    let _ = grafik::yaz(&dosya, &duz);
-                    adim.push((0, t!("Uyumsuz grafik ayarı düzeltildi", "Fixed a mismatched graphics setting")));
-                }
+                // 5) kare üretimi / ölçekleyici: oyuncunun ve larp'ın kendi seçimi, kurulum dokunmaz
                 // 6) klavye/fare düzeni
                 if !p.dir.join("controls.ini").exists() {
                     let _ = tus::yaz(&p.dir, &dd.tus);

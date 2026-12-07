@@ -1,5 +1,21 @@
 # Rampa — STATUS
 
+## v0.3.14 (07.12) — Yiğit: "larp'ın framegenini kökten değiştirme, presetleri adamların kendi ayarlarıyla yap"
+- Kanıt: Redoxicate (larp AMD) Rampa'dan açınca kare üretimi yanıp söndü, elle normal; Grafik → Klasik'le düzeldi
+  → sebep Rampa'nın settings.ini'ye yazdıkları.
+- Hazır ayar artık yalnız upscaler_mode, texture_detail ve oyunun kendi low/medium/high/ultra kalite basamakları.
+  upscaler / frame_generation / frame_generator / reflex yazılmaz. Eski elle sayılar (grafik::ESKI_ELLE: lod 0.25,
+  su yansıması 256, gölge 0, MSAA/RT aç-kapa …) hazır ayar seçilince "default"a döner. Klasik ayrıca ölçekleyici
+  ve kare üretimini de varsayılana alır (KLASIK_EK).
+- Oyna ve kurulum sihirbazı kare üretimi / üretici / ölçekleyiciyi kendiliğinden "düzeltmez": yalnız bildirim;
+  düzeltme Grafik → Düzelt ile (kullanıcı basarsa). MFG/HelixSR kaldırınca yapılan uyum düzeltmesi kaldı
+  (kullanıcının kendi işlemi).
+- Gimzzy simge kök nedeni (larp kaynağı, crates/larp-game/src/lib.rs KNOWN_BUILDS): larp bu oyun build'ini
+  (blake3 b99f876b…) "Xbox Series master" diye tanır ve prompts kancasını yalnız tanınan build'de kurar
+  (apps/larp/src/run.rs `if let Some(b) = build`). Gimzzy 3.0.0 aynı build için "build unknown" yazıyor (exe'de
+  build etiketi yok) → kanca hiç kurulmuyor. Düzeltme Gimzzy'nin build tablosunda; Rampa ayarla açamaz.
+- KANITLANMADI: AMD'de yeni hazır ayarla yanıp sönmenin bittiği (Redoxicate'in Patates'i yeniden denemesi lazım).
+
 ## v0.3.13 (07.12) — Yiğit: kayıt dışa aktarma / zip'ten alma
 - Kayıtlar penceresi: "Dışa aktar (zip)" (kayit::zip_yaz: saves\… → zip, geçici dosya, dosya sayısı zip'ten geri
   okunup doğrulanır; varsayılan yer Masaüstü, larp-kayit-<tarih>.zip, Gezgin'de seçili açılır) ve "Zip'ten al…"

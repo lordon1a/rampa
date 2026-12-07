@@ -2,9 +2,11 @@
 //! her ayarın geçerli değerleri okunur; Rampa yalnız bu değerleri yazar, yorumları ve sırayı korur.
 //! Dosya yoksa (larp hiç açılmamışsa) bölümleriyle birlikte oluşturulur: larp bilinmeyen anahtarı yok sayar.
 //!
-//! Hazır ayarlar ekran kartına göre ayarlanır: NVIDIA RTX'te DLSS, diğerlerinde FSR; kare üretimi
-//! RTX 40/50'de DLSS'in, diğerlerinde FSR'ın. Kare üretimi DLSS ya da FSR açık değilse çalışmaz:
-//! Rampa bu ikisini hep birlikte yazar (en çok sorulan "kare üretimi açtım, çalışmıyor" sorunu).
+//! Hazır ayarlar yalnız larp'ın kendi seçeneklerini, oyunun kendi değerleriyle yazar: görüntü ölçeği
+//! (upscaler_mode), doku ayrıntısı ve "low/medium/high/ultra" kalite basamakları. Ölçekleyiciye, kare
+//! üretimine, üreticiye ve Reflex'e dokunmaz (oyuncunun ya da larp'ın kendi seçimi). v0.3.13'e kadar yazılan
+//! elle sayılar (LOD 0.25, su yansıması 256 …) AMD'de kare üretimini yanıp söndürdü (07.12, Klasik'le düzeldi):
+//! hazır ayar seçilince onlar larp'ın varsayılanına döner.
 
 use std::fs;
 use std::path::Path;
@@ -42,10 +44,6 @@ pub struct Onayar {
     pub kalite: &'static str,
     pub mod_: &'static str,
     pub doku: &'static str,
-    /// mesafe ölçekleri (lod_scale, grass_lod)
-    pub mesafe: &'static str,
-    pub kucuk_nesne: &'static str,
-    pub kare_uretimi: &'static str,
     /// FPS tahmininde göreli ağırlık (Patates = 1)
     pub agirlik: f32,
 }
@@ -53,24 +51,19 @@ pub struct Onayar {
 pub const ONAYAR: [Onayar; 5] = [
     Onayar { ad: "Patates", ad_en: "Potato", ozet: "En düşük her şey. Zayıf kart, 4 GB kart belleği ya da 12 GB RAM için.",
              ozet_en: "Everything lowest. For weak cards, 4 GB of graphics memory or 12 GB of RAM.",
-             kalite: "low", mod_: "ultra performance", doku: "2 levels down", mesafe: "0.25", kucuk_nesne: "4",
-             kare_uretimi: "2x", agirlik: 1.0 },
+             kalite: "low", mod_: "ultra performance", doku: "2 levels down", agirlik: 1.0 },
     Onayar { ad: "Performans", ad_en: "Performance", ozet: "Akıcılık önce. 6-8 GB kart ya da 16 GB RAM için doğru seçim.",
              ozet_en: "Smoothness first. The right pick for 6-8 GB cards or 16 GB of RAM.",
-             kalite: "low", mod_: "performance", doku: "1 level down", mesafe: "0.5", kucuk_nesne: "2",
-             kare_uretimi: "2x", agirlik: 0.9 },
+             kalite: "low", mod_: "performance", doku: "1 level down", agirlik: 0.9 },
     Onayar { ad: "Dengeli", ad_en: "Balanced", ozet: "Görüntü ve akıcılık arası. 10 GB kart ve 32 GB RAM.",
              ozet_en: "Between looks and smoothness. 10 GB cards and 32 GB of RAM.",
-             kalite: "medium", mod_: "balanced", doku: "1 level down", mesafe: "0.75", kucuk_nesne: "1",
-             kare_uretimi: "2x", agirlik: 0.78 },
+             kalite: "medium", mod_: "balanced", doku: "1 level down", agirlik: 0.78 },
     Onayar { ad: "Kalite", ad_en: "Quality", ozet: "Daha net, daha uzak görüş. 12 GB güçlü kart ve 32 GB RAM.",
              ozet_en: "Sharper, farther view. A strong 12 GB card and 32 GB of RAM.",
-             kalite: "high", mod_: "quality", doku: "full", mesafe: "1", kucuk_nesne: "0.5",
-             kare_uretimi: "2x", agirlik: 0.64 },
+             kalite: "high", mod_: "quality", doku: "full", agirlik: 0.64 },
     Onayar { ad: "Ultra", ad_en: "Ultra", ozet: "Her şey en yüksekte. 16 GB kart (RTX 4080 ve üstü), 32 GB RAM.",
              ozet_en: "Everything maxed. 16 GB cards (RTX 4080 and up), 32 GB of RAM.",
-             kalite: "ultra", mod_: "quality", doku: "full", mesafe: "1.5", kucuk_nesne: "0",
-             kare_uretimi: "2x", agirlik: 0.5 },
+             kalite: "ultra", mod_: "quality", doku: "full", agirlik: 0.5 },
 ];
 
 /// "low … ultra" alan kalite anahtarları ([untested] bölümü; larp etkilerini "denenmemiş" diye işaretler).
@@ -89,52 +82,33 @@ const KALITE_ANAHTARLARI: &[&str] = &[
 /// Hazır ayarın yazdığı tüm anahtarlar: (bölüm, anahtar, değer). Karta ve kartın belleğine göre uyarlanır:
 /// ölçekleyici/kare üretici kart türüne göre; bellek 6 GB'tan azsa dokular iki, 8 GB'tan azsa en az bir
 /// seviye düşük (kart belleği dolunca oyun takılır). `vram_gb` 0 = bilinmiyor.
-pub fn onayar_degerleri(i: usize, kart: Kart, vram_gb: f32) -> Vec<(&'static str, &'static str, String)> {
+pub fn onayar_degerleri(i: usize, _kart: Kart, vram_gb: f32) -> Vec<(&'static str, &'static str, String)> {
     let o = &ONAYAR[i];
     let doku = match vram_gb {
         g if g > 0.0 && g < 5.5 => "2 levels down",
         g if g > 0.0 && g < 7.5 && o.doku == "full" => "1 level down",
         _ => o.doku,
     };
-    // üretici "default": larp DLSS'i dener, olmazsa FSR'a geçer. Açıkça adı verilen üretici başarısız olursa
-    // larp FG'yi o oturum kapalı bırakır (docs/environment-variables.md, LARP_FRAME_GENERATOR)
-    let (olcekleyici, uretici, reflex) = match kart {
-        Kart::RtxYeni => ("dlss", "default", "on"),
-        Kart::Rtx => ("dlss", "default", "on"),
-        Kart::Diger => ("fsr", "default", "default"),
-    };
-    let dusuk = i <= 1;
-    let mut v: Vec<(&str, &str, String)> = vec![
-        ("picture", "upscaler", olcekleyici.into()),
-        ("picture", "upscaler_mode", o.mod_.into()),
-        ("picture", "frame_generation", o.kare_uretimi.into()),
-        ("picture", "frame_generator", uretici.into()),
-        ("picture", "reflex", reflex.into()),
-        ("picture", "texture_detail", doku.into()),
-        ("untested", "lod_scale", o.mesafe.into()),
-        ("untested", "grass_lod", o.mesafe.into()),
-        ("untested", "small_cull_threshold", o.kucuk_nesne.into()),
-        ("untested", "decoration_resolution_shift", if dusuk { "3" } else if i == 2 { "1" } else { "0" }.into()),
-        ("untested", "vehicle_hd_count", if dusuk { "0" } else if i == 2 { "2" } else { "4" }.into()),
-        ("untested", "ssro_sample_count", if dusuk { "1" } else if i == 2 { "2" } else { "4" }.into()),
-        ("untested", "water_reflection_res_x", if dusuk { "256" } else if i == 2 { "512" } else { "1024" }.into()),
-        ("untested", "water_reflection_res_y", if dusuk { "128" } else if i == 2 { "256" } else { "512" }.into()),
-        ("untested", "rt_lod_light_shadows", if i >= 3 { "on" } else { "off" }.into()),
-        ("untested", "rt_dynamic_shadows", if i >= 3 { "on" } else { "off" }.into()),
-        ("untested", "shadow_long_shadows", if i >= 2 { "on" } else { "off" }.into()),
-        ("untested", "tree_tessellation_enabled", if i >= 3 { "on" } else { "off" }.into()),
-        ("untested", "water_reflection_ssr", if i >= 2 { "on" } else { "off" }.into()),
-        ("untested", "volumetrics_raymarch_resolution_unclamped", if i >= 4 { "on" } else { "off" }.into()),
-        ("untested", "map_msaa", if i >= 3 { "on" } else { "off" }.into()),
-        ("untested", "lens_flares_screen_res_div_exponent", if dusuk { "4" } else if i == 2 { "2" } else { "1" }.into()),
-        ("untested", "directional_screen_space_shadow_quality", if dusuk { "0" } else if i == 2 { "1" } else { "2" }.into()),
-        ("untested", "world_height_shadow_quality", if dusuk { "0" } else if i == 2 { "1" } else { "2" }.into()),
-    ];
+    let mut v: Vec<(&str, &str, String)> = vec![("picture", "upscaler_mode", o.mod_.into()), ("picture", "texture_detail", doku.into())];
     for k in KALITE_ANAHTARLARI {
         v.push(("untested", k, o.kalite.into()));
     }
+    for k in ESKI_ELLE {
+        v.push(("untested", k, "default".into()));
+    }
     v
 }
+
+/// v0.3.13'e kadar hazır ayarların elle verdiği değerler (oyunun kendi basamakları değil). Artık hep "default".
+const ESKI_ELLE: &[&str] = &[
+    "lod_scale", "grass_lod", "small_cull_threshold", "decoration_resolution_shift", "vehicle_hd_count",
+    "ssro_sample_count", "water_reflection_res_x", "water_reflection_res_y", "rt_lod_light_shadows", "rt_dynamic_shadows",
+    "shadow_long_shadows", "tree_tessellation_enabled", "water_reflection_ssr", "volumetrics_raymarch_resolution_unclamped",
+    "map_msaa", "lens_flares_screen_res_div_exponent", "directional_screen_space_shadow_quality", "world_height_shadow_quality",
+];
+
+/// Klasik'in ayrıca varsayılana aldığı (hazır ayarın dokunmadığı) ölçekleyici ve kare üretimi anahtarları.
+const KLASIK_EK: &[&str] = &["upscaler", "frame_generation", "frame_generator", "reflex"];
 
 // ---------------------------------------------------------------- settings.ini
 
@@ -275,14 +249,17 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
 /// Dosya hangi hazır ayara uyuyor (None = kullanıcının kendi ayarı).
 pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
     let m = fs::read_to_string(dosya).ok()?;
-    // üretici karşılaştırılmaz: eski sürümler dlss/fsr yazıyordu, oyuncu F10'dan da değiştirebilir
-    (0..ONAYAR.len()).find(|i| onayar_degerleri(*i, kart, vram_gb).iter().filter(|(_, k, _)| *k != "frame_generator")
-        .all(|(_, k, v)| deger_bul(&m, k).as_deref() == Some(v.as_str())))
+    (0..ONAYAR.len()).find(|i| onayar_degerleri(*i, kart, vram_gb).iter()
+        .all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str()))
 }
 
 /// Klasik: Rampa'nın hazır ayarlarda değiştirdiği her anahtar "default" (oyunun/larp'ın kendi değeri).
 pub fn klasik_degerleri() -> Vec<(&'static str, &'static str, String)> {
-    onayar_degerleri(0, Kart::Rtx, 8.0).into_iter().map(|(b, k, _)| (b, k, "default".to_string())).collect()
+    onayar_degerleri(0, Kart::Rtx, 8.0)
+        .into_iter()
+        .map(|(b, k, _)| (b, k, "default".to_string()))
+        .chain(KLASIK_EK.iter().map(|k| ("picture", *k, "default".to_string())))
+        .collect()
 }
 
 pub fn klasik_mi(dosya: &Path) -> bool {
@@ -484,13 +461,14 @@ frame_generator = fsr
             }
         }
         let m = fs::read_to_string(&f).unwrap();
-        assert!(m.contains("; Values: default, off, dlss, fsr. Takes effect at once.\r\nupscaler = fsr\r\n"));
+        assert!(m.contains("; Values: default, off, dlss, fsr. Takes effect at once.\r\nupscaler = default\r\n"), "ölçekleyiciye dokunmaz");
+        assert!(!m.contains("frame_generation") && !m.contains("reflex"), "kare üretimine ve Reflex'e dokunmaz");
         assert!(m.contains("gamma = default\r\n"), "hazır ayar gamma'ya dokunmaz");
         // eksik anahtarlar kendi bölümüne eklendi, [picture] olanlar [untested]'a düşmedi
         let p = m.find("[picture]").unwrap();
         let u = m.find("[untested]").unwrap();
-        let fg = m.find("frame_generation = ").unwrap();
-        let lod = m.find("lod_scale = ").unwrap();
+        let fg = m.find("upscaler_mode = ").unwrap();
+        let lod = m.find("lod_scale = default").unwrap();
         assert!(p < fg && fg < u && u < lod);
         assert!(f.with_extension("ini.rampa-yedek").exists());
     }
@@ -504,8 +482,12 @@ frame_generator = fsr
         onayar_yaz(&f, 3, Kart::Diger, 4.0).unwrap();
         assert_eq!(deger(&f, "texture_detail"), "2 levels down");
         assert_eq!(onayar_bul(&f, Kart::Diger, 4.0), Some(3));
-        let a = oku(&f);
-        assert!(a.iter().any(|a| a.bolum == "picture" && a.anahtar == "upscaler" && a.deger == "fsr"));
+        assert_eq!(deger(&f, "frame_generation"), "default");
+        // eski sürümün elle değerleri hazır ayarla varsayılana döner; o hâliyle hiçbir hazır ayara benzemez
+        yaz(&f, &[("untested", "lod_scale", "0.25".into())]).unwrap();
+        assert!(onayar_bul(&f, Kart::Diger, 4.0).is_none());
+        onayar_yaz(&f, 0, Kart::Diger, 4.0).unwrap();
+        assert_eq!(deger(&f, "lod_scale"), "default");
     }
 
     #[test]
