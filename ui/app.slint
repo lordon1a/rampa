@@ -113,8 +113,10 @@ export component AppWindow inherits Window {
     in-out property <int> kayit-onay: -1;
     in property <bool> kayit-araniyor;
     in property <[KayitSatir]> kayit-satirlar;
+    in-out property <string> kayit-not;
     callback kayit-ac();
     callback kayit-al(int);
+    callback kayit-simdi-yedekle(string);
     callback kayit-klasor();
     callback kayit-yedekler();
     callback kayit-disa();
@@ -191,6 +193,8 @@ export component AppWindow inherits Window {
     in property <bool> grafik-mesaj-hata;
     callback grafik-degistir(string, int);
     callback grafik-duzelt();
+    callback grafik-kod-kopyala();
+    callback grafik-kod-yapistir();
     // Tuşlar
     in property <bool> kol;
     in property <string> istem-metin;
@@ -348,6 +352,8 @@ export component AppWindow inherits Window {
     in-out property <bool> yetiskin-soru;   // +18 yaş onayı penceresi açık
     in property <bool> discord-rpc: true;
     callback discord-rpc-degistir();
+    in property <string> tema-etiket;
+    callback tema-degistir();
     callback discord-ac();
     callback surukle();
     callback kucult();
@@ -882,6 +888,7 @@ export component AppWindow inherits Window {
         gunc-durum: gunc-durum; gunc-suruyor: gunc-suruyor; gunc-ilerleme: gunc-ilerleme; gunc-metin: gunc-metin;
         eski-sayi: eski-sayi; eski-boyut: eski-boyut;
         discord-rpc: discord-rpc;
+        tema-etiket: tema-etiket;
         optimize => { root.optimize(); }
         adimlar-kapat => { root.adimlar-kapat(); }
         eylem(id) => { root.eylem(id); }
@@ -892,6 +899,7 @@ export component AppWindow inherits Window {
         onbellek-aktar => { root.onbellek-aktar(); }
         eski-temizlik-ac => { root.eski-temizlik-ac(); }
         discord-rpc-degistir => { root.discord-rpc-degistir(); }
+        tema-degistir => { root.tema-degistir(); }
     }
     // ================= GRAFİK =================
     GrafikSayfa {
@@ -904,6 +912,8 @@ export component AppWindow inherits Window {
         klasik-sec => { root.klasik-sec(); }
         degistir(k, y) => { grafik-degistir(k, y); }
         duzelt => { grafik-duzelt(); }
+        kod-kopyala => { grafik-kod-kopyala(); }
+        kod-yapistir => { grafik-kod-yapistir(); }
     }
     // ================= TUŞLAR =================
     TuslarSayfa {
@@ -1271,14 +1281,30 @@ export component AppWindow inherits Window {
         Text { x: 32px; y: 26px; text: @tr("KAYITLAR"); color: #ff8ab4; font-size: 11.5px; font-weight: 700; letter-spacing: 2.4px; }
         Text { x: 32px; y: 46px; width: parent.width - 64px; wrap: word-wrap; color: #cdbfe2; font-size: 13px;
             text: @tr("Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki, başka başlatıcıdaki ya da zip'teki kaydını buradan bu pakete al; kendi kaydını zip yapıp başka bilgisayara taşı. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."); }
-        // bu paketin kaydı
+        // bu paketin kaydı + hızlı/isimli yedek alma
         Rectangle {
             x: 24px; y: 98px; width: parent.width - 48px; height: 38px; border-radius: 12px; background: #ffffff08;
             Path { x: 14px; y: 11px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
                 commands: "M5 3 L16 3 L20 7 L20 21 L5 21 Z M8 3 L8 8 L15 8 L15 3 M8 21 L8 14 L17 14 L17 21";
                 stroke: T.yesil; stroke-width: 1.8px; fill: transparent; }
-            Text { x: 40px; width: parent.width - 52px; vertical-alignment: center; overflow: elide; color: #e6dcf5; font-size: 13px;
+            Text { x: 40px; width: parent.width - 296px; vertical-alignment: center; overflow: elide; color: #e6dcf5; font-size: 12.5px;
                 text: @tr("Bu paketteki kayıt: {}", kayit-mevcut); }
+            Rectangle {
+                x: parent.width - 248px; y: 6px; width: 130px; height: 26px; border-radius: 8px; background: #0c0714cc;
+                border-width: 1px; border-color: kn.has-focus ? #ff8ab480 : #ffffff18;
+                kn := TextInput {
+                    x: 8px; width: parent.width - 16px; height: parent.height; text <=> kayit-not;
+                    color: white; font-size: 11.5px; vertical-alignment: center; single-line: true;
+                    accepted => { if kayit-dolu { kayit-simdi-yedekle(kayit-not); } }
+                }
+                if kn.text == "": Text { x: 8px; text: @tr("Not (ör. Görev)"); color: #6f6388; font-size: 11px; vertical-alignment: center; }
+            }
+            Tus {
+                x: parent.width - self.width - 8px; y: 6px; height: 26px;
+                metin: @tr("Şimdi yedekle");
+                renk: T.yesil; dolu: kayit-dolu;
+                tik => { if kayit-dolu { kayit-simdi-yedekle(kayit-not); } }
+            }
         }
         if kayit-araniyor || kayit-satirlar.length == 0: Text {
             x: 32px; y: parent.liste-y + 14px; width: parent.width - 64px; color: kayit-araniyor ? T.sonuk : T.amber; font-size: 13px; wrap: word-wrap;

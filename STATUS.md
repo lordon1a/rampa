@@ -1,5 +1,11 @@
 # Rampa — STATUS
 
+## v0.6.0 (07.12) — Yiğit: Ayar Paylaşım Kodu (RAMPA1), Otomatik/İsimli Kayıt Yedeği, Shader Bildirimi, Tema Seçici
+- **Ayar Paylaşım Kodu (`src/grafik.rs`, `src/bakim.rs`, `ui/grafik.slint`)**: Grafik sayfasındaki `Kodu kopyala` tüm grafik + ekran/çözünürlük + konsol ayarlarını sıkıştırılmış `RAMPA1:...` kodu olarak panoya yazar; `Yapıştır` panodan okuyup izin listesiyle doğrulayarak tek tıkla uygular (Discord kod bloklarını temizler, donanıma özel monitör/GPU ayarlarını karıştırmaz).
+- **Otomatik Oturum Sonu Kayıt Yedeği + İsimli Yedek (`src/kayit.rs`, `ui/app.slint`, `src/main.rs`)**: Oyun kapandığında kayıt değiştiyse arka planda otomatik `oturum-sonu` yedeği alınır; Kayıtlar penceresinde isteğe bağlı notla (`Not (ör. Görev)`) tek tık `Şimdi yedekle` eklendi (15 yedek / 4 GB sınırı korunur).
+- **Shader Hazırlığı Bitti Bildirimi (`src/bakim.rs`, `src/main.rs`)**: ≥50 pipeline derlemesi tamamlandığında hafif Windows sistem sesi + masaüstü balonu (*"Shader hazırlığı bitti, oyuna dönebilirsin"*).
+- **Tema Seçici (`ui/sistem.slint`, `src/main.rs`)**: Sistem → Güncellemeler ve Bakım başlığında `Tema: Otomatik / Yılbaşı / Klasik` geçiş düğmesi (`rampa.ini` `tema` ile senkron).
+
 ## v0.5.15 (07.12) — Yiğit: Vertex v2 incelemesinden 5 geliştirme (sürücü, runtime, çökme kodu, monitör, çakışma)
 - **Bilinen sorunlu ekran kartı sürücüsü uyarısı (`src/sistem.rs`)**: AMD RX 9000 (`32.0.32029.2010` shader çökmesi), AMD RX 6000 (`32.0.21045.29003` GPU kaybı) ve eski NVIDIA (`< 560`) sürücüleri Sistem Kontrolü'nde uyarılır + tek tık `İndir` düğmesi.
 - **Runtime / DLL sağlık kontrolü (`src/sistem.rs`)**: eksik `D3D12\D3D12Core.dll`, `vcruntime140.dll` (Visual C++) ve DLSS/FSR dosyaları yakalanıp onarım/indirme yönlendirmesi sunulur.

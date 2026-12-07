@@ -1026,8 +1026,10 @@ fn kayit_satirlar_yaz(ui: &AppWindow, adaylar: Vec<kayit::Aday>) {
         let o = kayit::ozet(&s);
         let neden = match neden.as_str() {
             "oyna" => t!("Oyna'dan önce", "before Play"),
+            "oturum-sonu" => t!("Oturum sonrası", "after session"),
+            "elle" => t!("Hızlı yedek", "Quick backup"),
             "aktarma-oncesi" => t!("aktarmadan önce", "before an import"),
-            _ => neden,
+            _ => neden.replace('_', " "),
         };
         satir.push(KayitSatir {
             ad: t!("Rampa yedeği · {}", "Rampa backup · {}", gecmis::tarih(z)).into(),
@@ -1945,6 +1947,9 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
             }
         }
         if let (Some(l), Some(p)) = (logs, dd.paket.as_ref()) {
+            // Oturum sonu otomatik kayıt yedeği (yalnız kayıt değiştiyse alır, arka planda)
+            let saves = kayit_dir(p);
+            std::thread::spawn(move || { let _ = kayit::yedekle(&saves, "oturum-sonu"); });
             let onayar = dd.oyun_onayar.clone();
             if let Some(k) = gecmis::kaydet(&l, &onayar, dd.ayar.series_x, &p.surum(), fg_carpani(p)) {
                 ui.set_bildirim(t!("Oturum kaydedildi: {} dk, ortalama {:.0} fps, {} donma. Ayrıntı Rapor sayfasında.",
@@ -1992,6 +1997,7 @@ fn ornek_al(ui: &AppWindow) {
         });
     }
     if let Some(p) = &dd.paket {
+        let onceki_tepe = dd.derleme_tepe;
         let mut dg = baslat::derleme_durumu(&p.log_dir()).filter(|g| g.kalan > 0);
         let tepe = match dg.as_mut() {
             Some(g) => {
@@ -2002,6 +2008,12 @@ fn ornek_al(ui: &AppWindow) {
             None => 0,
         };
         dd.derleme_tepe = tepe;
+        if onceki_tepe >= 50 && tepe == 0 {
+            bakim::bildirim_gonder(
+                &t!("Rampa · Shader hazırlığı bitti", "Rampa · Shaders ready"),
+                &t!("Shader derlemesi tamamlandı, oyuna dönebilirsin.", "Shader compilation finished, you can jump back in."),
+            );
+        }
         let n = dg.as_ref().map_or(0, |g| g.kalan) as i32;
         if ui.get_derleniyor() != n {
             ui.set_derleniyor(n);
@@ -3201,6 +3213,7 @@ fn main() -> Result<(), slint::PlatformError> {
     dil::ayarla(ingilizce);
     ui.set_ingilizce(ingilizce);
     ui.set_yilbasi(yenilik::yilbasi(&ayar));
+    ui.set_tema_etiket(tema_etiket(&ayar).into());
     ui.set_yeni_modlar(yenilik::sekme_yeni(&ayar, "modlar"));
     ui.set_yetiskin_onay(ayar.yetiskin);
     let paket = paket_bul(&ayar);
@@ -3491,6 +3504,25 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = Command::new("explorer").arg(k).spawn();
         }
     });
+    bagla!(on_kayit_simdi_yedekle, |ui, not| {
+        let d = durum();
+        let dd = d.borrow();
+        if dd.oyun_bizde || larp_acik() {
+            ui.set_bildirim(t!("Oyun açıkken yedek alınmaz; oyunu kapat.", "Close the game before taking a manual backup.").into());
+            return;
+        }
+        let Some(p) = dd.paket.as_ref() else { return };
+        let saves = kayit_dir(p);
+        drop(dd);
+        match kayit::elle_yedekle(&saves, not.as_str()) {
+            Ok(_) => {
+                ui.set_kayit_not("".into());
+                ui.set_bildirim(t!("Kayıt yedeği alındı.", "Save backup created.").into());
+                kayit_pencere_ac(&ui);
+            }
+            Err(e) => ui.set_bildirim(e.into()),
+        }
+    });
     bagla!(on_sayfa_acildi, |ui, n| {
         let d = durum();
         let dd = d.borrow();
@@ -3526,6 +3558,54 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---------- Grafik
     bagla!(on_grafik_degistir, |ui, k, yon| { grafik_degistir(&ui, k.as_str(), yon); });
     bagla!(on_grafik_duzelt, |ui| { grafik_duzelt(&ui); });
+    bagla!(on_grafik_kod_kopyala, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        let Some(p) = dd.paket.as_ref() else { return };
+        let kod = grafik::ayar_kodu_olustur(&p.ayar_dosyasi(), dd.ayar.series_x, &dd.ayar.ek);
+        match bakim::panoya_kopyala(&kod) {
+            Ok(()) => {
+                ui.set_grafik_mesaj_hata(false);
+                ui.set_grafik_mesaj(t!("Ayar kodu panoya kopyalandı: Discord'da paylaşınca başkası Yapıştır ile uygulayabilir.",
+                                       "Settings code copied to clipboard: share it on Discord so others can Paste it.").into());
+            }
+            Err(e) => {
+                ui.set_grafik_mesaj_hata(true);
+                ui.set_grafik_mesaj(e.into());
+            }
+        }
+    });
+    bagla!(on_grafik_kod_yapistir, |ui| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        if dd.oyun_bizde || larp_acik() {
+            ui.set_grafik_mesaj_hata(true);
+            ui.set_grafik_mesaj(t!("Oyun açıkken ayar kodu uygulanmaz.", "Close the game before applying a settings code.").into());
+            return;
+        }
+        let Some(dosya) = dd.paket.as_ref().map(|p| p.ayar_dosyasi()) else { return };
+        let ham = match bakim::panodan_oku() {
+            Ok(m) => m,
+            Err(e) => {
+                ui.set_grafik_mesaj_hata(true);
+                ui.set_grafik_mesaj(e.into());
+                return;
+            }
+        };
+        match grafik::ayar_kodu_uygula(&ham, &dosya, &mut dd.ayar) {
+            Ok(n) => {
+                dd.ayar.yaz();
+                ui.set_series_x(dd.ayar.series_x);
+                grafik_yaz(&ui, &dd);
+                ui.set_grafik_mesaj_hata(false);
+                ui.set_grafik_mesaj(t!("Paylaşım kodu uygulandı ({} ayar güncellendi).", "Shared code applied ({} settings updated).", n).into());
+            }
+            Err(e) => {
+                ui.set_grafik_mesaj_hata(true);
+                ui.set_grafik_mesaj(e.into());
+            }
+        }
+    });
 
     // ---------- Tuşlar
     bagla!(on_giris_sec, |ui, kol| {
@@ -3937,6 +4017,8 @@ fn main() -> Result<(), slint::PlatformError> {
             if degisti && !acik && !bizde {
                 let mut dd = d.borrow_mut();
                 if let Some(p) = &dd.paket {
+                    let saves = kayit_dir(p);
+                    std::thread::spawn(move || { let _ = kayit::yedekle(&saves, "oturum-sonu"); });
                     gecmis::kaydet(&p.log_dir(), "Özel", dd.ayar.series_x, &p.surum(), fg_carpani(p));
                 }
                 dd.gecmis = gecmis::oku();
@@ -3987,6 +4069,7 @@ fn main() -> Result<(), slint::PlatformError> {
         rapor_yaz(&ui, &dd);
         modlar_yaz(&ui, &dd);
         yardim_yaz(&ui, &dd);
+        ui.set_tema_etiket(tema_etiket(&dd.ayar).into());
         drop(dd);
         ui.set_bildirim("".into());
         ui.set_grafik_mesaj("".into());
@@ -4005,6 +4088,21 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         ui.set_discord_rpc(yeni);
         discord_rpc::guncelle(acik, yeni);
+    });
+    bagla!(on_tema_degistir, |ui| {
+        let d = durum();
+        let (yilbasi, etiket) = {
+            let mut dd = d.borrow_mut();
+            dd.ayar.tema = match dd.ayar.tema.as_str() {
+                "oto" => "yilbasi".into(),
+                "yilbasi" => "normal".into(),
+                _ => "oto".into(),
+            };
+            dd.ayar.yaz();
+            (yenilik::yilbasi(&dd.ayar), tema_etiket(&dd.ayar))
+        };
+        ui.set_yilbasi(yilbasi);
+        ui.set_tema_etiket(etiket.into());
     });
     ui.on_discord_ac(|| {
         let _ = Command::new("explorer").arg("https://discord.gg/ssYqQsQ3gp").spawn();
@@ -4104,6 +4202,14 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 
 // ---------------------------------------------------------------- Türkçe yama
+
+fn tema_etiket(a: &Ayar) -> String {
+    match a.tema.as_str() {
+        "yilbasi" => t!("Tema: Yılbaşı", "Theme: Winter"),
+        "normal" => t!("Tema: Klasik", "Theme: Classic"),
+        _ => t!("Tema: Otomatik", "Theme: Auto"),
+    }
+}
 
 fn mb(b: u64) -> String {
     format!("{:.1} MB", b as f64 / 1_048_576.0).replace('.', if crate::dil::en() { "." } else { "," })

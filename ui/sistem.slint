@@ -33,6 +33,7 @@ export component SistemSayfa inherits Rectangle {
     in property <int> eski-sayi;
     in property <string> eski-boyut;
     in property <bool> discord-rpc: true;
+    in property <string> tema-etiket;
     in property <[Bilgi]> ram-yiyenler;
     in property <[string]> ram-eylem;
     in property <string> ram-ozet;
@@ -48,6 +49,7 @@ export component SistemSayfa inherits Rectangle {
     callback onbellek-aktar();
     callback eski-temizlik-ac();
     callback discord-rpc-degistir();
+    callback tema-degistir();
 
     // ---------- sol (x: 48..596, sağ kartla 44px temiz boşluk) ----------
     Rectangle {
@@ -228,6 +230,12 @@ export component SistemSayfa inherits Rectangle {
         }
         if !gunc-suruyor: Text { x: 20px; y: 180px; width: parent.width - 40px; color: T.sonuk; font-size: 11px; wrap: word-wrap;
             text: @tr("Önbellek aktar: eski larp, Gimzzy ya da Vertex klasöründeki derlenmiş shader'ları taşır. Rampa imzalı güncellenir."); }
+        if tema-etiket != "": Tus {
+            x: gk.rozet-x - 32px - self.width - 10px; y: 11px; height: 24px;
+            metin: tema-etiket;
+            renk: #c9a6ff;
+            tik => { tema-degistir(); }
+        }
         TouchArea {
             x: gk.rozet-x - 32px; y: 12px; width: 24px; height: 22px; mouse-cursor: pointer;
             clicked => { gunc-denetle(); }

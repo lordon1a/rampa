@@ -1072,3 +1072,15 @@ msgstr "Discord: Off"
 
 msgid "Çakışmaları düzelt"
 msgstr "Fix conflicts"
+
+msgid "Kodu kopyala"
+msgstr "Copy code"
+
+msgid "Yapıştır"
+msgstr "Paste"
+
+msgid "Not (ör. Görev)"
+msgstr "Note (e.g. Mission)"
+
+msgid "Şimdi yedekle"
+msgstr "Backup now"

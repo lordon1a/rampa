@@ -502,6 +502,127 @@ pub fn panoya_kopyala(_metin: &str) -> Result<(), String> {
     Err("Clipboard copy is only supported on Windows.".into())
 }
 
+/// Windows panosundan UTF-16 Unicode (`CF_UNICODETEXT`) metin okur (en çok 64 KB).
+#[cfg(windows)]
+pub fn panodan_oku() -> Result<String, String> {
+    const CF_UNICODETEXT: u32 = 13;
+    #[link(name = "user32")]
+    extern "system" {
+        fn OpenClipboard(hwnd: isize) -> i32;
+        fn GetClipboardData(fmt: u32) -> *mut core::ffi::c_void;
+        fn CloseClipboard() -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalLock(hmem: *mut core::ffi::c_void) -> *mut u16;
+        fn GlobalUnlock(hmem: *mut core::ffi::c_void) -> i32;
+        fn GlobalSize(hmem: *mut core::ffi::c_void) -> usize;
+    }
+    // SAFETY: Standart Win32 CF_UNICODETEXT pano okuma; bellek boyutu GlobalSize ile sınırlanır.
+    unsafe {
+        if OpenClipboard(0) == 0 {
+            return Err(t!("Pano şu an meşgul, tekrar dene.", "Clipboard is busy right now, try again."));
+        }
+        let hmem = GetClipboardData(CF_UNICODETEXT);
+        if hmem.is_null() {
+            CloseClipboard();
+            return Err(t!("Panoda metin yok.", "Clipboard has no text."));
+        }
+        let max_u16 = (GlobalSize(hmem) / 2).min(32_768);
+        let ptr = GlobalLock(hmem);
+        if ptr.is_null() {
+            CloseClipboard();
+            return Err(t!("Pano okunamadı.", "Could not read clipboard."));
+        }
+        let slice = std::slice::from_raw_parts(ptr, max_u16);
+        let len = slice.iter().position(|&c| c == 0).unwrap_or(slice.len());
+        let metin = String::from_utf16_lossy(&slice[..len]);
+        GlobalUnlock(hmem);
+        CloseClipboard();
+        Ok(metin)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn panodan_oku() -> Result<String, String> {
+    Err("Clipboard read is only supported on Windows.".into())
+}
+
+/// Shader hazırlığı bittiğinde hafif sistem sesi + Windows masaüstü balonu gösterir (engellemez).
+#[cfg(windows)]
+pub fn bildirim_gonder(baslik: &str, metin: &str) {
+    let baslik = baslik.to_string();
+    let metin = metin.to_string();
+    let _ = std::thread::Builder::new()
+        .name("rampa-bildirim".into())
+        .spawn(move || {
+            use std::time::Duration;
+            #[link(name = "user32")]
+            extern "system" {
+                fn MessageBeep(t: u32) -> i32;
+                fn CreateWindowExW(
+                    ex: u32, cls: *const u16, title: *const u16, style: u32,
+                    x: i32, y: i32, w: i32, h: i32, parent: isize, menu: isize,
+                    inst: isize, param: *const core::ffi::c_void,
+                ) -> isize;
+                fn DestroyWindow(hwnd: isize) -> i32;
+                fn LoadIconW(inst: isize, name: usize) -> isize;
+            }
+            #[repr(C)]
+            struct NotifyIconDataW {
+                cb_size: u32,
+                hwnd: isize,
+                uid: u32,
+                uflags: u32,
+                ucallback: u32,
+                hicon: isize,
+                sz_tip: [u16; 128],
+                dw_state: u32,
+                dw_state_mask: u32,
+                sz_info: [u16; 256],
+                u_timeout_or_version: u32,
+                sz_info_title: [u16; 64],
+                dw_info_flags: u32,
+            }
+            #[link(name = "shell32")]
+            extern "system" {
+                fn Shell_NotifyIconW(msg: u32, data: *mut NotifyIconDataW) -> i32;
+            }
+            fn yaz_u16(hedef: &mut [u16], s: &str) {
+                let sinir = hedef.len().saturating_sub(1);
+                for (dst, src) in hedef.iter_mut().take(sinir).zip(s.encode_utf16()) {
+                    *dst = src;
+                }
+            }
+            unsafe {
+                MessageBeep(0x0000_0040); // MB_ICONASTERISK
+                let cls: Vec<u16> = "STATIC\0".encode_utf16().collect();
+                let hwnd = CreateWindowExW(0, cls.as_ptr(), cls.as_ptr(), 0, 0, 0, 0, 0, -3 /* HWND_MESSAGE */, 0, 0, std::ptr::null());
+                if hwnd == 0 {
+                    return;
+                }
+                let mut nid: NotifyIconDataW = std::mem::zeroed();
+                nid.cb_size = std::mem::size_of::<NotifyIconDataW>() as u32;
+                nid.hwnd = hwnd;
+                nid.uid = 0x5241_4D50;
+                nid.uflags = 0x0002 /* NIF_ICON */ | 0x0004 /* NIF_TIP */ | 0x0010 /* NIF_INFO */;
+                nid.hicon = LoadIconW(0, 32516 /* IDI_INFORMATION */);
+                yaz_u16(&mut nid.sz_tip, "Rampa");
+                yaz_u16(&mut nid.sz_info_title, &baslik);
+                yaz_u16(&mut nid.sz_info, &metin);
+                nid.dw_info_flags = 0x0000_0001; // NIIF_INFO
+                if Shell_NotifyIconW(0 /* NIM_ADD */, &mut nid) != 0 {
+                    std::thread::sleep(Duration::from_secs(7));
+                    let _ = Shell_NotifyIconW(2 /* NIM_DELETE */, &mut nid);
+                }
+                DestroyWindow(hwnd);
+            }
+        });
+}
+
+#[cfg(not(windows))]
+pub fn bildirim_gonder(_baslik: &str, _metin: &str) {}
+
 #[cfg(test)]
 mod test {
     use super::*;

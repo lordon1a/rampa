@@ -211,6 +211,53 @@ fn yedekler_in(kok: Option<&Path>) -> Vec<(PathBuf, u64, String)> {
     v
 }
 
+/// Kullanıcı etiketini güvenli klasör parçasına çevirir (boşsa "elle").
+pub fn etiket_temizle(etiket: &str) -> String {
+    let mut out = String::new();
+    for ch in etiket.trim().chars() {
+        if out.chars().count() >= 28 {
+            break;
+        }
+        if ch.is_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        } else if ch.is_whitespace() && !out.ends_with('_') && !out.is_empty() {
+            out.push('_');
+        }
+    }
+    let temiz = out.trim_matches(['_', '-']).to_string();
+    if temiz.is_empty() { "elle".into() } else { temiz }
+}
+
+/// Kullanıcı isteğiyle anlık / isimli kayıt yedeği alır (öncekiyle aynı olsa da yeni yuva açar).
+pub fn elle_yedekle(saves: &Path, etiket: &str) -> Result<PathBuf, String> {
+    elle_yedekle_in(saves, etiket, yedek_kok().as_deref())
+}
+
+fn elle_yedekle_in(saves: &Path, etiket: &str, kok: Option<&Path>) -> Result<PathBuf, String> {
+    let Some(kok) = kok else { return Err(t!("Rampa'nın veri klasörü bulunamadı.", "Rampa's data folder was not found.")) };
+    let o = ozet(saves);
+    if o.bos() {
+        return Err(t!("Bu pakette yedeklenecek kayıt yok.", "There is no save in this package to back up."));
+    }
+    let onceki = yedekler_in(Some(kok));
+    let mut z = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    while onceki.iter().any(|(_, t, _)| *t == z) {
+        z += 1;
+    }
+    let neden = etiket_temizle(etiket);
+    let hedef = kok.join(format!("{z}-{neden}")).join("saves");
+    if let Err(e) = kopyala(saves, &hedef) {
+        let _ = fs::remove_dir_all(hedef.parent().unwrap_or(&hedef));
+        return Err(t!("Kayıt yedeklenemedi: {e}", "Could not back up the saves: {e}"));
+    }
+    if ozet(&hedef).dosya != o.dosya {
+        let _ = fs::remove_dir_all(hedef.parent().unwrap_or(&hedef));
+        return Err(t!("Kayıt yedeği eksik çıktı, alınmadı.", "The save backup came out incomplete and was dropped."));
+    }
+    budama(kok, YEDEK_SINIRI);
+    Ok(hedef)
+}
+
 /// `saves`in yedeğini alır (boşsa ya da en son yedekle aynıysa almaz). Döner: alınan yedeğin klasörü.
 pub fn yedekle(saves: &Path, neden: &str) -> Result<Option<PathBuf>, String> {
     yedekle_in(saves, neden, yedek_kok().as_deref())
@@ -591,6 +638,27 @@ mod test {
         assert!(son_oynanani_getir_in(&eski_paket, &gimzzy, Some(&yk)).unwrap().is_none());
         assert!(son_oynanani_getir_in(&gimzzy, &gimzzy, Some(&yk)).unwrap().is_none());
         assert!(son_oynanani_getir_in(&k.join("yok"), &gimzzy, Some(&yk)).unwrap().is_none());
+        let _ = fs::remove_dir_all(k);
+    }
+
+    #[test]
+    fn etiketli_yedek_alinir_ve_listelenir() {
+        assert_eq!(etiket_temizle("  Görev öncesi / 1! "), "Görev_öncesi_1");
+        assert_eq!(etiket_temizle("   "), "elle");
+        let k = std::env::temp_dir().join(format!("rampa-kayit-etiket-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&k);
+        let yk = k.join("yedek");
+        let saves = k.join("saves");
+        kayit_yaz(&saves, "SARC0000~a", "test");
+        let y1 = elle_yedekle_in(&saves, "Görev öncesi", Some(&yk)).unwrap();
+        assert!(y1.is_dir());
+        let liste = yedekler_in(Some(&yk));
+        assert_eq!(liste.len(), 1);
+        assert_eq!(liste[0].2, "Görev_öncesi");
+        // Aynı içerikle ikinci elle yedek de farklı etiketle alınır
+        let y2 = elle_yedekle_in(&saves, "Final", Some(&yk)).unwrap();
+        assert!(y2.is_dir());
+        assert_eq!(yedekler_in(Some(&yk)).len(), 2);
         let _ = fs::remove_dir_all(k);
     }
 }

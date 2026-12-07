@@ -473,6 +473,159 @@ pub fn vram_uyari(dosya: &Path, series_x: bool, res: &str, gimzzy_rt: &str, kart
     ))
 }
 
+const PAYLASIM_ONEK: &str = "RAMPA1:";
+const PAYLASIM_MAX_BAYT: usize = 65_536;
+const PAYLASIM_EK_IZIN: &[&str] = &["ek_ekran", "ek_cozunurluk", "ek_hdr", "ek_bekleme", "ek_isin", "ek_ultra"];
+
+fn b64_kodla(girdi: &[u8]) -> String {
+    const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity((girdi.len() * 4 + 2) / 3);
+    for c in girdi.chunks(3) {
+        let b0 = c[0] as u32;
+        let b1 = if c.len() > 1 { c[1] as u32 } else { 0 };
+        let b2 = if c.len() > 2 { c[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TAB[((n >> 18) & 63) as usize] as char);
+        out.push(TAB[((n >> 12) & 63) as usize] as char);
+        if c.len() > 1 {
+            out.push(TAB[((n >> 6) & 63) as usize] as char);
+        }
+        if c.len() > 2 {
+            out.push(TAB[(n & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+fn b64_coz(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'-' | b'+' => Some(62),
+            b'_' | b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes: Vec<u8> = s.bytes().filter(|&b| b != b'=' && !b.is_ascii_whitespace()).collect();
+    if bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for c in bytes.chunks(4) {
+        let v0 = val(c[0])?;
+        let v1 = val(c[1])?;
+        let v2 = if c.len() > 2 { val(c[2])? } else { 0 };
+        let v3 = if c.len() > 3 { val(c[3])? } else { 0 };
+        let n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+        out.push(((n >> 16) & 0xFF) as u8);
+        if c.len() > 2 {
+            out.push(((n >> 8) & 0xFF) as u8);
+        }
+        if c.len() > 3 {
+            out.push((n & 0xFF) as u8);
+        }
+    }
+    Some(out)
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PaylasimPaketi {
+    v: u8,
+    x: bool,
+    #[serde(default)]
+    s: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    e: std::collections::BTreeMap<String, String>,
+}
+
+/// Mevcut grafik ayarlarını Discord/sohbetten tek satırda paylaşılabilen `RAMPA1:...` koduna çevirir.
+pub fn ayar_kodu_olustur(dosya: &Path, series_x: bool, ek: &std::collections::BTreeMap<String, String>) -> String {
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    let mut s = std::collections::BTreeMap::new();
+    for t in crate::tablo::TUM {
+        let d = deger(dosya, t.anahtar);
+        if !d.is_empty() && d != "default" {
+            s.insert(t.anahtar.to_string(), d);
+        }
+    }
+    let mut e = std::collections::BTreeMap::new();
+    for (k, v) in ek {
+        if PAYLASIM_EK_IZIN.contains(&k.as_str()) && !v.is_empty() && v != "default" {
+            e.insert(k.clone(), v.clone());
+        }
+    }
+    let paket = PaylasimPaketi { v: 1, x: series_x, s, e };
+    let json = serde_json::to_vec(&paket).unwrap_or_default();
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+    let _ = enc.write_all(&json);
+    let sikis = enc.finish().unwrap_or(json);
+    format!("{PAYLASIM_ONEK}{}", b64_kodla(&sikis))
+}
+
+/// Panodan veya metinden gelen `RAMPA1:...` kodunu doğrular, izinli ayarları `settings.ini` ve `Ayar`'a yazar.
+/// Dönen değer: uygulanan ayar sayısı.
+pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar) -> Result<usize, String> {
+    use flate2::read::ZlibDecoder;
+    use std::io::Read;
+
+    let temiz = ham.trim().trim_matches('`').trim();
+    let govde = temiz
+        .find(PAYLASIM_ONEK)
+        .map(|i| &temiz[i + PAYLASIM_ONEK.len()..])
+        .map(|rest| rest.split_whitespace().next().unwrap_or("").trim_matches('`'))
+        .ok_or_else(|| t!("Panoda geçerli bir RAMPA1:... ayar kodu yok.", "Clipboard has no valid RAMPA1:... settings code."))?;
+    let sikis = b64_coz(govde)
+        .ok_or_else(|| t!("Ayar kodu bozuk (eksik kopyalanmış olabilir).", "The settings code is corrupted (may be truncated)."))?;
+    let mut dec = ZlibDecoder::new(&sikis[..]);
+    let mut json = Vec::new();
+    dec.by_ref()
+        .take((PAYLASIM_MAX_BAYT + 1) as u64)
+        .read_to_end(&mut json)
+        .map_err(|_| t!("Ayar kodu açılamadı.", "Could not unpack the settings code."))?;
+    if json.len() > PAYLASIM_MAX_BAYT {
+        return Err(t!("Ayar kodu geçersiz (çok büyük).", "Invalid settings code (too large)."));
+    }
+    let paket: PaylasimPaketi = serde_json::from_slice(&json)
+        .map_err(|_| t!("Ayar kodu okunamadı.", "Could not parse the settings code."))?;
+    if paket.v != 1 {
+        return Err(t!("Bu ayar kodu daha yeni bir Rampa sürümünden.", "This settings code is from a newer Rampa version."));
+    }
+    // Önce temiz taban: eski özel ayarlar kalmasın
+    yaz(dosya, &klasik_degerleri()).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
+    let mut ciftler: Vec<(&str, &str, String)> = Vec::new();
+    for (k, v) in &paket.s {
+        if let Some(t) = crate::tablo::TUM.iter().find(|t| t.anahtar == k.as_str()) {
+            if crate::tablo::degerler(t).iter().any(|d| d == v) {
+                ciftler.push((t.bolum, t.anahtar, v.clone()));
+            }
+        }
+    }
+    if !ciftler.is_empty() {
+        yaz(dosya, &ciftler).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
+    }
+    a.series_x = paket.x;
+    for &id in PAYLASIM_EK_IZIN {
+        a.ek.remove(id);
+    }
+    let mut ek_sayi = 0usize;
+    for (k, v) in &paket.e {
+        if PAYLASIM_EK_IZIN.contains(&k.as_str()) {
+            if let Some(e) = crate::secenek::bul(k) {
+                if e.degerler.iter().any(|d| d.0 == v.as_str()) && v != e.degerler[0].0 {
+                    a.ek.insert(k.clone(), v.clone());
+                    ek_sayi += 1;
+                }
+            }
+        }
+    }
+    Ok(ciftler.len() + ek_sayi + 1)
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -623,5 +776,33 @@ frame_generator = fsr
         let hafif = vram_tahmin(&f, false, "1280x720", "off");
         assert!(hafif < 4.5, "Series S 720p düşük doku tahmini hafif olmalı: {hafif}");
         assert!(vram_uyari(&f, false, "1280x720", "off", 8.0).is_none());
+    }
+
+    #[test]
+    fn ayar_paylasim_kodu_gidis_donus_ve_guvenlik() {
+        let d = std::env::temp_dir().join(format!("rampa-kod-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let f1 = d.join("s1.ini");
+        let f2 = d.join("s2.ini");
+        fs::write(&f1, "[picture]\nupscaler = dlss\nupscaler_mode = performance\ntexture_detail = 1 level down\n[untested]\nwater_quality = low\n").unwrap();
+        let mut ek = std::collections::BTreeMap::new();
+        ek.insert("ek_cozunurluk".into(), "1600x900".into());
+        ek.insert("ek_monitor".into(), "2".into()); // donanıma özel, koda girmez
+        let kod = ayar_kodu_olustur(&f1, true, &ek);
+        assert!(kod.starts_with("RAMPA1:"));
+        // Discord kod bloğu içinden yapıştırma
+        let mut a = crate::ayar::Ayar::default();
+        let n = ayar_kodu_uygula(&format!("``` {kod} ```"), &f2, &mut a).unwrap();
+        assert!(n >= 5);
+        assert!(a.series_x);
+        assert_eq!(a.ek.get("ek_cozunurluk").map(String::as_str), Some("1600x900"));
+        assert!(!a.ek.contains_key("ek_monitor"), "donanım ayarı paylaşılmaz");
+        assert_eq!(deger(&f2, "upscaler_mode"), "performance");
+        assert_eq!(deger(&f2, "water_quality"), "low");
+        // Bozuk kod reddedilir
+        assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a).is_err());
+        assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a).is_err());
+        let _ = fs::remove_dir_all(d);
     }
 }
