@@ -1,0 +1,304 @@
+{
+ "name": "Lucia Nude Mod 2.0",
+ "game": "GTA 6 (Xbox) 1.0.2.1 CYBERLEEK",
+ "archive": "packs.rpf",
+ "note": "Contains no game data. Offsets and SHA-256 hashes only.",
+ "targets": [
+  {
+   "name": "bikini top LOD0 (row 412)",
+   "group": "top",
+   "offset": 1309077504,
+   "length": 173312,
+   "stock_sha256": "f452a469c11d2003e5494b5ae5f0bef68d2f2de404d0bcc387701adca4b74208",
+   "patched_sha256": "ec2a4b4e4cfc2b64da349682ed3a4b0b3c49e2284c88921d8c6c053ffa7303c9"
+  },
+  {
+   "name": "bikini top LOD1 (row 1037)",
+   "group": "top",
+   "offset": 1309253632,
+   "length": 118032,
+   "stock_sha256": "b1e34e506cd08b99bae7f43720af6c602d6281330ceecea05e7b708cfaa849db",
+   "patched_sha256": "583e84fec40abe03dae7414e1f53951b7c2275598bed4c46c6571610ece4e3fc"
+  },
+  {
+   "name": "bikini top LOD2 (row 701)",
+   "group": "top",
+   "offset": 1309372416,
+   "length": 38080,
+   "stock_sha256": "497f67683977a6aced26e044c0673daf1e20bb8bc3e8f5351c62e1c05a2f457e",
+   "patched_sha256": "cc24708128f5c36b479d5e1bb84354f0fa5daf27a59568216dfff4a9d0acf060"
+  },
+  {
+   "name": "bikini bottom LOD0 (row 240)",
+   "group": "bottom",
+   "offset": 1656504320,
+   "length": 101088,
+   "stock_sha256": "da38a1b038e472b7c311ff9990c2bc094a4f5f38acb0a5c2eca9cc126869b276",
+   "patched_sha256": "b8c512c2e0a87079995a7ea5d544a70e719d5ba0790e03315336bddf2e1b97d3"
+  },
+  {
+   "name": "bikini bottom LOD1 (row 247)",
+   "group": "bottom",
+   "offset": 1656606720,
+   "length": 93488,
+   "stock_sha256": "562cbd00dbbac1baac1a90af0122ffd812ec49af9fa5a23a143a5323ca968a02",
+   "patched_sha256": "87a9f248db110d15a29fd126e0aa40d2e47f2ef1545521fc06a4decf4da1aaef"
+  },
+  {
+   "name": "bikini bottom LOD2 (row 304)",
+   "group": "bottom",
+   "offset": 1656700928,
+   "length": 25072,
+   "stock_sha256": "a6fde9c2fbb26017475de835b029e160bfa03ce370d6be7921e29080e6f73a7a",
+   "patched_sha256": "5a6f87162c05d55b65157576e8febfcd69423618b70281a3a2e128fd8248580d"
+  },
+  {
+   "name": "bikini top ws01 LOD0 (row 866)",
+   "group": "top",
+   "offset": 1309413376,
+   "length": 177520,
+   "stock_sha256": "1e9248d2a8e80a0aa42a930af12df455e5abbebdb3fa735714a0800315e6b86f",
+   "patched_sha256": "5b9df906413876e423c3b6aa423e436b8c3102cb5f850383a3aef730bdf4e31a"
+  },
+  {
+   "name": "bikini top ws01 LOD1 (row 1121)",
+   "group": "top",
+   "offset": 1309593600,
+   "length": 140240,
+   "stock_sha256": "ae2d327fd1222aea113ba429e46f68ce4a8df3125bbd473e2d3a5a2b7b74be64",
+   "patched_sha256": "699057d35e9bae9d2dcf801c6231209e31d02d65bd7b0d439a6821bf026405bf"
+  },
+  {
+   "name": "bikini top ws01 LOD2 (row 989)",
+   "group": "top",
+   "offset": 1309736960,
+   "length": 43232,
+   "stock_sha256": "a1642572178d715ac670f2b854ef9fbb976b817902f21b40033c82ead16a02c6",
+   "patched_sha256": "96f4a97a5b4a18a99682d2fbade2833c01bb47b1639da27913b99fb1dd73a4b1"
+  },
+  {
+   "name": "story brabikini top LOD 69 (row 69)",
+   "group": "top",
+   "offset": 3304386560,
+   "length": 15968,
+   "stock_sha256": "7e5963954a472ea66695d9fb27691b8c2d22ac8f747846e659f622648b33a985",
+   "patched_sha256": "c70b2b76d55eb92a915b22e5ec29d0689cd006ca5e3ec60999aa5112fff5c041"
+  },
+  {
+   "name": "story brabikini top LOD 291 (row 291)",
+   "group": "top",
+   "offset": 3304271872,
+   "length": 113760,
+   "stock_sha256": "2f10c06970d433107465ac6004d50a84537f7d937130f851a5bc1a1d8807736a",
+   "patched_sha256": "4af9810fc4585660151b66ce6ef072271254ebfc0820a4239cf222c828a48236"
+  },
+  {
+   "name": "story brabikini top LOD 313 (row 313)",
+   "group": "top",
+   "offset": 3304148992,
+   "length": 120752,
+   "stock_sha256": "5e8e5083dcfec0558c69e8363eaa4eede874ce4c38ba011d65b31e1e7c67a472",
+   "patched_sha256": "be91d0b2e1d79f9d1d5156e8b0c24432607b0893c1eee0b641c5ff1d30dddeba"
+  },
+  {
+   "name": "gstring fb1_000 LOD 43 (row 43)",
+   "group": "bottom",
+   "offset": 4014411776,
+   "length": 9952,
+   "stock_sha256": "8f4ae68da32e3c228f0a0cfe71b48dc880b5ea0176bfeb7b8af5cbc8a6f84d65",
+   "patched_sha256": "a461e427fea8458507daefe69e1f097adac02242f8b6a43cd3e82026ce0995ec"
+  },
+  {
+   "name": "gstring fb1_000 LOD 126 (row 126)",
+   "group": "bottom",
+   "offset": 4014424064,
+   "length": 2352,
+   "stock_sha256": "e68816a67e53478c5ad2aec4e7c381702fd003b41454decd9f5380402b6c788e",
+   "patched_sha256": "8962a18f6812505aa31b4515ee12cf1e58a3763c7aff95748c0553bee0155fb3"
+  },
+  {
+   "name": "gstring fb1_000 LOD 259 (row 259)",
+   "group": "bottom",
+   "offset": 4014399488,
+   "length": 9312,
+   "stock_sha256": "abcace0e853b24ccc7db8519270ceaa7e911e26962920cb5d2481949bb9ce147",
+   "patched_sha256": "ac80bff6c1eec97c12a6bf70b23caec0ab5b9761df995c37a21775c7bbca5642"
+  },
+  {
+   "name": "gstring fo1_000 LOD 1 (row 1)",
+   "group": "bottom",
+   "offset": 4014526464,
+   "length": 12416,
+   "stock_sha256": "a3ef044ef7a055fa5e0088b933e05213724baa0678423bceaa3e754d8405d07a",
+   "patched_sha256": "99cf3561b1c5194183b71db126351337068de6be2d168635b165817accfa8c27"
+  },
+  {
+   "name": "gstring fo1_000 LOD 142 (row 142)",
+   "group": "bottom",
+   "offset": 4014481408,
+   "length": 42912,
+   "stock_sha256": "cd99857e197c84a6872b5039f3b6f077c728379b572847cf125608aac89d850b",
+   "patched_sha256": "4013c9a9d24e14741801b73af61e0be8802f959a9891aefc8d64ee2f6acb62d5"
+  },
+  {
+   "name": "gstring fo1_000 LOD 203 (row 203)",
+   "group": "bottom",
+   "offset": 4014428160,
+   "length": 51376,
+   "stock_sha256": "2301af9ec2fcb7c1da40c984697356109c082a87f26200c1b2f3e298df41c2be",
+   "patched_sha256": "5884bbbaf4073a4191b320453b5cc0fea2bb92a77b6a2aa3d521a6571104aa04"
+  },
+  {
+   "name": "gstring fr1_000 LOD 192 (row 192)",
+   "group": "bottom",
+   "offset": 4014669824,
+   "length": 14288,
+   "stock_sha256": "9855905f9d141ebf8ef4840edae737d7aa2e7e89fa80cdf1c4efce76531aff5b",
+   "patched_sha256": "570b037c427a6f75a56f02514a702183d658f25f049d8c20ba48f36264e1176e"
+  },
+  {
+   "name": "gstring fr1_000 LOD 224 (row 224)",
+   "group": "bottom",
+   "offset": 4014542848,
+   "length": 60432,
+   "stock_sha256": "17f691295f725eb9eb25634630c437f0b6ee5958500c899c255009b680473eab",
+   "patched_sha256": "905a55bd1ac0528407f4930a4bf3dffba9e1e474131101f60b4a0ad4020c5dd3"
+  },
+  {
+   "name": "gstring fr1_000 LOD 250 (row 250)",
+   "group": "bottom",
+   "offset": 4014604288,
+   "length": 63776,
+   "stock_sha256": "503482e5ad6122624ac690b3391ae083976d9340a0a1c13d3106a574558705c9",
+   "patched_sha256": "2c164391ba0a0b9b81b38a6c3800a33b2592038a4d54302e78bdb2909c176e36"
+  },
+  {
+   "name": "gstring fr1_001 LOD 67 (row 67)",
+   "group": "bottom",
+   "offset": 4014686208,
+   "length": 245280,
+   "stock_sha256": "47cd9e91d74ee698e12fcb92e7298cfef7008bdf08fa024c65a554e05f9622ad",
+   "patched_sha256": "42b54a9394d0608a76a427f638f3127b884147b9553f42ccfdd39a11690090ae"
+  },
+  {
+   "name": "gstring fr1_001 LOD 222 (row 222)",
+   "group": "bottom",
+   "offset": 4015128576,
+   "length": 63664,
+   "stock_sha256": "4c4687ca0265974b6e1ef91f3e5b4c9a72c887855c45f2e250cd83ac6a3d6cbb",
+   "patched_sha256": "3e10a835b99b4dbf2ca60f0eebdb725c56aef1b78512201316b1d9d16ff778fa"
+  },
+  {
+   "name": "gstring fr1_001 LOD 248 (row 248)",
+   "group": "bottom",
+   "offset": 4014931968,
+   "length": 193824,
+   "stock_sha256": "dc9494f3e91c76ef511440365597c9382a72fc72ab88f9bcdecbd3e22eb8d201",
+   "patched_sha256": "a9c04a2938d4c95649933f45557eee249d907ecd97d6f227f7a2ad71e094183f"
+  },
+  {
+   "name": "gstring fr1_002 LOD 50 (row 50)",
+   "group": "bottom",
+   "offset": 4015194112,
+   "length": 48128,
+   "stock_sha256": "1c21f487453e3055c01a523891d5454f585367cde845fb8394eb052ca5abebdc",
+   "patched_sha256": "f741c9733c8cb86c1295a346cc28b2d427f7e775500e3ed47e9e0cdaba7fa2df"
+  },
+  {
+   "name": "gstring fr1_002 LOD 80 (row 80)",
+   "group": "bottom",
+   "offset": 4015300608,
+   "length": 11616,
+   "stock_sha256": "2ada9ac78ea6b14af6cf3d6e3c99eff276024295175f267d2a5cf87a226ab7b3",
+   "patched_sha256": "cbdc7b1be03678d67cae5c77dbffcabe6bed1a89c04afd88285563024f59bd1c"
+  },
+  {
+   "name": "gstring fr1_002 LOD 253 (row 253)",
+   "group": "bottom",
+   "offset": 4015243264,
+   "length": 53840,
+   "stock_sha256": "f904d27a85067151870e3e715a5ff9a9cdccfb7bfbeb338604c743f7efd56804",
+   "patched_sha256": "9f3d570f88ed88226791634ff0e595141a78d81f04fcece7f5a882dde2478601"
+  },
+  {
+   "name": "gstring fr1_003 LOD 45 (row 45)",
+   "group": "bottom",
+   "offset": 4015419392,
+   "length": 11520,
+   "stock_sha256": "0e7b0a6181a17d1a6f8d6fc7940423504cdadb0ac244662d2f822c2e90259a4d",
+   "patched_sha256": "484a2eecbc5bbb74a20a9062b9b73603be7723e1793b93f6b69122aa46e52267"
+  },
+  {
+   "name": "gstring fr1_003 LOD 78 (row 78)",
+   "group": "bottom",
+   "offset": 4015357952,
+   "length": 58240,
+   "stock_sha256": "95a50347f3f53dbd15840887b3a74dee317deaae3e79e68ac159269e939672d7",
+   "patched_sha256": "8c14459a357b85158bb567b300d40c41783ef8e072b744f552e1c0aa2b297b90"
+  },
+  {
+   "name": "gstring fr1_003 LOD 206 (row 206)",
+   "group": "bottom",
+   "offset": 4015312896,
+   "length": 41360,
+   "stock_sha256": "9c0e0eb854441c74c49dd278657f61da287cbbdfea3caeb3d6ea03483537898a",
+   "patched_sha256": "0529e5dc648ec0062c0a8104f1bae6aa054dc4ee9253d2af6c64d7f7d5d81962"
+  },
+  {
+   "name": "gstring fr1_004 LOD 6 (row 6)",
+   "group": "bottom",
+   "offset": 4015566848,
+   "length": 22096,
+   "stock_sha256": "a152ed86d6833dca87a9a92b3ce6ca31966c4535f4000a1960dd0b13ef366d4b",
+   "patched_sha256": "e6d9e2c404fcb04b170eb7fb42c0199abfb583835f01976b450b65fae168b5a5"
+  },
+  {
+   "name": "gstring fr1_004 LOD 113 (row 113)",
+   "group": "bottom",
+   "offset": 4015484928,
+   "length": 80096,
+   "stock_sha256": "f896d3ceeb51f60776828daa8f4fb6f9ed2e2782d6df80b737072ebd6e93e4bd",
+   "patched_sha256": "d0143b731c9bb9547644e2dd9ca87c6d146699f3255f6d77c1f24a698d89c895"
+  },
+  {
+   "name": "gstring fr1_005 LOD 38 (row 38)",
+   "group": "bottom",
+   "offset": 4015738880,
+   "length": 15840,
+   "stock_sha256": "4eedc5384af10b43482293e85af9605164c85ec4498ff898156934b80529498d",
+   "patched_sha256": "8bdd61caa3350ceb69911a371ac37f2059995350e1655bd7a2a91a7c71a468d0"
+  },
+  {
+   "name": "gstring fr1_005 LOD 89 (row 89)",
+   "group": "bottom",
+   "offset": 4015665152,
+   "length": 73056,
+   "stock_sha256": "e639e6952d4b943c2e73d1f940b71b9a214dcf4db34456d2b256ec41cf7cfb65",
+   "patched_sha256": "b2f7ade4a137678907c591cebb05cad545b8795da0a36a4f1274b6fc67d29363"
+  },
+  {
+   "name": "brabikini_fr1_002_small_ws00_full_e745",
+   "group": "top",
+   "offset": 1310281728,
+   "length": 167568,
+   "stock_sha256": "c99f6f2b309f5be80c60c1cdd1db6e9a770eb2622dfae9d435fb086457c70efc",
+   "patched_sha256": "1212c91fccc1824766caa44d9b3c6ddd18f0c929484115b3d6946b37956e08df"
+  },
+  {
+   "name": "brabikini_fr1_002_small_ws00_full_e967",
+   "group": "top",
+   "offset": 1310449664,
+   "length": 69584,
+   "stock_sha256": "cba7a27b181c16ca90e176575eb7f8ed725a2700ca6e60dde36f681888aa2a23",
+   "patched_sha256": "87a210e5f5d2bf043df25dfe6a3f87ea48f1d43907bb191ded51712c53c15758"
+  },
+  {
+   "name": "brabikini_fr1_002_small_ws00_full_e1086",
+   "group": "top",
+   "offset": 1310044160,
+   "length": 235792,
+   "stock_sha256": "eea98f806e1d0c0c77af8a4b0ac65c09c36aa6f88bd09c7febb3ce3dd3b02aa8",
+   "patched_sha256": "a2a16c521a6e403a8aa616009968c46b116bc70dad1c6015e23e8108fe771656"
+  }
+ ]
+}

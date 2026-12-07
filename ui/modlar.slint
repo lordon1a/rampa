@@ -26,6 +26,7 @@ export struct ToplulukMod {
     mesaj: string,
     mesaj-hata: bool,
     cakisma: string,
+    yeni: bool,           // kullanıcı bu modu henüz görmedi: "YENİ" rozeti
 }
 
 export component ModlarSayfa inherits Rectangle {
@@ -46,6 +47,10 @@ export component ModlarSayfa inherits Rectangle {
     callback mod-ayar-ac(string);
     callback mod-github(string);
     callback mod-klasor-ac();
+    // +18 sekmesi: yaş onayı rampa.ini'de; onaysız hap kilitli, tıklayınca onay penceresi
+    in property <bool> yetiskin-onay;
+    callback yetiskin-onayla();
+    property <bool> yas-sor;
     // MFG Unlocker
     in property <int> mfg-durum;               // 0 kurulu değil, 1 Rampa kurdu, 3 larp paketiyle geldi (Gimzzy gibi)
     in property <string> mfg-surum;
@@ -116,16 +121,27 @@ export component ModlarSayfa inherits Rectangle {
                 { id: 0, ad: @tr("Tümü") },
                 { id: 1, ad: @tr("Oynanış & Menü") },
                 { id: 2, ad: @tr("Kare Üretimi") },
-                { id: 3, ad: kurulu-sayi > 0 ? @tr("Kurulu ({})", kurulu-sayi) : @tr("Kurulu") }
+                { id: 3, ad: kurulu-sayi > 0 ? @tr("Kurulu ({})", kurulu-sayi) : @tr("Kurulu") },
+                { id: 4, ad: "+18" }
             ]: Rectangle {
                 property <bool> secili: filtre == f.id;
-                width: ft.preferred-width + 24px; border-radius: 16px;
-                background: secili ? @linear-gradient(120deg, #ff3d7840 0%, #ff804022 100%) : fta.has-hover ? #ffffff12 : #ffffff08;
+                property <bool> kilit: f.id == 4 && !yetiskin-onay;
+                width: ft.preferred-width + 24px + (kilit ? 16px : 0px); border-radius: 16px;
+                background: f.id == 4 ? (secili ? @linear-gradient(120deg, #ff2d5566 0%, #c8104a44 100%) : fta.has-hover ? #ff2d5530 : #ff2d551a)
+                    : secili ? @linear-gradient(120deg, #ff3d7840 0%, #ff804022 100%) : fta.has-hover ? #ffffff12 : #ffffff08;
                 border-width: 1px;
-                border-color: secili ? #ff6a9acc : fta.has-hover ? #ffffff28 : #ffffff14;
+                border-color: f.id == 4 ? (secili ? #ff5c7cdd : #ff5c7c66) : secili ? #ff6a9acc : fta.has-hover ? #ffffff28 : #ffffff14;
                 animate background, border-color { duration: 150ms; }
-                ft := Text { text: f.ad; color: secili ? white : #cdbfe2; font-size: 12px; font-weight: secili ? 700 : 500; vertical-alignment: center; }
-                fta := TouchArea { mouse-cursor: pointer; clicked => { filtre = f.id; mod-filtre-sec(f.id); } }
+                if kilit: Path {
+                    x: 11px; y: (parent.height - self.height) / 2; width: 11px; height: 11px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M6 11 L18 11 L18 21 L6 21 Z M8.5 11 L8.5 7.5 A3.5 3.5 0 0 1 15.5 7.5 L15.5 11";
+                    stroke: #ff9ab0; stroke-width: 2.4px; fill: transparent; stroke-line-join: round;
+                }
+                ft := Text { x: kilit ? 27px : 12px; width: self.preferred-width; height: parent.height;
+                    text: f.ad; color: f.id == 4 ? (secili ? white : #ffb3c4) : secili ? white : #cdbfe2;
+                    font-size: 12px; font-weight: secili || f.id == 4 ? 700 : 500; vertical-alignment: center; }
+                fta := TouchArea { mouse-cursor: pointer; clicked => {
+                    if kilit { yas-sor = true; } else { filtre = f.id; mod-filtre-sec(f.id); } } }
             }
         }
     }
@@ -151,7 +167,7 @@ export component ModlarSayfa inherits Rectangle {
             x: 0; y: 0; width: 1184px; height: topluluk-yukseklik;
             Text {
                 x: 2px; y: 4px;
-                text: @tr("OYNANIŞ, MENÜ VE ALTYAPI MODLARI");
+                text: filtre == 4 ? @tr("+18 · YETİŞKİN İÇERİK · OYUNUN ARŞİVİNDE GERİ ALINABİLİR YAMA") : @tr("OYNANIŞ, MENÜ VE ALTYAPI MODLARI");
                 color: #b9a9d4; font-size: 11px; font-weight: 700; letter-spacing: 2px;
             }
             for m[i] in topluluk: Rectangle {
@@ -163,13 +179,22 @@ export component ModlarSayfa inherits Rectangle {
                 border-radius: 20px; clip: true;
                 background: @linear-gradient(180deg, #160d28f6 0%, #0d0817f4 100%);
                 border-width: 1px;
-                border-color: m.kurulu ? #7dffb055 : m.cakisma != "" ? #ff5d6c55 : T.cizgi;
+                border-color: m.kurulu ? #7dffb055 : m.cakisma != "" ? #ff5d6c55 : m.yeni ? #ff6a9a88 : T.cizgi;
                 drop-shadow-blur: 24px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000060;
 
                 // üst önizleme kapak görseli
                 Rectangle {
                     x: 0; y: 0; width: parent.width; height: 138px; clip: true;
+                    if m.kapak-no == 6: Rectangle {
+                        background: @linear-gradient(125deg, #3d0a2b 0%, #1a0726 55%, #0d0618 100%);
+                        Rectangle { x: parent.width - 260px; y: -60px; width: 300px; height: 300px; border-radius: 150px;
+                            background: @radial-gradient(circle, #ff2d6a55 0%, #ff2d6a00 70%); }
+                        for k in 7: Rectangle { x: 40px + k * 70px; y: 0; width: 1px; height: parent.height; background: #ffffff08; }
+                        Text { x: parent.width - self.width - 26px; y: 10px; text: "18+"; font-family: T.sayi; font-size: 96px; font-weight: 700;
+                            color: #ff4d7a; opacity: 0.22; }
+                    }
                     Image {
+                        visible: m.kapak-no != 6;
                         x: 0; y: 0; width: parent.width; height: parent.height;
                         image-fit: cover;
                         source: m.kapak-no == 0 ? @image-url("img/mod_kerosene.png")
@@ -177,6 +202,7 @@ export component ModlarSayfa inherits Rectangle {
                               : m.kapak-no == 2 ? @image-url("img/mod_menyoo.png")
                               : m.kapak-no == 3 ? @image-url("img/mod_vise.png")
                               : m.kapak-no == 4 ? @image-url("img/mod_optiscaler.png")
+                              : m.kapak-no == 7 ? @image-url("img/mod_mandy.png")
                               : @image-url("img/mod_delusionfix.png");
                     }
                     // üst rozet okunurluğu için hafif gölge
@@ -198,12 +224,18 @@ export component ModlarSayfa inherits Rectangle {
                     // sol üst: durum rozetleri (görsel üstünde koyu cam kapsül)
                     HorizontalLayout {
                         x: 14px; y: 12px; height: 22px; spacing: 6px; alignment: start;
+                        if m.yeni: Rectangle {
+                            width: yt.preferred-width + 16px; border-radius: 11px;
+                            background: @linear-gradient(110deg, #ff3d78 0%, #ff8a3d 100%);
+                            drop-shadow-blur: 10px; drop-shadow-color: #ff3d7899;
+                            yt := Text { text: @tr("YENİ"); color: white; font-size: 9.5px; font-weight: 800; letter-spacing: 1.2px; vertical-alignment: center; }
+                        }
                         for r in [
                             { t: m.kurulu ? (m.pasif ? @tr("KAPALI · {}", m.surum) : (m.surum != "" ? @tr("KURULU · {}", m.surum) : @tr("KURULU"))) : @tr("KURULU DEĞİL"),
                               c: m.kurulu ? (m.pasif ? T.amber : T.yesil) : #d6c9ea },
                             { t: m.guncelleme ? @tr("YENİ SÜRÜM · {}", m.son) : (m.son != "" && !m.kurulu ? @tr("SON SÜRÜM {}", m.son) : ""),
                               c: m.guncelleme ? T.amber : #9fd4ff },
-                            { t: m.kategori == 3 ? @tr("ÖLÇEKLEME / FG") : m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
+                            { t: m.kategori == 4 ? "+18" : m.kategori == 3 ? @tr("ÖLÇEKLEME / FG") : m.kategori == 2 ? @tr("ALTYAPI") : @tr("OYNANIŞ"),
                               c: m.renk }
                         ]: Rectangle {
                             visible: r.t != "";
@@ -270,7 +302,7 @@ export component ModlarSayfa inherits Rectangle {
                     x: 20px; y: parent.height - 56px; height: 40px; spacing: 10px; alignment: start;
                     BuyukTus {
                         height: 40px; yazi: 12.5px;
-                        metin: m.suruyor ? @tr("İNDİRİLİYOR · %{}", round(m.ilerleme * 100))
+                        metin: m.suruyor ? (m.kategori == 4 ? @tr("UYGULANIYOR…") : @tr("İNDİRİLİYOR · %{}", round(m.ilerleme * 100)))
                              : m.kurulu ? (m.guncelleme ? @tr("GÜNCELLE") : @tr("KALDIR"))
                              : @tr("TEK TIKLA KUR");
                         etkin: !m.suruyor && !oyun-acik && hedef-hazir && (m.kurulu || m.cakisma == "");
@@ -286,7 +318,7 @@ export component ModlarSayfa inherits Rectangle {
                         alignment: center;
                         Tus { metin: @tr("Kaldır"); tik => { if !oyun-acik { mod-kaldir(m.id); } } }
                     }
-                    if m.kurulu && !m.suruyor: VerticalLayout {
+                    if m.kurulu && !m.suruyor && m.kategori != 4: VerticalLayout {
                         alignment: center;
                         HorizontalLayout { spacing: 6px; alignment: center;
                             Anahtar { acik: !m.pasif; etkin: !oyun-acik; degisti(v) => { mod-ac-kapa(m.id, v); } }
@@ -484,6 +516,28 @@ export component ModlarSayfa inherits Rectangle {
                 if helix-suruyor: Rectangle { x: 20px; y: parent.height - 12px; width: parent.width - 40px; height: 4px; border-radius: 2px; background: #ffffff10;
                     Rectangle { x: 0; width: parent.width * helix-ilerleme; border-radius: 2px; background: @linear-gradient(90deg, #7fe3ff 0%, #ff2d75 100%); } }
                 if oyun-acik: Text { x: 20px; y: parent.height - 17px; text: @tr("Oyun açıkken kurulmaz ya da kaldırılmaz."); color: T.sonuk; font-size: 10.5px; }
+            }
+        }
+    }
+
+    // ---------- +18 yaş onayı ----------
+    if yas-sor: Rectangle {
+        background: #07040cd8;
+        TouchArea { }   // arkaya tıklanmasın
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 480px; height: 238px;
+            border-radius: 20px; background: @linear-gradient(180deg, #1d0d2c 0%, #0f0819 100%);
+            border-width: 1px; border-color: #ff5c7c66;
+            drop-shadow-blur: 40px; drop-shadow-color: #000000a0;
+            Rectangle { x: 28px; y: 28px; width: 46px; height: 46px; border-radius: 23px; background: #ff2d5526; border-width: 1px; border-color: #ff5c7c99;
+                Text { text: "18+"; color: #ff9ab0; font-family: T.sayi; font-size: 15px; font-weight: 700; } }
+            Text { x: 90px; y: 30px; text: @tr("Yetişkin içerik"); color: white; font-family: T.sayi; font-size: 22px; font-weight: 700; }
+            Text { x: 90px; y: 60px; text: @tr("Bu sekmede çıplaklık içeren modlar var."); color: #cdbfe2; font-size: 12.5px; }
+            Text { x: 28px; y: 96px; width: parent.width - 56px; wrap: word-wrap; color: #a497bb; font-size: 12px;
+                text: @tr("Devam etmek için 18 yaşından büyük olmalısın. Seçimin bu bilgisayarda hatırlanır; sekme \"Tümü\" listesinde hiç görünmez."); }
+            HorizontalLayout { x: 28px; y: parent.height - 70px; height: 44px; spacing: 12px; alignment: start;
+                BuyukTus { height: 44px; yazi: 13px; metin: @tr("18 YAŞINDAN BÜYÜĞÜM"); tik => { yas-sor = false; yetiskin-onayla(); } }
+                VerticalLayout { alignment: center; Tus { metin: @tr("Vazgeç"); tik => { yas-sor = false; } } }
             }
         }
     }

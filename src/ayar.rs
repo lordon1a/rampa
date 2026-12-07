@@ -37,6 +37,13 @@ pub struct Ayar {
     pub ek: std::collections::BTreeMap<String, String>,
     /// En son Oyna'da kullanılan kayıt klasörü: paket değişince kaldığın kayıt yenisine gelir
     pub son_kayit: Option<PathBuf>,
+    /// Kullanıcının gördüğü yenilikler (`gorulen = sekme.modlar,mod.optiscaler`): görülmeyene "YENİ" rozeti.
+    /// None: anahtar dosyada yok (bu özellikten önceki sürüm ya da ilk açılış).
+    pub gorulen: Option<std::collections::BTreeSet<String>>,
+    /// Görünüm: oto (tarihe göre yılbaşı), yilbasi, normal
+    pub tema: String,
+    /// +18 sekmesi için yaş onayı verildi
+    pub yetiskin: bool,
 }
 
 impl Default for Ayar {
@@ -56,6 +63,9 @@ impl Default for Ayar {
             oto_kapat: None,
             ek: Default::default(),
             son_kayit: None,
+            gorulen: None,
+            tema: "oto".into(),
+            yetiskin: false,
         }
     }
 }
@@ -102,6 +112,11 @@ impl Ayar {
                 "ozel_arg" => self.ozel_arg = v.into(),
                 "kucul" => self.kucul = evet(v),
                 "son_kayit" if !v.is_empty() => self.son_kayit = Some(PathBuf::from(v)),
+                "gorulen" => {
+                    self.gorulen = Some(v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect())
+                }
+                "yetiskin" => self.yetiskin = evet(v),
+                "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
                     if let Some(id) = k.strip_prefix("ek.") {
@@ -132,6 +147,13 @@ impl Ayar {
         m += &format!("kucul = {}\n", if self.kucul { "1" } else { "0" });
         m += &format!("ram_kapat = {}\n", match self.oto_kapat { Some(true) => "hep", Some(false) => "asla", None => "sor" });
         m += &format!("son_kayit = {}\n", yolu(&self.son_kayit));
+        if let Some(g) = &self.gorulen {
+            m += &format!("gorulen = {}\n", g.iter().cloned().collect::<Vec<_>>().join(","));
+        }
+        m += &format!("tema = {}\n", self.tema);
+        if self.yetiskin {
+            m += "yetiskin = 1\n";
+        }
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }

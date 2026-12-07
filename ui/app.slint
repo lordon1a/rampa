@@ -17,15 +17,42 @@ component Nav inherits Rectangle {
     in property <string> ad;
     in property <bool> acik;
     in property <bool> hazir: true;
+    // renkli: öne çıkan sekme (Modlar): pembe-turuncu kapsül + yıldız. yeni: görülmemiş, "YENİ" rozeti.
+    in property <bool> renkli;
+    in property <bool> yeni;
+    in property <float> faz;     // 0..1, yıldızın ışıldaması (Rust saati)
     callback tik;
     height: 36px;
-    width: t.preferred-width + 28px;
+    width: t.preferred-width + 28px + (renkli ? 20px : 0px);
     border-radius: 10px;
-    background: acik ? #ffffff14 : ta.has-hover && hazir ? #ffffff0a : transparent;
-    animate background { duration: 160ms; }
+    background: renkli
+        ? (acik ? @linear-gradient(110deg, #ff3d7866 0%, #ff8a3d4d 100%)
+           : ta.has-hover ? @linear-gradient(110deg, #ff3d784d 0%, #ff8a3d3a 100%)
+           : @linear-gradient(110deg, #ff3d782e 0%, #ff8a3d22 100%))
+        : acik ? #ffffff14 : ta.has-hover && hazir ? #ffffff0a : transparent;
+    border-width: renkli ? 1px : 0px;
+    border-color: acik ? #ff8ab4cc : #ff6a9a70;
+    animate background, border-color { duration: 160ms; }
     opacity: hazir ? 1 : 0.38;
-    t := Text { text: ad; color: acik ? white : T.soluk; font-size: 14px; font-weight: acik ? 600 : 400; }
-    if acik: Rectangle { y: parent.height - 2px; x: 12px; width: parent.width - 24px; height: 2px; border-radius: 1px; background: T.pembe; }
+    if renkli: Path {
+        x: 11px; y: (parent.height - self.height) / 2; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M12 1 L14.6 9.4 L23 12 L14.6 14.6 L12 23 L9.4 14.6 L1 12 L9.4 9.4 Z";
+        fill: @linear-gradient(135deg, #ffe08a 0%, #ff3d78 100%);
+        opacity: 0.7 + 0.3 * Math.sin(faz * 360deg);
+    }
+    t := Text {
+        x: renkli ? 31px : 14px; width: self.preferred-width; height: parent.height; vertical-alignment: center;
+        text: ad; color: renkli ? (acik ? white : #ffd3e3) : acik ? white : T.soluk;
+        font-size: 14px; font-weight: acik || renkli ? 600 : 400;
+    }
+    if acik: Rectangle { y: parent.height - 2px; x: 12px; width: parent.width - 24px; height: 2px; border-radius: 1px;
+        background: renkli ? @linear-gradient(90deg, #ffd25e 0%, #ff3d78 100%) : T.pembe; }
+    if yeni: Rectangle {
+        x: parent.width - self.width + 8px; y: -6px; height: 15px; width: yb.preferred-width + 10px; border-radius: 7.5px;
+        background: @linear-gradient(110deg, #ff2d6a 0%, #ff8a3d 100%);
+        border-width: 1px; border-color: #ffffff55;
+        yb := Text { text: @tr("YENİ"); color: white; font-size: 8.5px; font-weight: 800; letter-spacing: 0.8px; vertical-alignment: center; }
+    }
     ta := TouchArea { mouse-cursor: hazir ? pointer : default; clicked => { if hazir { tik(); } } }
 }
 
@@ -53,7 +80,7 @@ export component AppWindow inherits Window {
     in property <string> kontrol-ozet;
     in property <int> kontrol-renk;      // 0 yeşil, 1 amber, 2 kırmızı
     in-out property <bool> series-x;
-    in property <string> vram-not: "8 GB için";
+    in property <string> vram-not;   // Rust doldurur; boşken çevrilmiş varsayılan
     in property <int> onayar: -1;        // -1 = özel
     in property <string> onayar-mesaj;
     in property <string> oyun-klasoru;
@@ -172,6 +199,7 @@ export component AppWindow inherits Window {
     in property <bool> y-ters;
     in property <bool> tekerlek-ters;
     in property <bool> arac-ortala: true;
+    in property <bool> klavye-surus;
     in property <[TusSatir]> tuslar;
     in-out property <int> tus-dinle: -1;
     in property <string> tus-mesaj;
@@ -309,6 +337,11 @@ export component AppWindow inherits Window {
     // dil: false Türkçe (kaynak), true İngilizce (dil/en/LC_MESSAGES/rampa.po)
     in property <bool> ingilizce;
     callback dil-sec(bool);
+    // Yılbaşı teması (yenilik::yilbasi: 1 Aralık – 10 Ocak ya da rampa.ini tema) ve Modlar sekmesinin YENİ rozeti
+    in property <bool> yilbasi;
+    in property <bool> yeni-modlar;
+    in property <bool> yetiskin-onay;
+    callback yetiskin-onayla();
     callback discord-ac();
     callback surukle();
     callback kucult();
@@ -325,7 +358,8 @@ export component AppWindow inherits Window {
     in property <float> saat-ms;
 
     // ---------- sahne ----------
-    Image { source: @image-url("img/sahne.png"); width: 1280px; height: 800px; }
+    Image { source: @image-url("img/sahne.png"); width: 1280px; height: 800px; visible: !yilbasi; }
+    Image { source: @image-url("img/sahne_yilbasi.png"); width: 1280px; height: 800px; visible: yilbasi; }
 
     // hareketli zemin: perspektifte yaklaşan yatay çizgiler (ufuk y=500)
     zemin := Rectangle {
@@ -343,6 +377,36 @@ export component AppWindow inherits Window {
     Rectangle { // ufuk çizgisi
         y: 499px; height: 1px;
         background: @linear-gradient(90deg, #ff9cc400 8%, #ff9cc4 50%, #ff9cc400 92%);
+    }
+
+    // ---------- yılbaşı: kış sahnesinin üstünde yağan kar (sayfaların arkasında) ----------
+    // Hareket Rust saatiyle (saat-ms 0..28600 döner): her tanenin hızı ve salınımı tam sayı katı, döngü dikişsiz.
+    // başlık şeridinin altında kalır: menü yazılarının üstünden geçmesin
+    if yilbasi: Rectangle {
+        y: 58px; height: 742px; clip: true;
+        property <float> t: saat-ms / 28600;
+        for n in 46: Rectangle {
+            property <float> r1: Math.mod(n * 0.618034, 1.0);
+            property <float> r2: Math.mod(n * 0.754878 + 0.31, 1.0);
+            property <float> r3: Math.mod(n * 0.569840 + 0.13, 1.0);
+            property <float> hiz: 1 + Math.floor(r3 * 3);          // büyük tane daha hızlı: derinlik
+            property <length> boy: 1.6px + r3 * 3.2px;
+            x: r2 * 1300px - 10px + Math.sin((parent.t * 2 + r1) * 360deg) * (10px + r3 * 14px);
+            y: Math.mod(parent.t * hiz + r1, 1.0) * 780px - 20px;
+            width: boy; height: boy; border-radius: boy / 2;
+            background: #ffffff;
+            opacity: 0.18 + r3 * 0.42;
+        }
+        // birkaç büyük kar tanesi (altı kollu)
+        for n in 6: Path {
+            property <float> r1: Math.mod(n * 0.381966 + 0.07, 1.0);
+            property <float> r2: Math.mod(n * 0.6823 + 0.52, 1.0);
+            x: r2 * 1240px + Math.sin((parent.t * 1 + r1) * 360deg) * 26px;
+            y: Math.mod(parent.t + r1, 1.0) * 800px - 30px;
+            width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M12 1 L12 23 M2.5 6.5 L21.5 17.5 M2.5 17.5 L21.5 6.5 M9 3 L12 5.5 L15 3 M9 21 L12 18.5 L15 21";
+            stroke: #ffffff70; stroke-width: 1.4px; stroke-line-cap: round; fill: transparent;
+        }
     }
 
     // ---------- üst şerit (pencere başlığı) ----------
@@ -365,12 +429,13 @@ export component AppWindow inherits Window {
             Text { text: "RAMPA"; font-family: T.sayi; font-size: 21px; font-weight: 700; letter-spacing: 3.5px; color: white; vertical-alignment: center; }
         }
         Nav { ad: @tr("Oyna"); acik: sayfa == 0; tik => { sayfa = 0; sayfa-acildi(0); } }
+        Nav { ad: @tr("Modlar"); acik: sayfa == 6; renkli: true; yeni: yeni-modlar; faz: Math.mod(saat-ms, 2600) / 2600;
+            tik => { sayfa = 6; sayfa-acildi(6); } }
         Nav { ad: @tr("Sistem"); acik: sayfa == 1; tik => { sayfa = 1; sayfa-acildi(1); } }
         Nav { ad: @tr("Grafik"); acik: sayfa == 2; tik => { sayfa = 2; sayfa-acildi(2); } }
         Nav { ad: @tr("Tuşlar"); acik: sayfa == 3; tik => { sayfa = 3; sayfa-acildi(3); } }
         Nav { ad: @tr("Türkçe"); acik: sayfa == 4; tik => { sayfa = 4; turkce-acildi(); } }
         Nav { ad: @tr("Rapor"); acik: sayfa == 5; tik => { sayfa = 5; sayfa-acildi(5); } }
-        Nav { ad: @tr("Modlar"); acik: sayfa == 6; tik => { sayfa = 6; sayfa-acildi(6); } }
         Nav { ad: @tr("Yardım"); acik: sayfa == 7; tik => { sayfa = 7; sayfa-acildi(7); } }
     }
     port-cip := Rectangle {
@@ -519,7 +584,7 @@ export component AppWindow inherits Window {
                     border-width: 1px; border-color: #ff8ab455;
                     animate x { duration: 420ms; easing: T.yay; }
                 }
-                for k[i] in [{ ad: "Series S", alt: vram-not }, { ad: "Series X", alt: "12 GB+" }]: Rectangle {
+                for k[i] in [{ ad: "Series S", alt: vram-not != "" ? vram-not : @tr("8 GB için") }, { ad: "Series X", alt: "12 GB+" }]: Rectangle {
                     x: 4px + i * 96px; y: 4px; width: 96px; height: 60px;
                     property <bool> secili: (i == 1) == series-x;
                     VerticalLayout { alignment: center; spacing: 2px;
@@ -836,7 +901,7 @@ export component AppWindow inherits Window {
         opacity: sayfa == 3 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 3; yalniz-larp: port-ozel;
         kol: kol; istem: istem-metin; fare-1e1: fare-1e1; hassasiyet: hassasiyet-metin; y-ters: y-ters; tekerlek-ters: tekerlek-ters;
-        arac-ortala: arac-ortala; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
+        arac-ortala: arac-ortala; klavye-surus: klavye-surus; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
         varsayilan: tus-varsayilan;
         giris-sec(k) => { root.giris-sec(k); }
         istem-degistir(y) => { root.istem-degistir(y); }
@@ -870,6 +935,8 @@ export component AppWindow inherits Window {
         mod-ayar-ac(id) => { root.mod-ayar-ac(id); }
         mod-github(id) => { root.mod-github(id); }
         mod-klasor-ac => { root.mod-klasor-ac(); }
+        yetiskin-onay: yetiskin-onay;
+        yetiskin-onayla => { root.yetiskin-onayla(); }
         mfg-durum: mfg-durum; mfg-surum: mfg-surum; mfg-son: mfg-son; mfg-uygun: mfg-uygun; mfg-kart: mfg-kart;
         mfg-suruyor: mfg-suruyor; mfg-ilerleme: mfg-ilerleme; mfg-mesaj: mfg-mesaj; mfg-mesaj-hata: mfg-mesaj-hata;
         mfg-3x-hazir: mfg-3x-hazir; mfg-yerlesik: mfg-yerlesik; gimzzy: paket-gimzzy;

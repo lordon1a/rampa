@@ -1021,3 +1021,33 @@ msgstr "UPSCALER / FG"
 
 msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Gimzzy ve resmi larp), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür."
 msgstr "Raises the power mode, sets NVIDIA shader memory (Gimzzy and official larp), picks the preset for your hardware, fixes clashing graphics settings, and lowers the stream budget on low VRAM."
+
+msgid "YENİ"
+msgstr "NEW"
+
+msgid "Klavye ile sürüş"
+msgstr "Keyboard driving"
+
+msgid "Araçta W ile gaz, S ile fren ve geri. Kapalıysa araç kolla sürülür."
+msgstr "In a vehicle, W accelerates and S brakes and reverses. When off, you drive with a controller."
+
+msgid "UYGULANIYOR…"
+msgstr "APPLYING…"
+
+msgid "+18 · YETİŞKİN İÇERİK · OYUNUN ARŞİVİNDE GERİ ALINABİLİR YAMA"
+msgstr "18+ · ADULT CONTENT · REVERSIBLE PATCH IN THE GAME ARCHIVE"
+
+msgid "Yetişkin içerik"
+msgstr "Adult content"
+
+msgid "Bu sekmede çıplaklık içeren modlar var."
+msgstr "This tab has mods with nudity."
+
+msgid "Devam etmek için 18 yaşından büyük olmalısın. Seçimin bu bilgisayarda hatırlanır; sekme \"Tümü\" listesinde hiç görünmez."
+msgstr "You must be over 18 to continue. Your choice is remembered on this PC; this tab never shows in \"All\"."
+
+msgid "18 YAŞINDAN BÜYÜĞÜM"
+msgstr "I AM OVER 18"
+
+msgid "8 GB için"
+msgstr "for 8 GB"

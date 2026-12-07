@@ -15,6 +15,7 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> y-ters;
     in property <bool> tekerlek-ters;
     in property <bool> arac-ortala;
+    in property <bool> klavye-surus;
     in property <[TusSatir]> tuslar;
     in property <int> dinle: -1;             // tuşa basılması beklenen satır
     in property <string> mesaj;
@@ -62,7 +63,7 @@ export component TuslarSayfa inherits Rectangle {
         }
         // ayarlar
         Rectangle {
-            y: 276px; width: 520px; height: 380px;
+            y: 276px; width: 520px; height: 414px;
             opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 250ms; }
             AyarSatir { y: 0; width: parent.width; sag: 196px;
                 ad: @tr("Oyunda görünen tuşlar");
@@ -76,12 +77,13 @@ export component TuslarSayfa inherits Rectangle {
             for a[i] in [{ id: "fare", ad: @tr("Fare kamerası 1:1"), ac: @tr("Fare kamerayı doğrudan çevirir. Kapalıysa analog çubuk gibi davranır."), deger: fare-1e1 },
                          { id: "y", ad: @tr("Fareyi ters çevir"), ac: @tr("Fareyi ileri itince aşağı bak (uçak gibi)."), deger: y-ters },
                          { id: "tekerlek", ad: @tr("Tekerleği ters çevir"), ac: @tr("Fare tekerleğinin yönünü değiştirir."), deger: tekerlek-ters },
-                         { id: "arac", ad: @tr("Araçta kamera ortalansın"), ac: @tr("Sürerken kamera kendiliğinden arkaya döner."), deger: arac-ortala }]: AyarSatir {
-                y: 116px + i * 58px; width: parent.width; sag: 44px;
+                         { id: "arac", ad: @tr("Araçta kamera ortalansın"), ac: @tr("Sürerken kamera kendiliğinden arkaya döner."), deger: arac-ortala },
+                         { id: "surus", ad: @tr("Klavye ile sürüş"), ac: @tr("Araçta W ile gaz, S ile fren ve geri. Kapalıysa araç kolla sürülür."), deger: klavye-surus }]: AyarSatir {
+                y: 116px + i * 52px; width: parent.width; sag: 44px;
                 ad: a.ad; aciklama: a.ac;
                 Anahtar { y: 14px; acik: a.deger; etkin: !oyun-acik && !(kol && i == 0); degisti(v) => { anahtar(a.id, v); } }
             }
-            HorizontalLayout { y: 356px; height: 30px; spacing: 10px; alignment: start;
+            HorizontalLayout { y: 382px; height: 30px; spacing: 10px; alignment: start;
                 Tus { metin: @tr("Rampa'nın düzenine dön"); simge: "M4 12 A8 8 0 1 0 7 6 M4 4 L4 9 L9 9"; renk: varsayilan ? #8d80a6 : T.pembe-acik;
                     dolu: !varsayilan; tik => { sifirla(); } }
                 if varsayilan: VerticalLayout { alignment: center;

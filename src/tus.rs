@@ -53,6 +53,8 @@ pub struct Duzen {
     pub y_ters: bool,
     pub tekerlek_ters: bool,
     pub arac_ortala: bool,
+    /// larp `keyboard_driving`: W/S ile araç sürme (larp varsayılanı kapalı)
+    pub klavye_surus: bool,
     /// TUSLAR sırasıyla
     pub tuslar: Vec<String>,
 }
@@ -64,6 +66,7 @@ impl Default for Duzen {
             y_ters: false,
             tekerlek_ters: false,
             arac_ortala: true,
+            klavye_surus: false,
             tuslar: TUSLAR.iter().map(|t| t.1.to_string()).collect(),
         }
     }
@@ -255,6 +258,7 @@ pub fn oku(paket_dir: &Path) -> Duzen {
                 "invert_y" => d.y_ters = v == "1",
                 "wheel_invert" => d.tekerlek_ters = v == "1",
                 "vehicle_auto_center" => d.arac_ortala = v != "0",
+                "keyboard_driving" => d.klavye_surus = matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "on"),
                 _ => {
                     if let Some(i) = tus_idx(k) {
                         d.tuslar[i] = v.to_ascii_uppercase();
@@ -317,6 +321,20 @@ pub fn gimzzy_native_aim_yaz(paket_dir: &Path, fare_1e1: bool) -> std::io::Resul
     bindings_anahtarlar_yaz(&by, &[("NativeAim", if fare_1e1 { "1".into() } else { "0".into() })])
 }
 
+/// Yalnız Gimzzy'nin `bindings.ini`'sinde anlamı olan sağ çubuk tuşları: resmi larp'ın `controls.ini`'sine yazılmaz.
+fn yalniz_gimzzy(anahtar: &str) -> bool {
+    anahtar.starts_with("look_")
+}
+
+fn tus_ayni(a: &str, b: &str) -> bool {
+    let n = |s: &str| s.split(',').map(|t| t.trim().to_ascii_uppercase()).collect::<Vec<_>>();
+    n(a) == n(b)
+}
+
+/// `controls.ini`: larp'ın F10 → Controls dosyası. Rampa yalnız larp varsayılanından farklı tuşları yazar
+/// (varsayılana eşit satırı siler: larp'ta anlamı aynıdır), `profile` satırına ve tanımadığı anahtarlara
+/// dokunmaz. Böylece hiçbir şey değiştirmeyen kullanıcının F10 profili "Modern" kalır; eski Rampa'nın
+/// döktüğü 29 satırlık tam liste ilk yazışta temizlenir.
 fn controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
     let yol = paket_dir.join("controls.ini");
     let eski = fs::read(&yol).ok();
@@ -326,33 +344,53 @@ fn controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
             fs::write(yedek, eski)?;
         }
     }
-    let mut ayar: Vec<(&str, String)> = vec![
-        ("sensitivity", format!("{:.2}", d.hassasiyet)),
-        ("invert_y", (d.y_ters as u8).to_string()),
-        ("wheel_invert", (d.tekerlek_ters as u8).to_string()),
-        ("vehicle_auto_center", (d.arac_ortala as u8).to_string()),
+    // (anahtar, değer); değer None: satır kalksın
+    let mut ayar: Vec<(&str, Option<String>)> = vec![
+        ("sensitivity", Some(format!("{:.2}", d.hassasiyet))),
+        ("invert_y", Some((d.y_ters as u8).to_string())),
+        ("wheel_invert", Some((d.tekerlek_ters as u8).to_string())),
+        ("vehicle_auto_center", Some((d.arac_ortala as u8).to_string())),
     ];
+    let metin_eski = eski.as_ref().map(|b| String::from_utf8_lossy(b).into_owned());
+    let satirda = |k: &str| {
+        metin_eski.as_deref().map_or(false, |m| {
+            m.lines().any(|l| l.split(['#', ';']).next().unwrap_or("").split_once('=').map_or(false, |(a, _)| a.trim().eq_ignore_ascii_case(k)))
+        })
+    };
+    // larp varsayılanı kapalı: açıksa ya da dosyada zaten varsa yazılır
+    if d.klavye_surus || satirda("keyboard_driving") {
+        ayar.push(("keyboard_driving", Some((d.klavye_surus as u8).to_string())));
+    }
     for (i, t) in TUSLAR.iter().enumerate() {
-        ayar.push((t.0, d.tuslar.get(i).cloned().unwrap_or_else(|| t.1.to_string())));
+        let v = d.tuslar.get(i).cloned().unwrap_or_else(|| t.1.to_string());
+        let deger = if yalniz_gimzzy(t.0) || tus_ayni(&v, t.1) { None } else { Some(v) };
+        ayar.push((t.0, deger));
     }
     // larp 1.1.12 UTF-8 olmayan dosyayı da okur: bozmadan, kayıplı çevirerek oku
-    let metin = match &eski {
-        Some(b) => String::from_utf8_lossy(b).into_owned(),
-        None => "# Mouse & Keyboard controls for larp (editable live via F10 -> Controls)".to_string(),
-    };
+    let metin = metin_eski.unwrap_or_else(|| "# Mouse & Keyboard controls for larp (editable live via F10 -> Controls)".to_string());
     let mut satir: Vec<Option<String>> = metin.lines().map(|s| Some(s.to_string())).collect();
     let mut yazildi = vec![false; ayar.len()];
     for s in satir.iter_mut() {
         let Some(l) = s.as_deref() else { continue };
         let t = l.split(['#', ';']).next().unwrap_or("").trim();
-        let Some((k, _)) = t.split_once('=') else { continue };
+        let Some((k, v)) = t.split_once('=') else { continue };
         let Some(i) = ayar.iter().position(|a| a.0.eq_ignore_ascii_case(k.trim())) else { continue };
+        // Gimzzy tuşu: Rampa'nın eski yazdığı varsayılanı sil, elle başka bir şey yazılmışsa koru
+        if yalniz_gimzzy(ayar[i].0) {
+            let vars = TUSLAR.iter().find(|x| x.0 == ayar[i].0).map_or("", |x| x.1);
+            if !tus_ayni(v, vars) {
+                continue;
+            }
+        }
         // aynı anahtar ikinci kez: tek satır kalsın
-        *s = (!yazildi[i]).then(|| format!("{} = {}", ayar[i].0, ayar[i].1));
+        *s = match (&ayar[i].1, yazildi[i]) {
+            (Some(deger), false) => Some(format!("{} = {}", ayar[i].0, deger)),
+            _ => None,
+        };
         yazildi[i] = true;
     }
     let mut m: Vec<String> = satir.into_iter().flatten().collect();
-    m.extend(ayar.iter().zip(&yazildi).filter(|(_, y)| !**y).map(|(a, _)| format!("{} = {}", a.0, a.1)));
+    m.extend(ayar.iter().zip(&yazildi).filter(|(_, y)| !**y).filter_map(|(a, _)| a.1.as_ref().map(|v| format!("{} = {}", a.0, v))));
     let mut out = m.join("\r\n");
     out.push_str("\r\n");
     fs::write(yol, out)
@@ -572,7 +610,8 @@ mod test {
         assert_eq!(oku(&d), y);
         assert!(d.join("controls.ini.rampa-yedek").exists());
         let m = fs::read_to_string(d.join("controls.ini")).unwrap();
-        assert!(m.contains("sensitivity = 1.25\r\n") && m.contains("move_up = I\r\n") && m.contains("aim_key = Z\r\n"));
+        assert!(m.contains("sensitivity = 1.25\r\n") && m.contains("move_up = I\r\n"));
+        assert!(!m.contains("aim_key") && !m.contains("look_") && !m.contains("keyboard_driving"), "varsayılan tuş yazılmaz:\n{m}");
         // larp 1.1.12 F10'un yazdığı yeni anahtarlar korunur, Rampa'nınkiler yerinde güncellenir
         fs::write(d.join("controls.ini"), "# F10\r\nprofile = classic\r\nsensitivity = 2.00\r\nhorn = G\r\nwalk = Alt\r\nads_sensitivity = 0.50\r\nmove_up = W\r\nmove_up = W\r\n").unwrap();
         let mut y = oku(&d);
@@ -583,8 +622,36 @@ mod test {
             assert!(m.contains(s), "{s:?} yok:\n{m}");
         }
         assert_eq!(m.matches("move_up").count(), 1);
-        assert!(m.contains("move_up = I\r\n") && m.contains("dpad_right = RIGHT\r\n"));
+        assert!(m.contains("move_up = I\r\n") && !m.contains("dpad_right"));
         assert!(m.find("profile").unwrap() < m.find("move_up").unwrap(), "yerinde güncellenir");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn eski_rampa_tam_listesi_temizlenir_profil_kalir() {
+        let d = std::env::temp_dir().join(format!("rampa-tus-temiz-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        // eski Rampa: profile = modern + 29 tuşun hepsi (look_* dahil)
+        let mut eski = String::from("sensitivity = 3.00\nvehicle_auto_center = 0\nprofile = modern\n");
+        for t in TUSLAR {
+            eski += &format!("{} = {}\n", t.0, t.1);
+        }
+        eski += "look_up = U\n";
+        fs::write(d.join("controls.ini"), &eski).unwrap();
+        let mut y = oku(&d);
+        assert!(!y.arac_ortala);
+        y.klavye_surus = true;
+        yaz(&d, &y).unwrap();
+        let m = fs::read_to_string(d.join("controls.ini")).unwrap();
+        assert!(m.contains("profile = modern") && m.contains("keyboard_driving = 1") && m.contains("vehicle_auto_center = 0"));
+        assert!(!m.contains("move_up") && !m.contains("look_left") && !m.contains("menu ="), "varsayılan tuşlar kalktı:\n{m}");
+        assert!(m.contains("look_up = U"), "elle yazılmış Gimzzy tuşu korunur");
+        assert!(oku(&d).klavye_surus);
+        // kapatınca satır 0 olur (dosyada vardı)
+        y.klavye_surus = false;
+        yaz(&d, &y).unwrap();
+        assert!(fs::read_to_string(d.join("controls.ini")).unwrap().contains("keyboard_driving = 0"));
         let _ = fs::remove_dir_all(d);
     }
 

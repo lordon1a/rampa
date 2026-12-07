@@ -1,13 +1,24 @@
 # Rampa — STATUS
 
-## v0.5.5 (07.12) — Discord: "Rampa'dan girince çevre yüklenmiyor" + "larp hata paketini oluşturamadı"
-- **Çevre (`src/grafik.rs` `eski_elle_temizle`, `src/main.rs` Oyna)**: v0.3.13'e kadar hazır ayarlar [untested]'a elle
-  düşük değerler yazıyordu (`lod_scale = 0.25`, `small_cull_threshold = 4` …); sonradan yazılmıyor ama eski dosyalarda
-  kalıyordu. Oyna'da bir kez (iz: `settings.ini.rampa-eski-temiz`) bu 18 anahtar oyunun kendi değerine ("default") döner;
-  sonra F10'dan verilen değere dokunulmaz. Hazır ayarın larp kalite seçenekleri korunur. Test eklendi.
-- **Hata paketi (`src/bakim.rs` `hata_paketi`)**: Gimzzy gibi eski tabanlarda `larp zip-logs` yok/başarısız → Rampa
-  paketi kendisi yapar (loglar son 2 MB, options/controls/settings.ini, kullanıcı yolu maskeli). Yalnız bu basışta
-  yapılan larp zip'i kabul edilir. Test eklendi.
+## v0.5.6 (07.12) — Yiğit: Modlar öne + renkli, YENİ rozetleri, yılbaşı teması, controls.ini, +18 sekmesi
+- **Modlar sekmesi** Oyna'nın hemen yanında, pembe-turuncu kapsül + ışıldayan yıldız (`ui/app.slint` `Nav renkli`).
+- **YENİ rozetleri (`src/yenilik.rs`)**: görülmemiş sekme ve mod kartlarında "YENİ"; rampa.ini `gorulen`. Katalogdaki
+  her yeni mod kendiliğinden YENİ olur; Modlar açılınca görülmüş sayılır (rozet o açılışta durur). İlk kurulumda hiçbir
+  şey YENİ değil; eski kullanıcıda yalnız Modlar sekmesi + OptiScaler + DelusionFix.
+- **Yılbaşı teması**: 1 Aralık–10 Ocak kendiliğinden (rampa.ini `tema = oto|yilbasi|normal`). Kış sahnesi
+  `ui/img/sahne_yilbasi.png` (`araclar/sahne_yilbasi.py`: palmiye/çatı/dağ karı, ışık dizileri, neon çam, kuzey ışığı)
+  + Slint'te yağan kar. İlk deneme (ampul dizisi + Noel şapkası) Yiğit'e "kötü" geldi, kaldırıldı.
+- **controls.ini (`src/tus.rs`)**: yalnız larp varsayılanından farklı tuşlar yazılır, varsayılana eşit satırlar ve
+  Gimzzy'ye özgü look_* (resmi larp'ta anlamsız) silinir, `profile` satırına dokunulmaz → F10 profili Modern kalır.
+  Tuşlar sayfasına **Klavye ile sürüş** (`keyboard_driving`).
+- **+18 sekmesi (`src/yetiskin.rs`)**: Modlar'da kilitli "+18" hapı, yaş onayı rampa.ini `yetiskin = 1`; "Tümü"de görünmez.
+  Mandy Nude Mod + Lucia Nude Mod 2.0 (MIT; Python betikleri 07.12 okunup incelendi: ağ yok) Rust'a taşındı: Python/7-Zip
+  gerekmez. Manifestler `veri/yetiskin/` (yalnız konum + SHA-256). Yedek yazarların klasörüne, yazarların biçiminde
+  (`.MandyMod\`, `.LuciaBikiniBare\`). Kanıt: gerçek packs.rpf'te salt okunur kuru çalıştırma (Lucia 37/37, Mandy sığdı)
+  + seyrek kopyada kur → ikinci kur → kaldır → stok (ikisi de). Mandy kapağı Yiğit'in verdiği görselden (`mod_mandy.png`).
+- Kanıtlanmamış: gerçek oyunda yamaların görüntüsü (oyunda denenmedi); Lucia baytları yazarınkiyle aynı değil
+  (miniz ≠ zlib), içerik doğrulandı, yazarın Status.bat'i "unknown" der ama Uninstall.bat'i geri alır.
+- WASD: Yiğit "sonra ben diyince" dedi, park.
 
 ## v0.5.4 (07.12) — Discord (Birlo): "F10'dan grafik ayarı değişmiyor"
 - **Kök sebep (larp 1.2.3 kaynağı, `crates/larp-hle/src/settings.rs` `env()`)**: ortam değişkeniyle verilen ayarı

@@ -1,0 +1,830 @@
+{
+ "name": "Mandy Nude Mod",
+ "game": "GTA VI (Xbox Series) 1.0.2.1, packs.rpf",
+ "note": "Offsets and hashes only, no game data. Edits only Mandy's own appearance catalogue.",
+ "region_offset": 59236352,
+ "region_length": 45056,
+ "region_stock_sha256": "ad1fcd98375cd87d252a75010dead61bb1998b2b39e6b194fdff6d70db2afc7c",
+ "inflated_length": 132752,
+ "inflated_stock_sha256": "c7e95f17d0791797c0d9aa13592b59e25c5015c07ab1b52bd6d9f3d2d11f3a5b",
+ "replacements": {
+  "hidden": [
+   "1a49a1c5bb7da0a2",
+   "1e29578a23d839f3",
+   "700be8f29f49a005",
+   "62af335189c5eebe"
+  ],
+  "nipples": [
+   "5e93d79dd2eb4a62",
+   "d7071f8ba24e3738",
+   "9d337dabca636906",
+   "79a6a00eabdb393e"
+  ],
+  "genitals": [
+   "f21ae6366b0184a8",
+   "02c1b0930d8c1f3f",
+   "5091e86de6196bc3",
+   "65208491df9004ae"
+  ]
+ },
+ "edits": [
+  {
+   "at": 6360,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 6544,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 6728,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 6912,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 7096,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 7280,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 7464,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 7648,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 7832,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 8016,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 8200,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 8384,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 9488,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 9672,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 9856,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10040,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10224,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10408,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10592,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10776,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 10960,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 11144,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 11328,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 11512,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 11696,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 11880,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 12064,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 12248,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 12432,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 12616,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 12800,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 12984,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 13168,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 13352,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 13536,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 13720,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 13904,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 14088,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 14272,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 14456,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 14640,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 14824,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 15008,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 15192,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 19976,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 20160,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 20344,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 29728,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 29912,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 30096,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 30280,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 30464,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 30648,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 30832,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31016,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31200,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31384,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31568,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31752,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 31936,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 32120,
+   "count": 4,
+   "group": "bottoms",
+   "replace": "genitals"
+  },
+  {
+   "at": 32304,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 32488,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 32672,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 32856,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 33040,
+   "count": 4,
+   "group": "underwear",
+   "replace": "genitals"
+  },
+  {
+   "at": 34512,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 34696,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 34880,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35064,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35248,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35432,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35616,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35800,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 35984,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 36168,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 36352,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 36536,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 36720,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 36904,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 37088,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 37272,
+   "count": 4,
+   "group": "shoes",
+   "replace": "hidden"
+  },
+  {
+   "at": 38744,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 38928,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 39112,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 39296,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 39480,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 39664,
+   "count": 4,
+   "group": "underwear",
+   "replace": "nipples"
+  },
+  {
+   "at": 39848,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40032,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40216,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40400,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40584,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40768,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 40952,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 41136,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 41320,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 41504,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 41688,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 41872,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 42056,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 42240,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 42424,
+   "count": 4,
+   "group": "tops",
+   "replace": "nipples"
+  },
+  {
+   "at": 104104,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104120,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104136,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104152,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104168,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104184,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104200,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104216,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104232,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104248,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104264,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104280,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104296,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104312,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104328,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104344,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104360,
+   "count": 1,
+   "group": "underwear",
+   "replace": "hidden"
+  },
+  {
+   "at": 104376,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104392,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104408,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104424,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104440,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104456,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104472,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104488,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104504,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104520,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104536,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104552,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  },
+  {
+   "at": 104568,
+   "count": 1,
+   "group": "tops",
+   "replace": "hidden"
+  }
+ ]
+}

@@ -25,6 +25,8 @@ mod tahmin;
 mod takilma;
 mod tus;
 mod yama;
+mod yenilik;
+mod yetiskin;
 
 use ayar::{Ayar, Port};
 use larp::Paket;
@@ -180,6 +182,10 @@ struct Durum {
     mod_mesaj: std::collections::HashMap<String, (String, bool)>,
     mod_filtre: i32,
     mod_sorgulandi: bool,
+    /// bu açılışta "YENİ" rozetli olanlar (yenilik::kur)
+    yeni: std::collections::BTreeSet<String>,
+    /// +18 yamalarının packs.rpf'teki hâli (yetiskin_tazele doldurur)
+    yetiskin_hal: std::collections::HashMap<&'static str, Option<yetiskin::Hal>>,
     /// bu oyunda sıradaki en yüksek shader sayısı (ilk açılışta toplam yerine)
     derleme_tepe: u32,
     /// paket seçme penceresindeki adaylar
@@ -378,6 +384,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             1 => t.kategori != 3,
             2 => t.kategori == 3,
             3 => md.kurulu,
+            4 => false,
             _ => true,
         };
         if !gorun {
@@ -425,7 +432,12 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             mesaj: mesaj.into(),
             mesaj_hata,
             cakisma: md.cakisma.into(),
+            yeni: d.yeni.contains(&format!("mod.{}", t.id)),
         });
+    }
+
+    if d.mod_filtre == 4 && d.ayar.yetiskin {
+        liste.extend(yetiskin_kartlar(d));
     }
 
     // FPS modları kurulu sayısını da toplam "Kurulu (N)" rozetine ekle
@@ -443,6 +455,123 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
 
     ui.set_topluluk_modlar(model(liste));
     ui.set_mod_kurulu_sayi(kurulu_toplam);
+}
+
+// ---------------------------------------------------------------- +18 (yetiskin.rs)
+
+fn yetiskin_arsiv(d: &Durum) -> Option<PathBuf> {
+    d.paket.as_ref().and_then(|p| p.oyun_dir()).and_then(|o| yetiskin::arsiv(&o))
+}
+
+/// packs.rpf'teki hâli iş parçacığında okur (Lucia 37 bölge, birkaç MB): arayüz donmasın.
+fn yetiskin_tazele(ui: &AppWindow) {
+    let Some(arsiv) = yetiskin_arsiv(&durum().borrow()) else { return };
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let hal: Vec<(&'static str, yetiskin::Hal)> = yetiskin::HEPSI.iter().map(|&y| (y.id(), yetiskin::hal(y, &arsiv))).collect();
+        ana(&z, move |ui| {
+            let d = durum();
+            let mut dd = d.borrow_mut();
+            for (id, h) in hal {
+                dd.yetiskin_hal.insert(id, Some(h));
+            }
+            modlar_yaz(&ui, &dd);
+        });
+    });
+}
+
+fn yetiskin_kartlar(d: &Durum) -> Vec<ToplulukMod> {
+    use yetiskin::{Hal, Yama};
+    let ing = dil::en();
+    let arsiv = yetiskin_arsiv(d);
+    yetiskin::HEPSI
+        .iter()
+        .map(|&y| {
+            let hal = d.yetiskin_hal.get(y.id()).copied().flatten();
+            let (ad, yazar, aciklama) = match y {
+                Yama::Mandy => ("Mandy Nude Mod", "SloppyBro",
+                    if ing { "Changes only Mandy's appearance catalogue: her clothes become bare skin with her own textures. No mesh is touched, nobody else changes." }
+                    else { "Yalnız Mandy'nin görünüm kataloğunu değiştirir: kıyafetleri kendi ten dokusuyla çıplak olur. Hiçbir modele dokunmaz, başka karakter değişmez." }),
+                Yama::Lucia => ("Lucia Nude Mod 2.0", "Doinkerz",
+                    if ing { "Lucia is bare while she wears the leopard ribbon-tie bikini and the thong bottoms. Everything else renders normally." }
+                    else { "Lucia leopar desenli bağcıklı bikiniyi ve tangayı giydiğinde çıplak görünür. Diğer her şey normal çizilir." }),
+            };
+            let uyari = if ing {
+                "Patches the game's packs.rpf in place (1.0.2.1 only): the original bytes are backed up, Remove puts them back. It applies to every port using this game folder."
+            } else {
+                "Oyunun packs.rpf dosyasını yerinde yamalar (yalnız 1.0.2.1): aslı yedeklenir, Kaldır geri koyar. Bu oyun klasörünü kullanan tüm portlarda geçerli olur."
+            };
+            let cakisma = match (&arsiv, hal) {
+                (None, _) => t!("Oyun klasöründe packs.rpf bulunamadı: Oyna sayfasından oyun klasörünü seç.", "packs.rpf not found in the game folder: pick the game folder on the Play page."),
+                (_, Some(Hal::Bilinmiyor)) => t!("Arşivde tanınmayan baytlar var (başka build ya da başka bir mod): kurulmaz.", "The archive has unrecognised bytes (another build or another mod): won't install."),
+                _ => String::new(),
+            };
+            let (mesaj, mesaj_hata) = d.mod_mesaj.get(y.id()).cloned().unwrap_or_default();
+            ToplulukMod {
+                id: y.id().into(),
+                kapak_no: if y == Yama::Mandy { 7 } else { 6 },
+                ad: ad.into(),
+                yazar: yazar.into(),
+                lisans: "MIT".into(),
+                tus: "18+".into(),
+                kategori: 4,
+                renk: mod_renk("#ff4d7a"),
+                simge: "M12 21 C7 17 3 14 3 9.5 A4.5 4.5 0 0 1 12 7 A4.5 4.5 0 0 1 21 9.5 C21 14 17 17 12 21 Z".into(),
+                aciklama: aciklama.into(),
+                uyari: uyari.into(),
+                kurulu: matches!(hal, Some(Hal::Kurulu | Hal::Kismen)),
+                pasif: false,
+                ayar_var: false,
+                surum: String::new().into(),
+                son: String::new().into(),
+                guncelleme: false,
+                suruyor: d.mod_suruyor.contains_key(y.id()),
+                ilerleme: 0.5,
+                mesaj: mesaj.into(),
+                mesaj_hata,
+                cakisma: cakisma.into(),
+                yeni: false,
+            }
+        })
+        .collect()
+}
+
+fn yetiskin_isle(ui: &AppWindow, y: yetiskin::Yama, kur: bool) {
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    if dd.mod_suruyor.contains_key(y.id()) {
+        return;
+    }
+    let hata = if larp_acik() {
+        Some(t!("Oyun açıkken arşive dokunmuyorum. Kapatınca tekrar bas.", "Not touching the archive while the game runs. Close it and press again."))
+    } else if yetiskin_arsiv(&dd).is_none() {
+        Some(t!("Oyun klasöründe packs.rpf bulunamadı.", "packs.rpf not found in the game folder."))
+    } else {
+        None
+    };
+    if let Some(h) = hata {
+        dd.mod_mesaj.insert(y.id().into(), (h, true));
+        modlar_yaz(ui, &dd);
+        return;
+    }
+    let arsiv = yetiskin_arsiv(&dd).expect("yukarıda bakıldı");
+    dd.mod_suruyor.insert(y.id().into(), 0.5);
+    dd.mod_mesaj.insert(y.id().into(), (if kur { t!("Yamalanıyor, aslı yedekleniyor…", "Patching, backing up the original…") } else { t!("Aslına döndürülüyor…", "Restoring the original…") }, false));
+    modlar_yaz(ui, &dd);
+    drop(dd);
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let sonuc = if kur { yetiskin::kur(y, &arsiv) } else { yetiskin::kaldir(y, &arsiv) };
+        let hal = yetiskin::hal(y, &arsiv);
+        ana(&z, move |ui| {
+            let d = durum();
+            let mut dd = d.borrow_mut();
+            dd.mod_suruyor.remove(y.id());
+            dd.yetiskin_hal.insert(y.id(), Some(hal));
+            dd.mod_mesaj.insert(y.id().into(), match sonuc { Ok(m) => (m, false), Err(e) => (e, true) });
+            modlar_yaz(&ui, &dd);
+        });
+    });
 }
 
 fn mod_surumleri_sorgula(ui: &AppWindow) {
@@ -471,6 +600,9 @@ fn mod_surumleri_sorgula(ui: &AppWindow) {
 }
 
 fn topluluk_mod_kur(ui: &AppWindow, id: String) {
+    if let Some(y) = yetiskin::Yama::bul(&id) {
+        return yetiskin_isle(ui, y, true);
+    }
     let Some(t) = modlar::bul(&id) else { return };
     let d = durum();
     let (hedef, on_surum) = {
@@ -609,6 +741,9 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
 }
 
 fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
+    if let Some(y) = yetiskin::Yama::bul(&id) {
+        return yetiskin_isle(ui, y, false);
+    }
     let Some(t) = modlar::bul(&id) else { return };
     let d = durum();
     let mut dd = d.borrow_mut();
@@ -1117,6 +1252,7 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_y_ters(d.tus.y_ters);
     ui.set_tekerlek_ters(d.tus.tekerlek_ters);
     ui.set_arac_ortala(d.tus.arac_ortala);
+    ui.set_klavye_surus(d.tus.klavye_surus);
     let cak = tus::cakisma(&d.tus);
     let satirlar: Vec<TusSatir> = tus::TUSLAR
         .iter()
@@ -3051,7 +3187,11 @@ fn main() -> Result<(), slint::PlatformError> {
         unsafe { SetErrorMode(0x0001 | 0x0002 | 0x8000) };
     }
     guncelle::eskiyi_temizle();
-    let ayar = Ayar::oku();
+    let mut ayar = Ayar::oku();
+    let (yeni, yeni_yaz) = yenilik::kur(&mut ayar);
+    if yeni_yaz {
+        ayar.yaz();
+    }
     // dil: RAMPA_TEST_DIL (ekran görüntüsü) > rampa.ini > sistem dili
     let ingilizce = match std::env::var("RAMPA_TEST_DIL").as_deref() {
         Ok("en") => true,
@@ -3061,6 +3201,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     dil::ayarla(ingilizce);
     ui.set_ingilizce(ingilizce);
+    ui.set_yilbasi(yenilik::yilbasi(&ayar));
+    ui.set_yeni_modlar(yenilik::sekme_yeni(&ayar, "modlar"));
+    ui.set_yetiskin_onay(ayar.yetiskin);
     let paket = paket_bul(&ayar);
     let tus = paket.as_ref().map(|p| tus::oku(&p.dir)).unwrap_or_default();
     // Rampa dışında oynanmış son oturum da geçmişe girsin
@@ -3098,6 +3241,8 @@ fn main() -> Result<(), slint::PlatformError> {
         mod_mesaj: std::collections::HashMap::new(),
         mod_filtre: 0,
         mod_sorgulandi: false,
+        yeni,
+        yetiskin_hal: std::collections::HashMap::new(),
         derleme_tepe: 0,
         adaylar: Vec::new(),
         kayit_yollar: Vec::new(),
@@ -3343,6 +3488,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 helix_yaz(&ui, &dd);
                 modlar_yaz(&ui, &dd);
                 drop(dd);
+                {
+                    let mut dd = d.borrow_mut();
+                    if yenilik::modlar_goruldu(&mut dd.ayar) {
+                        dd.ayar.yaz();
+                    }
+                }
+                ui.set_yeni_modlar(false);
                 mod_surumleri_sorgula(&ui);
             }
             7 => yardim_yaz(&ui, &dd),
@@ -3386,6 +3538,7 @@ fn main() -> Result<(), slint::PlatformError> {
             "y" => dd.tus.y_ters = v,
             "tekerlek" => dd.tus.tekerlek_ters = v,
             "arac" => dd.tus.arac_ortala = v,
+            "surus" => dd.tus.klavye_surus = v,
             _ => {}
         }
         ui.set_tus_mesaj("".into());
@@ -3620,13 +3773,31 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut dd = d.borrow_mut();
         dd.mod_filtre = f;
         modlar_yaz(&ui, &dd);
+        drop(dd);
+        if f == 4 {
+            yetiskin_tazele(&ui);
+        }
+    });
+    bagla!(on_yetiskin_onayla, |ui| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.yetiskin = true;
+        dd.ayar.yaz();
+        dd.mod_filtre = 4;
+        ui.set_yetiskin_onay(true);
+        ui.set_mod_filtre(4);
+        modlar_yaz(&ui, &dd);
+        drop(dd);
+        yetiskin_tazele(&ui);
     });
     bagla!(on_mod_kur, |ui, id| { topluluk_mod_kur(&ui, id.to_string()); });
     bagla!(on_mod_kaldir, |ui, id| { topluluk_mod_kaldir(&ui, id.to_string()); });
     bagla!(on_mod_ac_kapa, |ui, id, acik| { topluluk_mod_ac_kapa(&ui, id.to_string(), acik); });
     bagla!(on_mod_ayar_ac, |ui, id| { topluluk_mod_ayar_ac(&ui, id.to_string()); });
     bagla!(on_mod_github, |_ui, id| {
-        if let Some(t) = modlar::bul(id.as_str()) {
+        if let Some(y) = yetiskin::Yama::bul(id.as_str()) {
+            let _ = Command::new("explorer").arg(y.sayfa()).spawn();
+        } else if let Some(t) = modlar::bul(id.as_str()) {
             let _ = Command::new("explorer").arg(format!("https://github.com/{}", t.repo)).spawn();
         }
     });
@@ -3800,6 +3971,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 kose_yuvarla(&ui);
                 ui.set_yuklendi(true);
                 ram_yaz(&ui);
+                // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
+                if let Some(n) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    ui.set_sayfa(n);
+                    ui.invoke_sayfa_acildi(n);
+                }
+                if let Some(f) = std::env::var("RAMPA_TEST_FILTRE").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    ui.set_mod_filtre(f);
+                    ui.invoke_mod_filtre_sec(f);
+                }
                 // ekran görüntüsü için: RAMPA_TEST_KURULUM=1|2|3 kurulum penceresini açık başlatır
                 if let Some(a) = std::env::var("RAMPA_TEST_KURULUM").ok().and_then(|v| v.parse().ok()) {
                     kurulum_ac(&ui, a);
