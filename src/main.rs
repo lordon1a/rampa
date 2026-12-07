@@ -1811,6 +1811,10 @@ fn oyunu_baslat(ui: &AppWindow) {
         if !p.gimzzy() && grafik::deger(&dosya, "frame_rate") == "default" {
             let _ = grafik::yaz(&dosya, &[("picture", "frame_rate", baslat::secenekler(&p.dir).kare_hizi)]);
         }
+        // klavyeyle oynayana larp'ın F10 Kontrol modu "klavye + fare": sanal/hayalet bir kol WASD'yi kapatamasın
+        if !p.gimzzy() {
+            let _ = tus::kontrol_modu_yaz(&dosya, dd.ayar.kol);
+        }
         // Eski Rampa'nın elle yazdığı düşük değerler (lod_scale 0.25 …: çevre yüklenmiyordu) bir kez oyunun kendi değerine
         if grafik::eski_elle_temizle(&dosya) {
             ui.set_bildirim(t!("Eski Rampa'nın yazdığı düşük görüş ayarları oyunun kendi değerine döndü.",

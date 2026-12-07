@@ -1,5 +1,13 @@
 # Rampa — STATUS
 
+## v0.5.8 (07.12) — WASD yürümüyor (larp)
+- Kök: larp Otomatik kontrol modunda son 300 ms'de herhangi bir XInput kol (sanal/hayalet: ViGEm, Steam) kıpırdadıysa
+  klavyeyi oyuna vermez (`PadActivity::maps_keys`); WASD ölü, fare kamerası (ayrı kanca) çalışır.
+- Düzeltme: klavye seçen larp oyuncusu için başlatırken `data/7952987A/menu_style.ini`'ye `controls = mnk` (`tus::kontrol_modu_yaz`).
+  `larp run` bunu `LARP_CONTROLS=mnk` yapar (run.rs `menu_choices`); kol yine çalışır, F10'da değiştirilebilir kalır.
+  Kol seçene Rampa'nın yazdığı `mnk` kalkar; kullanıcının F10'da seçtiği başka değere dokunulmaz. Gimzzy'de yok.
+- Kanıtlanmadı: oyun içinde hayalet kolla WASD denemesi (Yiğit'in makinesinde oyun açılınca).
+
 ## v0.5.7 (07.12) — görsel denetim düzeltmesi
 - Oyna'daki hazır ayar çiplerinde uzun ad ("Performance") kesilmiyor (9 harften uzunsa 9,5 px).
 - `RAMPA_TEST_YAS=1`: +18 yaş onayı penceresi açık başlar (ekran görüntüsü için). Pencere TR'de denetlendi.

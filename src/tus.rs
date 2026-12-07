@@ -287,6 +287,35 @@ pub fn yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
     Ok(())
 }
 
+/// larp'ın F10 "Kontrol modu" (`menu_style.ini` `controls`, settings.ini'nin yanında). Otomatikte larp, son
+/// 300 ms'de herhangi bir kol (sanal/hayalet kol da: ViGEm, Steam) kıpırdadıysa klavyeyi oyuna vermez; WASD
+/// yürümez, fare kamerası çalışır. Klavye seçene `mnk` yazılır (kol yine çalışır), kol seçende Rampa'nın
+/// yazdığı `mnk` kalkar. Kullanıcının F10'da kendi seçtiği başka bir değere dokunulmaz. Ortam değişkeni değil:
+/// o F10'da kilitlerdi. Değiştiyse true.
+pub fn kontrol_modu_yaz(settings: &Path, kol: bool) -> std::io::Result<bool> {
+    let menu = settings.with_file_name("menu_style.ini");
+    let metin = fs::read_to_string(&menu).unwrap_or_default();
+    let anahtar_mi = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("controls"));
+    let mevcut = metin.lines().find(|l| anahtar_mi(l)).and_then(|l| l.split_once('=')).map(|(_, v)| v.trim().to_ascii_lowercase());
+    let yeni = match (kol, mevcut.as_deref()) {
+        (false, None | Some("")) => {
+            let mut m = metin.clone();
+            if !m.is_empty() && !m.ends_with('\n') {
+                m.push_str("\r\n");
+            }
+            m.push_str("controls = mnk\r\n");
+            m
+        }
+        (true, Some("mnk")) => metin.lines().filter(|l| !anahtar_mi(l)).map(|l| format!("{l}\r\n")).collect(),
+        _ => return Ok(false),
+    };
+    if let Some(d) = menu.parent() {
+        fs::create_dir_all(d)?;
+    }
+    fs::write(&menu, yeni)?;
+    Ok(true)
+}
+
 /// Gimzzy `bin\bindings.ini` dosyasında Sağ ok (`DpadRight`) veya sağ analog çubuk
 /// (`LookUp`/`LookDown`/`LookLeft`/`LookRight`) bağları eksikse true döner.
 pub fn gimzzy_eksik_baglar_var(paket_dir: &Path) -> bool {
@@ -749,5 +778,23 @@ MenuMouse = 0
         assert_eq!(cakisma(&d), None, "larp varsayılanında çakışma yok");
         d.tuslar[1] = "W".into();
         assert_eq!(cakisma(&d), Some((0, 1)));
+    }
+
+    #[test]
+    fn kontrol_modu_klavyede_mnk_kolda_kalkar() {
+        let d = std::env::temp_dir().join(format!("rampa-kontrol-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let ayar = d.join("7952987A").join("settings.ini");
+        let menu = ayar.with_file_name("menu_style.ini");
+        assert!(kontrol_modu_yaz(&ayar, false).unwrap());
+        assert!(fs::read_to_string(&menu).unwrap().contains("controls = mnk"));
+        assert!(!kontrol_modu_yaz(&ayar, false).unwrap(), "ikinci kez değişmez");
+        fs::write(&menu, "prompts = keys\r\ncontrols = mnk\r\n").unwrap();
+        assert!(kontrol_modu_yaz(&ayar, true).unwrap());
+        let m = fs::read_to_string(&menu).unwrap();
+        assert!(m.contains("prompts = keys") && !m.contains("controls"), "kolda Rampa'nın mnk'si kalkar: {m}");
+        fs::write(&menu, "controls = pad\r\n").unwrap();
+        assert!(!kontrol_modu_yaz(&ayar, false).unwrap(), "kullanıcının F10 seçimi korunur");
+        let _ = fs::remove_dir_all(d);
     }
 }
