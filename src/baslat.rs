@@ -104,10 +104,10 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     ];
     v.extend(crate::secenek::ortam(a));
     // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz
-    if p.gimzzy() && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
+    if p.gimzzy_tabani() && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
         v.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
     }
-    if p.gimzzy() {
+    if p.gimzzy_tabani() {
         return gimzzy_ortam(p, s, v);
     }
     // larp 1.1.10'dan beri 1:1 varsayılan: kapatmak için açıkça "stick" verilir
@@ -652,6 +652,22 @@ mod test {
         let ilk = derleme_metinden("x pipelines: those of the title's creations in earlier runs are queued listed=0 queued=0 warm=All
 ", son).unwrap();
         assert!(ilk.ilk && ilk.toplam == ilk.kalan);
+    }
+
+    #[test]
+    fn gimzzy_yeniden_derlemesi_tuslarini_alir() {
+        // KeyboardFix+Stability: COPYRIGHT-GIMZZY.txt yok, CHANGES.txt "GIMZZY larp 3.0.0"; exe Gimzzy'nin.
+        // LARP_MNK_BINDINGS verilmezse klavye/fare çalışmaz (07.12, Yiğit). Kayıt yeri pakette kalır.
+        let (d, p) = paket("gimzzy-kbfix");
+        fs::write(d.join("CHANGES.txt"), "\u{feff}GIMZZY larp 3.0.0 - CHANGES (2026-12-07)\n").unwrap();
+        fs::write(d.join("options.ini"), "frame_rate = 60\nkeyboard = on\n").unwrap();
+        assert!(!p.gimzzy() && p.gimzzy_tabani());
+        assert_eq!(p.data_dir(), d.join("data"), "kayıtlar yerinde kalır");
+        let o = larp_ortam(&p, &Ayar::default(), &secenekler(&d));
+        let bul = |k: &str| o.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+        assert_eq!(bul("LARP_MNK_BINDINGS"), Some(d.join("bin").join("bindings.ini").display().to_string()));
+        assert_eq!(bul("LARP_DATA_DIR"), Some(d.join("data").display().to_string()));
+        assert!(bul("LARP_MOUSE_CAMERA").is_none() && bul("LARP_TRAINER").is_none());
     }
 
     #[test]

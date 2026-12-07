@@ -82,6 +82,13 @@ impl Paket {
         self.dir.join("COPYRIGHT-GIMZZY.txt").is_file()
     }
 
+    /// Gimzzy'nin exe'si ve launch.ps1'i: COPYRIGHT-GIMZZY.txt'li paket ya da CHANGES.txt'i "GIMZZY" diye başlayan
+    /// yeniden derleme (KeyboardFix+Stability). Bunlar klavye/fareyi yalnız LARP_MNK_BINDINGS ile alır; kayıt ve
+    /// önbellek yeri yine gimzzy()'ye göre (yeniden derlemelerde paketin içinde) kalır.
+    pub fn gimzzy_tabani(&self) -> bool {
+        self.gimzzy() || self.surum().starts_with("Gimzzy ")
+    }
+
     /// %APPDATA%\GimzzyLarp (testte RAMPA_GIMZZY_EV).
     pub fn gimzzy_ev() -> Option<PathBuf> {
         std::env::var_os("RAMPA_GIMZZY_EV")

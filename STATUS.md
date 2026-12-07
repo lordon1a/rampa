@@ -1,5 +1,13 @@
 # Rampa — STATUS
 
+## v0.5.11 (07.12) — Gimzzy yeniden derlemesi (KeyboardFix) tuşlarını alır
+- Kök: COPYRIGHT-GIMZZY.txt'siz Gimzzy exe'sine Rampa resmi larp ortamı veriyordu → LARP_MNK_BINDINGS yok → fare dönmüyor, Tab harita, tuşlar ham. Yeni Paket::gimzzy_tabani() (CHANGES.txt "GIMZZY") ortamı gimzzy_ortam'dan verir; kayıt/önbellek yeri değişmez. Test: gimzzy_yeniden_derlemesi_tuslarini_alir.
+
+## v0.5.10 yayında (07.12 ~16:20) — sha256 2ca53acf… indirilenle aynı
+- Kanıtlı kök: eski Rampa 15:19'da KeyboardFix'e resmi larp v1.2.3 kurdu (larp.exe 17,4 MB resmi hash, shader-replace ~150 dosya). Yeni exe ayrı blob klasörü kullandığından 83 bin pipeline baştan derlendi.
+- Yiğit'in paketi zip'ten geri yüklendi (160 dosya, larp.exe d3503674… Gimzzy); eskiler *.resmi-1519 yedeğinde. data/cache/logs/controls/options/bindings/RTX40MFG-UI dokunulmadı.
+- Kanıtlanmamış: geri yüklenen exe eski `blobs` önbelleğini kullanıp derlemeyi atlıyor mu — sonraki açılışta play.log.err "being made" sayısına bak.
+
 ## v0.5.10 (07.12) — Yiğit: "Gimzzy açınca larp v1.2.3 gözüküyor"
 - KeyboardFix+Stability (Gimzzy 3.0.0 yeniden derlemesi) COPYRIGHT-GIMZZY.txt taşımıyor; BUILD.txt tabanın sürümünü
   ("LARP v1.2.3") söylüyor. `Paket::surum` artık CHANGES.txt ilk satırı "GIMZZY …" ise "Gimzzy 3.0.0" der

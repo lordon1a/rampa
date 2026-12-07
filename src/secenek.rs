@@ -131,7 +131,7 @@ pub fn bul(id: &str) -> Option<&'static Ek> {
 
 /// Bu pakette görünen satırlar.
 pub fn gorunen(p: &Paket) -> impl Iterator<Item = &'static Ek> {
-    let g = p.gimzzy();
+    let g = p.gimzzy_tabani();
     EKLER.iter().filter(move |e| g || !matches!(e.yer, Yer::Gimzzy(_)))
 }
 
