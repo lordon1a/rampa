@@ -1675,6 +1675,11 @@ fn oyunu_baslat(ui: &AppWindow) {
         if !p.gimzzy() && grafik::deger(&dosya, "frame_rate") == "default" {
             let _ = grafik::yaz(&dosya, &[("picture", "frame_rate", baslat::secenekler(&p.dir).kare_hizi)]);
         }
+        // Eski Rampa'nın elle yazdığı düşük değerler (lod_scale 0.25 …: çevre yüklenmiyordu) bir kez oyunun kendi değerine
+        if grafik::eski_elle_temizle(&dosya) {
+            ui.set_bildirim(t!("Eski Rampa'nın yazdığı düşük görüş ayarları oyunun kendi değerine döndü.",
+                               "Old low view-distance values written by an earlier Rampa were set back to the game's own.").into());
+        }
         // ilk açılış (settings.ini yok): bu bilgisayar için önerilen hazır ayar kendiliğinden yazılır,
         // oyun "her şey varsayılan" (Series X kalitesi) ile açılmaz
         if !dosya.exists() && dd.bilgi.is_some() {
@@ -2933,10 +2938,11 @@ fn eski_kurulum_yenile(ui: &AppWindow, ac_pencere: bool) {
 
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
-    let Some((dir, loglar, ortam)) = d.borrow().paket.as_ref().map(|p| {
+    let Some((dir, loglar, ortam, ayar_dosyasi)) = d.borrow().paket.as_ref().map(|p| {
         let o = vec![("LARP_DATA_DIR", p.data_dir()), ("LARP_CACHE_DIR", p.cache_dir())];
-        (p.dir.clone(), p.log_dir(), o)
+        (p.dir.clone(), p.log_dir(), o, p.ayar_dosyasi())
     }) else { return };
+    let basla = std::time::SystemTime::now();
     ui.set_paket_hazirlaniyor(true);
     ui.set_paket_mesaj("".into());
     let z = ui.as_weak();
@@ -2958,20 +2964,27 @@ fn paket_hazirla(ui: &AppWindow) {
             c.creation_flags(larp::CREATE_NO_WINDOW);
         }
         let ok = c.output().map(|o| o.status.success()).unwrap_or(false);
-        let zip = std::fs::read_dir(dir.join("logs")).ok().and_then(|r| {
+        // yalnız bu basışta yapılan zip (eski bir paket "hazır" diye gösterilmesin)
+        let larp_zip = std::fs::read_dir(dir.join("logs")).ok().and_then(|r| {
             r.flatten()
                 .filter(|e| e.path().extension().map_or(false, |x| x.eq_ignore_ascii_case("zip")))
+                .filter(|e| e.metadata().and_then(|m| m.modified()).map_or(false, |t| t + Duration::from_secs(2) >= basla))
                 .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
                 .map(|e| e.path())
         });
+        // larp'ın zip-logs'u yoksa (Gimzzy gibi eski taban) ya da olmadıysa paketi Rampa yapar
+        let sonuc = match larp_zip {
+            Some(z) if ok => Ok(z),
+            _ => bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi),
+        };
         ana(&z, move |ui| {
             ui.set_paket_hazirlaniyor(false);
-            match (ok, zip) {
-                (true, Some(z)) => {
+            match sonuc {
+                Ok(z) => {
                     ui.set_paket_mesaj(t!("Hazır: {}. Klasörü açtım.", "Ready: {}. Opened the folder.", z.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).into());
                     let _ = Command::new("explorer").arg(format!("/select,{}", z.display())).spawn();
                 }
-                _ => ui.set_paket_mesaj(t!("larp hata paketini oluşturamadı.", "larp couldn't make the bug report.").into()),
+                Err(e) => ui.set_paket_mesaj(t!("Hata paketi yapılamadı: {e}", "Couldn't make the bug report: {e}").into()),
             }
         });
     });

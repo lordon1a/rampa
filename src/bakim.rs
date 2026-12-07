@@ -306,6 +306,47 @@ pub fn eski_kurulum_sil(yol: &Path, aktif: Option<&Path>) -> Result<u64, String>
     Ok(boyut)
 }
 
+/// larp'ın `zip-logs`'u yoksa (Gimzzy gibi eski tabanlar) ya da başarısızsa hata paketini Rampa yapar:
+/// loglar (`.log`, `.err`; büyükse son 2 MB), options.ini, controls.ini, settings.ini; kullanıcı adı ve yollar
+/// maskelenir. Zip paketin `logs` klasörüne yazılır, yolu döner.
+pub fn hata_paketi(paket_dir: &Path, log_dir: &Path, ayar_dosyasi: &Path) -> Result<PathBuf, String> {
+    use std::io::Write;
+    const SINIR: usize = 2 << 20;
+    let mut dosyalar: Vec<(String, PathBuf)> = Vec::new();
+    for e in fs::read_dir(log_dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let ad = e.file_name().to_string_lossy().to_string();
+        let uygun = ad.ends_with(".log") || ad.ends_with(".log.err") || ad.ends_with(".err");
+        if p.is_file() && uygun {
+            dosyalar.push((format!("logs/{ad}"), p));
+        }
+    }
+    for ad in ["options.ini", "controls.ini"] {
+        dosyalar.push((ad.to_string(), paket_dir.join(ad)));
+    }
+    dosyalar.push(("data/7952987A/settings.ini".to_string(), ayar_dosyasi.to_path_buf()));
+    dosyalar.retain(|(_, p)| p.is_file());
+    if dosyalar.is_empty() {
+        return Err(t!("Pakete koyacak log bulunamadı: oyunu bir kez aç.", "No logs to pack: start the game once."));
+    }
+    let cikti_dir = paket_dir.join("logs");
+    fs::create_dir_all(&cikti_dir).map_err(|e| e.to_string())?;
+    let zaman = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let zip_yol = cikti_dir.join(format!("rampa-hata-paketi-{zaman}.zip"));
+    let f = fs::File::create(&zip_yol).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipWriter::new(f);
+    let sec = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (ad, p) in &dosyalar {
+        let Ok(b) = fs::read(p) else { continue };
+        let b = if b.len() > SINIR { &b[b.len() - SINIR..] } else { &b[..] };
+        let metin = yol_maskele(&String::from_utf8_lossy(b), None);
+        z.start_file(ad.as_str(), sec).map_err(|e| e.to_string())?;
+        z.write_all(metin.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(zip_yol)
+}
+
 /// Metindeki kullanıcı adını ve kişisel dosya yollarını `<KULLANICI>` / `<OYUN>` ile maskeler.
 pub fn yol_maskele(metin: &str, oyun_dir: Option<&Path>) -> String {
     let mut s = metin.to_string();
@@ -464,6 +505,27 @@ pub fn panoya_kopyala(_metin: &str) -> Result<(), String> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn hata_paketi_larpsiz_yapilir() {
+        let d = std::env::temp_dir().join(format!("rampa-hata-paketi-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("logs")).unwrap();
+        fs::create_dir_all(d.join("data").join("7952987A")).unwrap();
+        let up = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\Users\\Deneme".into());
+        fs::write(d.join("logs").join("play.log"), format!("acildi {up}\\oyun\n")).unwrap();
+        fs::write(d.join("controls.ini"), "sensitivity = 3.00\n").unwrap();
+        let ayar = d.join("data").join("7952987A").join("settings.ini");
+        fs::write(&ayar, "[picture]\nupscaler = dlss\n").unwrap();
+        let z = hata_paketi(&d, &d.join("logs"), &ayar).unwrap();
+        let mut a = zip::ZipArchive::new(fs::File::open(&z).unwrap()).unwrap();
+        let adlar: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
+        assert!(adlar.contains(&"logs/play.log".to_string()) && adlar.contains(&"controls.ini".to_string()));
+        assert!(adlar.contains(&"data/7952987A/settings.ini".to_string()));
+        let mut log = String::new();
+        std::io::Read::read_to_string(&mut a.by_name("logs/play.log").unwrap(), &mut log).unwrap();
+        assert!(!log.contains(&up), "kullanıcı yolu maskelenir");
+    }
 
     #[test]
     fn onbellek_aktarimi_ve_ayni_klasor_korumasi() {

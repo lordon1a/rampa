@@ -107,6 +107,27 @@ const ESKI_ELLE: &[&str] = &[
     "map_msaa", "lens_flares_screen_res_div_exponent", "directional_screen_space_shadow_quality", "world_height_shadow_quality",
 ];
 
+/// Eski Rampa'nın (v0.3.13 ve öncesi) [untested]'a yazdığı elle değerleri bir kez oyunun kendi değerine ("default")
+/// döndürür: lod_scale 0.25 gibi değerler çevrenin yüklenmemesine yol açabiliyordu. Bir kez çalışır (iz dosyası);
+/// sonra F10'dan verilen değerlere dokunulmaz. Döndürür: bir şey değişti mi.
+pub fn eski_elle_temizle(dosya: &Path) -> bool {
+    let iz = dosya.with_extension("ini.rampa-eski-temiz");
+    if iz.exists() || !dosya.is_file() {
+        return false;
+    }
+    let m = fs::read_to_string(dosya).unwrap_or_default();
+    let kv: Vec<(&str, &str, String)> = ESKI_ELLE
+        .iter()
+        .filter(|k| deger_bul(&m, k).is_some_and(|v| v != "default"))
+        .map(|k| ("untested", *k, "default".to_string()))
+        .collect();
+    if !kv.is_empty() && yaz(dosya, &kv).is_err() {
+        return false;
+    }
+    let _ = fs::write(&iz, "Rampa: eski elle değerler oyunun kendi değerine döndü\r\n");
+    !kv.is_empty()
+}
+
 /// Klasik'in ayrıca varsayılana aldığı (hazır ayarın dokunmadığı) ölçekleyici ve kare üretimi anahtarları.
 const KLASIK_EK: &[&str] = &["upscaler", "frame_generation", "frame_generator", "reflex"];
 
@@ -464,6 +485,21 @@ mod test {
     }
 
     const ORNEK: &str = "; baş\r\n[picture]\r\n\r\n; Upscaler. What upscales the picture.\r\n; Values: default, off, dlss, fsr. Takes effect at once.\r\nupscaler = default\r\n\r\n; Gamma. The picture's gamma.\r\n; Values: default, 0 to 3. Takes effect at once.\r\ngamma = default\r\n\r\n[untested]\r\n\r\n; Tree quality. Quality of trees.\r\n; Values: default, low, medium, high, ultra. Takes effect at once.\r\ntree_quality = low\r\n";
+
+    #[test]
+    fn eski_elle_degerler_bir_kez_temizlenir() {
+        let f = gecici("eski");
+        fs::write(&f, "[picture]\r\nupscaler = dlss\r\n\r\n[untested]\r\nlod_scale = 0.25\r\nsmall_cull_threshold = 4\r\ntree_quality = low\r\n").unwrap();
+        assert!(eski_elle_temizle(&f));
+        assert_eq!(deger(&f, "lod_scale"), "default");
+        assert_eq!(deger(&f, "small_cull_threshold"), "default");
+        assert_eq!(deger(&f, "tree_quality"), "low", "hazır ayarın larp seçeneğine dokunulmaz");
+        assert_eq!(deger(&f, "upscaler"), "dlss");
+        // sonra F10'dan verilen değer kalır
+        yaz(&f, &[("untested", "lod_scale", "0.5".into())]).unwrap();
+        assert!(!eski_elle_temizle(&f));
+        assert_eq!(deger(&f, "lod_scale"), "0.5");
+    }
 
     #[test]
     fn klasik_her_seyi_varsayilana_alir() {

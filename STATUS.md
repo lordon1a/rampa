@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.5.5 (07.12) — Discord: "Rampa'dan girince çevre yüklenmiyor" + "larp hata paketini oluşturamadı"
+- **Çevre (`src/grafik.rs` `eski_elle_temizle`, `src/main.rs` Oyna)**: v0.3.13'e kadar hazır ayarlar [untested]'a elle
+  düşük değerler yazıyordu (`lod_scale = 0.25`, `small_cull_threshold = 4` …); sonradan yazılmıyor ama eski dosyalarda
+  kalıyordu. Oyna'da bir kez (iz: `settings.ini.rampa-eski-temiz`) bu 18 anahtar oyunun kendi değerine ("default") döner;
+  sonra F10'dan verilen değere dokunulmaz. Hazır ayarın larp kalite seçenekleri korunur. Test eklendi.
+- **Hata paketi (`src/bakim.rs` `hata_paketi`)**: Gimzzy gibi eski tabanlarda `larp zip-logs` yok/başarısız → Rampa
+  paketi kendisi yapar (loglar son 2 MB, options/controls/settings.ini, kullanıcı yolu maskeli). Yalnız bu basışta
+  yapılan larp zip'i kabul edilir. Test eklendi.
+
 ## v0.5.4 (07.12) — Discord (Birlo): "F10'dan grafik ayarı değişmiyor"
 - **Kök sebep (larp 1.2.3 kaynağı, `crates/larp-hle/src/settings.rs` `env()`)**: ortam değişkeniyle verilen ayarı
   larp F10'da kilitler ("fixed by the environment"). Rampa her açılışta `LARP_FRAME_RATE` veriyordu → kare sınırı
