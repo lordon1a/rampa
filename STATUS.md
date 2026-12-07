@@ -1,5 +1,14 @@
 # Rampa — STATUS
 
+## v0.3.13 (07.12) — Yiğit: kayıt dışa aktarma / zip'ten alma
+- Kayıtlar penceresi: "Dışa aktar (zip)" (kayit::zip_yaz: saves\… → zip, geçici dosya, dosya sayısı zip'ten geri
+  okunup doğrulanır; varsayılan yer Masaüstü, larp-kayit-<tarih>.zip, Gezgin'de seçili açılır) ve "Zip'ten al…"
+  (kayit::zipten_al: %TEMP%'e açar, zip-slip ve 20.000 dosya / 4 GB sınırı, en yeni kaydı aktar ile alır; mevcut
+  kayıt önce yedeklenir). Test: zipe_aktarilir_zipten_alinir (gidiş-dönüş, yedek, ../ girdisi, boş paket).
+- Gimzzy klavye simgeleri: 07.12 07:05 oturumunda da larp'ın prompts kancası hiç log yazmadı (Rampa key_icons=on
+  veriyor). Gimzzy CHANGES: "Fullscreen was played and works. NOTHING ELSE ... HAS BEEN MEASURED". Sorun Gimzzy
+  larp.exe'de; Rampa'dan düzeltilemez. Tuşlar bindings.ini'den çalışır (Y=F, A=Enter, X=Space).
+
 ## v0.3.12 (07.12) — Yiğit: Rapor'da 60 fps'li yerler sayılmasın (build başına fps testi), MFG "0x87", simgeler
 - Rapor/tahmin yalnız açık dünya: rapor::DUNYA_CIZIM = 1500 çizim/kare (eski 500). Ölçüm (3070 Ti Laptop, Gimzzy
   ve v1.1.10 logları): < 500 menü 60+ fps, 500-1500 iç mekân/geçiş ~27, ≥ 1500 açık dünya 16-25. gecmis::olcum_mu

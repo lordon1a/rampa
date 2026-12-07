@@ -485,6 +485,44 @@ fn kayit_satirlar_yaz(ui: &AppWindow, adaylar: Vec<kayit::Aday>) {
 
 /// Seçilen kaydı bu paketin kaydı yapar (öncesinde mevcut kayıt yedeklenir).
 fn kayit_al(ui: &AppWindow, kaynak: &std::path::Path) {
+    kayit_degistir(ui, |h| kayit::aktar(kaynak, h));
+}
+
+/// Zip'teki kaydı bu paketin kaydı yapar (öncesinde mevcut kayıt yedeklenir).
+fn kayit_zipten_al(ui: &AppWindow, zip: &std::path::Path) {
+    kayit_degistir(ui, |h| kayit::zipten_al(zip, h));
+}
+
+/// Bu paketin kaydını kullanıcının seçtiği yere zip olarak yazar.
+fn kayit_disa_aktar(ui: &AppWindow) {
+    let saves = match durum().borrow().paket.as_ref() {
+        Some(p) => kayit_dir(p),
+        None => return,
+    };
+    let simdi = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let ad = format!("larp-kayit-{}.zip", gecmis::tarih(simdi).replace([':', ' ', '/'], "-"));
+    let mut dlg = rfd::FileDialog::new()
+        .set_title(t!("Kaydı nereye kaydedeyim?", "Where should I save the save?"))
+        .set_file_name(&ad)
+        .add_filter("Zip", &["zip"]);
+    if let Some(m) = std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join("Desktop")).filter(|m| m.is_dir()) {
+        dlg = dlg.set_directory(m);
+    }
+    let Some(mut yol) = dlg.save_file() else { return };
+    if yol.extension().is_none() {
+        yol.set_extension("zip");
+    }
+    match kayit::zip_yaz(&saves, &yol) {
+        Ok(o) => {
+            ui.set_bildirim(t!("Kayıt dışa aktarıldı ({}): {}. Başka bilgisayarda Kayıtlar → \"Zip'ten al…\" ile geri alınır.",
+                               "Save exported ({}): {}. On another PC, Saves → \"From zip…\" brings it back.", kayit_ozet_metin(&o), kisalt(&yol)).into());
+            let _ = Command::new("explorer").arg(format!("/select,{}", yol.display())).spawn();
+        }
+        Err(e) => ui.set_bildirim(e.into()),
+    }
+}
+
+fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(kayit::Ozet, Option<PathBuf>), String>) {
     let d = durum();
     let dd = d.borrow();
     if dd.oyun_bizde || larp_acik() {
@@ -493,7 +531,7 @@ fn kayit_al(ui: &AppWindow, kaynak: &std::path::Path) {
     }
     let Some(p) = dd.paket.as_ref() else { return };
     let hedef = kayit_dir(p);
-    match kayit::aktar(kaynak, &hedef) {
+    match al(&hedef) {
         Ok((o, _)) => {
             ui.set_kayit_pencere(false);
             ui.set_kayit_ozet(kayit_ozet_metin(&kayit::ozet(&hedef)).into());
@@ -2652,6 +2690,15 @@ fn main() -> Result<(), slint::PlatformError> {
             Some(s) => kayit_al(&ui, &s),
             None => ui.set_bildirim(t!("Bu klasörde larp kaydı bulamadım.", "I found no larp save in that folder.").into()),
         }
+    });
+    bagla!(on_kayit_disa, |ui| { kayit_disa_aktar(&ui); });
+    bagla!(on_kayit_zip, |ui| {
+        let Some(z) = rfd::FileDialog::new()
+            .set_title(t!("Kayıt zip'ini seç (Rampa'nın dışa aktardığı ya da kayıt klasörünü içeren zip)",
+                          "Choose the save zip (one Rampa exported, or any zip with a save folder)"))
+            .add_filter("Zip", &["zip"])
+            .pick_file() else { return };
+        kayit_zipten_al(&ui, &z);
     });
     bagla!(on_kayit_yedekler, |ui| {
         let _ = &ui;

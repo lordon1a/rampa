@@ -90,6 +90,8 @@ export component AppWindow inherits Window {
     callback kayit-al(int);
     callback kayit-klasor();
     callback kayit-yedekler();
+    callback kayit-disa();
+    callback kayit-zip();
     callback paket-degistir();
     callback onayar-sec(int);
     callback klasik-sec();
@@ -1109,7 +1111,7 @@ export component AppWindow inherits Window {
         TouchArea {}
         Text { x: 32px; y: 26px; text: @tr("KAYITLAR"); color: #ff8ab4; font-size: 11.5px; font-weight: 700; letter-spacing: 2.4px; }
         Text { x: 32px; y: 46px; width: parent.width - 64px; wrap: word-wrap; color: #cdbfe2; font-size: 13px;
-            text: @tr("Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki ya da başka başlatıcıdaki kaydını buradan bu pakete al. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."); }
+            text: @tr("Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki, başka başlatıcıdaki ya da zip'teki kaydını buradan bu pakete al; kendi kaydını zip yapıp başka bilgisayara taşı. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."); }
         // bu paketin kaydı
         Rectangle {
             x: 24px; y: 98px; width: parent.width - 48px; height: 38px; border-radius: 12px; background: #ffffff08;
@@ -1159,21 +1161,33 @@ export component AppWindow inherits Window {
             text: @tr("Bu paketteki kayıt bununla değişecek (önce yedeklenir). Onaylamak için tekrar tıkla.");
         }
         HorizontalLayout {
-            x: 32px; y: parent.height - 24px - 40px; height: 40px; spacing: 10px; alignment: start;
+            x: 32px; y: parent.height - 24px - 40px; height: 40px; spacing: 8px; alignment: start;
             Rectangle {
-                width: kkt.preferred-width + 36px; border-radius: 20px;
+                width: kdt.preferred-width + 32px; border-radius: 20px; opacity: kayit-dolu ? 1 : 0.45;
+                background: kdta.has-hover && kayit-dolu ? #ff6a9a30 : #ff6a9a18; border-width: 1px; border-color: #ff6a9a66;
+                kdt := Text { text: @tr("Dışa aktar (zip)"); color: T.pembe-acik; font-size: 13.5px; font-weight: 700; }
+                kdta := TouchArea { mouse-cursor: kayit-dolu ? pointer : default; enabled: kayit-dolu; clicked => { kayit-disa(); } }
+            }
+            Rectangle {
+                width: kzt.preferred-width + 32px; border-radius: 20px;
+                background: kzta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
+                kzt := Text { text: @tr("Zip'ten al…"); color: #d8cbe9; font-size: 13.5px; }
+                kzta := TouchArea { mouse-cursor: pointer; clicked => { kayit-zip(); } }
+            }
+            Rectangle {
+                width: kkt.preferred-width + 32px; border-radius: 20px;
                 background: kkta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
                 kkt := Text { text: @tr("Klasör seç…"); color: #d8cbe9; font-size: 13.5px; }
                 kkta := TouchArea { mouse-cursor: pointer; clicked => { kayit-klasor(); } }
             }
             Rectangle {
-                width: kyt.preferred-width + 36px; border-radius: 20px;
+                width: kyt.preferred-width + 32px; border-radius: 20px;
                 background: kyta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
                 kyt := Text { text: @tr("Yedek klasörü"); color: #d8cbe9; font-size: 13.5px; }
                 kyta := TouchArea { mouse-cursor: pointer; clicked => { kayit-yedekler(); } }
             }
             Rectangle {
-                width: kvt.preferred-width + 36px; border-radius: 20px;
+                width: kvt.preferred-width + 32px; border-radius: 20px;
                 background: kvta.has-hover ? #ffffff12 : transparent;
                 kvt := Text { text: @tr("Kapat"); color: #a99bc4; font-size: 13.5px; }
                 kvta := TouchArea { mouse-cursor: pointer; clicked => { kayit-pencere = false; kayit-onay = -1; } }

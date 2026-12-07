@@ -295,6 +295,113 @@ fn aktar_in(kaynak: &Path, hedef: &Path, kok: Option<&Path>) -> Result<(Ozet, Op
     Ok((ko, yedek))
 }
 
+/// Kaydı tek zip'e yazar (içinde `saves\…`): başka bilgisayara taşımak, arkadaşa vermek ya da elde tutmak için.
+/// Önce geçici dosyaya yazılır, dosya sayısı zip'ten geri okunup doğrulanır, sonra yerine konur.
+pub fn zip_yaz(saves: &Path, zip: &Path) -> Result<Ozet, String> {
+    let o = ozet(saves);
+    if o.bos() || !gecerli(saves) {
+        return Err(t!("Bu pakette dışa aktarılacak kayıt yok.", "There is no save in this package to export."));
+    }
+    let gecici = zip.with_extension("zip.rampa-yaziliyor");
+    let yaz = || -> Result<(), String> {
+        let f = fs::File::create(&gecici).map_err(|e| t!("Dosya açılamadı: {e}", "Could not create the file: {e}"))?;
+        let mut z = zip::ZipWriter::new(f);
+        let sec = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip_ekle(&mut z, saves, "saves", sec).map_err(|e| t!("Kayıt okunamadı: {e}", "Could not read the save: {e}"))?;
+        z.finish().map_err(|e| t!("Zip yazılamadı: {e}", "Could not write the zip: {e}"))?;
+        Ok(())
+    };
+    let sonuc = yaz().and_then(|_| {
+        let z = fs::File::open(&gecici).ok().and_then(|f| zip::ZipArchive::new(f).ok());
+        let n = z.map_or(0, |mut z| (0..z.len()).filter(|i| z.by_index(*i).map_or(false, |g| g.is_file())).count());
+        if n == o.dosya {
+            Ok(())
+        } else {
+            Err(t!("Zip eksik çıktı; tekrar dene.", "The zip came out incomplete; try again."))
+        }
+    });
+    if let Err(e) = sonuc {
+        let _ = fs::remove_file(&gecici);
+        return Err(e);
+    }
+    let _ = fs::remove_file(zip);
+    fs::rename(&gecici, zip).map_err(|e| {
+        let _ = fs::remove_file(&gecici);
+        t!("Zip yerine konamadı: {e}", "Could not put the zip in place: {e}")
+    })?;
+    Ok(o)
+}
+
+fn zip_ekle(z: &mut zip::ZipWriter<fs::File>, dir: &Path, onek: &str, sec: zip::write::SimpleFileOptions) -> std::io::Result<()> {
+    let mut girdi: Vec<fs::DirEntry> = fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+    girdi.sort_by_key(|e| e.file_name());
+    for e in girdi {
+        let ad = format!("{onek}/{}", e.file_name().to_string_lossy());
+        if e.file_type()?.is_dir() {
+            zip_ekle(z, &e.path(), &ad, sec)?;
+        } else {
+            z.start_file(ad, sec)?;
+            std::io::copy(&mut fs::File::open(e.path())?, z)?;
+        }
+    }
+    Ok(())
+}
+
+/// Bir zip'teki kaydı (Rampa'nın dışa aktardığı ya da kayıt klasörünü içeren herhangi bir zip) bu paketin
+/// kaydı yapar. Zip geçici klasöre açılır, içindeki en yeni kayıt `aktar` ile alınır (mevcut kayıt önce yedeklenir).
+pub fn zipten_al(zip: &Path, hedef: &Path) -> Result<(Ozet, Option<PathBuf>), String> {
+    zipten_al_in(zip, hedef, yedek_kok().as_deref())
+}
+
+fn zipten_al_in(zip: &Path, hedef: &Path, kok: Option<&Path>) -> Result<(Ozet, Option<PathBuf>), String> {
+    let gecici = std::env::temp_dir().join(format!("rampa-kayit-zip-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&gecici);
+    let sonuc = zip_ac(zip, &gecici).and_then(|_| {
+        let s = bul(&gecici)
+            .into_iter()
+            .filter(|s| gecerli(s))
+            .max_by_key(|s| ozet(s).son)
+            .ok_or_else(|| t!("Bu zip'te larp kaydı yok.", "There is no larp save in that zip."))?;
+        aktar_in(&s, hedef, kok)
+    });
+    let _ = fs::remove_dir_all(&gecici);
+    sonuc
+}
+
+fn zip_ac(zip: &Path, hedef: &Path) -> Result<(), String> {
+    use std::io::Read;
+    use std::path::Component;
+    const EN_COK_DOSYA: usize = 20_000;
+    const EN_COK_BAYT: u64 = 4 << 30;
+    let f = fs::File::open(zip).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
+    if z.len() > EN_COK_DOSYA {
+        return Err(t!("Zip'te çok fazla dosya var; bu bir kayıt zip'i değil.", "The zip has too many files; it isn't a save zip."));
+    }
+    let mut toplam = 0u64;
+    for i in 0..z.len() {
+        let mut g = z.by_index(i).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        let ad = g.name().replace('\\', "/");
+        let yol = Path::new(&ad);
+        // zip-slip: yalnız düz alt yollar
+        if g.is_dir() || !yol.components().all(|c| matches!(c, Component::Normal(_))) {
+            continue;
+        }
+        toplam += g.size();
+        if toplam > EN_COK_BAYT {
+            return Err(t!("Zip çok büyük; bu bir kayıt zip'i değil.", "The zip is too big; it isn't a save zip."));
+        }
+        let h = hedef.join(yol);
+        if let Some(d) = h.parent() {
+            fs::create_dir_all(d).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
+        }
+        let mut veri = Vec::with_capacity(g.size().min(64 << 20) as usize);
+        g.read_to_end(&mut veri).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        fs::write(&h, veri).map_err(|e| t!("Dosya yazılamadı: {e}", "Could not write a file: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Paket ya da başlatıcı değişince: `onceki` (en son oynanan kayıt) şu anki paketinkinden (`simdi`) yeniyse
 /// onu getirir (şu anki önce yedeklenir). Döner: getirildiyse özeti; aynı klasör, eski ya da boşsa None.
 pub fn son_oynanani_getir(onceki: &Path, simdi: &Path) -> Result<Option<Ozet>, String> {
@@ -326,6 +433,41 @@ mod test {
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("0"), veri).unwrap();
         fs::write(d.join("manifest"), "m").unwrap();
+    }
+
+    #[test]
+    fn zipe_aktarilir_zipten_alinir() {
+        let k = std::env::temp_dir().join(format!("rampa-kayit-zip-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&k);
+        let yk = k.join("yedek");
+        let benim = k.join("A").join("data").join("7952987A").join("saves");
+        kayit_yaz(&benim, "SARC0000~a", "benim");
+        kayit_yaz(&benim, "SARC0015~b", "benim2");
+        let z = k.join("larp-kayit.zip");
+        let o = zip_yaz(&benim, &z).unwrap();
+        assert_eq!((o.yuva, o.dosya), (2, 4));
+        assert!(z.is_file() && !z.with_extension("zip.rampa-yaziliyor").exists());
+        // başka bilgisayar: kendi kaydı var, zip'tekini alır, kendisininki yedeklenir
+        let baska = k.join("B").join("data").join("7952987A").join("saves");
+        kayit_yaz(&baska, "SARC0000~a", "baska");
+        let (ao, yedek) = zipten_al_in(&z, &baska, Some(&yk)).unwrap();
+        assert_eq!(ao.dosya, 4);
+        let kayit0 = |s: &Path, y: &str| fs::read_to_string(s.join("0009000000000001").join("00000000-0000-0000-0000-00007952987a").join(y).join("v1").join("0")).unwrap();
+        assert_eq!(kayit0(&baska, "SARC0000~a"), "benim");
+        assert_eq!(kayit0(&baska, "SARC0015~b"), "benim2");
+        assert_eq!(kayit0(&yedek.expect("önce yedek"), "SARC0000~a"), "baska");
+        // kayıt olmayan zip ve zip-slip: hedef değişmez, dışarı dosya yazılmaz
+        let kotu = k.join("kotu.zip");
+        let mut w = zip::ZipWriter::new(fs::File::create(&kotu).unwrap());
+        w.start_file("../kacak.txt", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut w, b"x").unwrap();
+        w.finish().unwrap();
+        assert!(zipten_al_in(&kotu, &baska, Some(&yk)).is_err());
+        assert!(!std::env::temp_dir().join("kacak.txt").exists());
+        assert_eq!(kayit0(&baska, "SARC0000~a"), "benim");
+        // boş paketten dışa aktarma reddedilir
+        assert!(zip_yaz(&k.join("C").join("saves"), &k.join("bos.zip")).is_err());
+        let _ = fs::remove_dir_all(k);
     }
 
     #[test]

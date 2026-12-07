@@ -814,3 +814,12 @@ msgstr "WORLD FPS"
 
 msgid "BUILD"
 msgstr "BUILD"
+
+msgid "Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki, başka başlatıcıdaki ya da zip'teki kaydını buradan bu pakete al; kendi kaydını zip yapıp başka bilgisayara taşı. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."
+msgstr "Every launcher keeps saves in its own folder. Bring your save from another larp, another launcher or a zip into this package here; export your own save as a zip to move it to another PC. This package's save is backed up first; Rampa also backs up on every Play."
+
+msgid "Dışa aktar (zip)"
+msgstr "Export (zip)"
+
+msgid "Zip'ten al…"
+msgstr "From zip…"
