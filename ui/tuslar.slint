@@ -23,12 +23,14 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> mesaj-hata;
     in property <bool> oyun-acik;
     in property <bool> varsayilan;           // her şey Rampa varsayılanında mı
+    in property <bool> cakisma-var;
     callback giris-sec(bool);                // true: kol
     callback istem-degistir(int);
     callback anahtar(string, bool);          // "fare" | "y" | "tekerlek" | "arac"
     callback hassas(int);
     callback tus-sec(int);
     callback sifirla();
+    callback cakisma-duzelt();
 
     // ---------- sol ----------
     Rectangle {
@@ -103,6 +105,12 @@ export component TuslarSayfa inherits Rectangle {
         rozet-renk: T.amber;
         opacity: kol ? 0.5 : 1;
         animate opacity { duration: 300ms; }
+        if cakisma-var && !kol && !oyun-acik && dinle < 0: Tus {
+            x: parent.width - self.width - 16px; y: 10px; height: 24px;
+            metin: @tr("Çakışmaları düzelt");
+            renk: T.amber; dolu: true;
+            tik => { cakisma-duzelt(); }
+        }
         property <length> bas: mesaj != "" ? 54px + tus-mesaj-kutu.height + 10px : 56px;
         tus-mesaj-kutu := Kutu { visible: mesaj != ""; x: 20px; y: 54px; width: parent.width - 40px; tur: mesaj-hata ? 1 : 0; metin: mesaj; }
         for t[i] in tuslar: Rectangle {

@@ -12,6 +12,8 @@ pub enum Yer {
     Ortam(&'static str),
     /// Windows'un ekran kartı tercihi (HKCU\Software\Microsoft\DirectX\UserGpuPreferences).
     Kart,
+    /// Rampa'nın pencere yönlendirmesi (rampa.ini `ek.<id>`; ortam değişkeni değil).
+    Pencere,
     /// Gimzzy options.ini anahtarı.
     Gimzzy(&'static str),
 }
@@ -45,14 +47,25 @@ pub const EKLER: &[Ek] = &[
         yer: Yer::Ortam("LARP_DISPLAY_MODE"),
     },
     Ek {
+        id: "ek_monitor",
+        ad: ("Monitör", "Monitor"),
+        ac: ("Çift monitörde oyun hangi ekranda açılsın. Otomatik: Windows'un birincil ekranı.",
+             "Which display to open the game on in multi-monitor setups. Automatic: primary monitor."),
+        degerler: &[("default", "Otomatik", "Automatic"), ("1", "1. Monitör", "Monitor 1"),
+                    ("2", "2. Monitör", "Monitor 2"), ("3", "3. Monitör", "Monitor 3")],
+        yer: Yer::Pencere,
+    },
+    Ek {
         id: "ek_cozunurluk",
         ad: ("Çözünürlük", "Resolution"),
-        ac: ("Oyunun çıkış boyutu. Geniş ekranlar (3440, 5120) oyunun 1.0.2.1 sürümünde gerçek ultrawide açar.",
-             "The game's output size. Wide sizes (3440, 5120) give real ultrawide on game build 1.0.2.1."),
+        ac: ("Oyunun çıkış boyutu. 16:10 ve geniş ekranlar (3440, 5120) oyunun 1.0.2.1 sürümünde desteklenir.",
+             "The game's output size. 16:10 and ultrawide (3440, 5120) sizes work on game build 1.0.2.1."),
         degerler: &[("default", "Otomatik", "Automatic"), ("960x540", "960×540", "960×540"),
                     ("1024x576", "1024×576", "1024×576"), ("1280x720", "1280×720", "1280×720"),
+                    ("1280x800", "1280×800 (16:10)", "1280×800 (16:10)"),
                     ("1366x768", "1366×768", "1366×768"), ("1600x900", "1600×900", "1600×900"),
-                    ("1920x1080", "1920×1080", "1920×1080"), ("2560x1440", "2560×1440", "2560×1440"),
+                    ("1920x1080", "1920×1080", "1920×1080"), ("1920x1200", "1920×1200 (16:10)", "1920×1200 (16:10)"),
+                    ("2560x1440", "2560×1440", "2560×1440"), ("2560x1600", "2560×1600 (16:10)", "2560×1600 (16:10)"),
                     ("3840x2160", "3840×2160 (4K)", "3840×2160 (4K)"), ("3440x1440", "3440×1440 geniş", "3440×1440 ultrawide"),
                     ("5120x1440", "5120×1440 çok geniş", "5120×1440 super ultrawide")],
         yer: Yer::Ortam("LARP_RESOLUTION"),
@@ -138,7 +151,7 @@ pub fn gorunen(p: &Paket) -> impl Iterator<Item = &'static Ek> {
 pub fn deger(p: &Paket, a: &Ayar, e: &Ek) -> String {
     let ilk = e.degerler[0].0;
     let v = match e.yer {
-        Yer::Ortam(_) | Yer::Kart => a.ek.get(e.id).cloned(),
+        Yer::Ortam(_) | Yer::Kart | Yer::Pencere => a.ek.get(e.id).cloned(),
         Yer::Gimzzy(k) => gimzzy_oku(&p.dir, k),
     };
     v.filter(|v| e.degerler.iter().any(|d| d.0 == v)).unwrap_or_else(|| ilk.into())
@@ -152,7 +165,7 @@ pub fn deger_adi(e: &Ek, v: &str) -> String {
 /// Bir değer yazar: Rampa'nınkiler `a.ek`'e (çağıran kaydeder), Gimzzy'ninkiler options.ini'ye.
 pub fn yaz(p: &Paket, a: &mut Ayar, e: &Ek, v: &str) -> std::io::Result<()> {
     match e.yer {
-        Yer::Ortam(_) | Yer::Kart => {
+        Yer::Ortam(_) | Yer::Kart | Yer::Pencere => {
             if v == e.degerler[0].0 {
                 a.ek.remove(e.id);
             } else {

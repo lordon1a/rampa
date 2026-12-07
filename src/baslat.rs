@@ -444,7 +444,86 @@ pub fn ozel(exe: &Path, arg: &str, a: &Ayar) -> Result<Oyun, String> {
     Ok(Oyun { cocuk, log_dir: None })
 }
 
-/// Oyun bitince ne oldu: kod 0 temiz; değilse log'un son satırlarından sade bir açıklama.
+/// Oyun penceresini seçilen monitöre taşır (1 tabanlı: 1 = birinci, 2 = ikinci...).
+/// Resmi larp'ta LARP_MONITOR yok; bu yöntem larp, Gimzzy, DelusionFix ve özel portların hepsinde çalışır.
+#[cfg(windows)]
+pub fn monitore_tasi(pid: u32, monitor_no: usize, cercevesiz: bool) {
+    if monitor_no == 0 {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("rampa-monitor".into())
+        .spawn(move || {
+            use std::time::{Duration, Instant};
+            #[repr(C)]
+            #[derive(Clone, Copy, Default)]
+            struct Rect { left: i32, top: i32, right: i32, bottom: i32 }
+            #[link(name = "user32")]
+            extern "system" {
+                fn EnumDisplayMonitors(hdc: isize, clip: *const Rect, cb: unsafe extern "system" fn(isize, isize, *const Rect, isize) -> i32, data: isize) -> i32;
+                fn EnumWindows(cb: unsafe extern "system" fn(isize, isize) -> i32, data: isize) -> i32;
+                fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
+                fn IsWindowVisible(hwnd: isize) -> i32;
+                fn GetWindowRect(hwnd: isize, r: *mut Rect) -> i32;
+                fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+            }
+            unsafe extern "system" fn mon_cb(_hm: isize, _hdc: isize, r: *const Rect, data: isize) -> i32 {
+                if !r.is_null() {
+                    let v = &mut *(data as *mut Vec<Rect>);
+                    v.push(*r);
+                }
+                1
+            }
+            struct Ara { pid: u32, bulunan: isize }
+            unsafe extern "system" fn win_cb(hwnd: isize, data: isize) -> i32 {
+                let a = &mut *(data as *mut Ara);
+                let mut p = 0u32;
+                GetWindowThreadProcessId(hwnd, &mut p);
+                if p == a.pid && IsWindowVisible(hwnd) != 0 {
+                    let mut r = Rect::default();
+                    if GetWindowRect(hwnd, &mut r) != 0 && (r.right - r.left) >= 320 && (r.bottom - r.top) >= 200 {
+                        a.bulunan = hwnd;
+                        return 0;
+                    }
+                }
+                1
+            }
+            let mut monlar: Vec<Rect> = Vec::new();
+            unsafe { EnumDisplayMonitors(0, std::ptr::null(), mon_cb, (&mut monlar as *mut Vec<Rect>) as isize); }
+            let Some(&hedef) = monlar.get(monitor_no.saturating_sub(1)) else { return };
+            let bitis = Instant::now() + Duration::from_secs(25);
+            while Instant::now() < bitis {
+                let mut ara = Ara { pid, bulunan: 0 };
+                unsafe { EnumWindows(win_cb, (&mut ara as *mut Ara) as isize); }
+                if ara.bulunan != 0 {
+                    let mut wr = Rect::default();
+                    unsafe { GetWindowRect(ara.bulunan, &mut wr); }
+                    let mw = hedef.right - hedef.left;
+                    let mh = hedef.bottom - hedef.top;
+                    const SWP_NOZORDER: u32 = 0x0004;
+                    const SWP_NOACTIVATE: u32 = 0x0010;
+                    const SWP_NOSIZE: u32 = 0x0001;
+                    if cercevesiz {
+                        unsafe { SetWindowPos(ara.bulunan, 0, hedef.left, hedef.top, mw, mh, SWP_NOZORDER | SWP_NOACTIVATE); }
+                    } else {
+                        let ww = (wr.right - wr.left).min(mw);
+                        let wh = (wr.bottom - wr.top).min(mh);
+                        let x = hedef.left + (mw - ww) / 2;
+                        let y = hedef.top + (mh - wh) / 2;
+                        unsafe { SetWindowPos(ara.bulunan, 0, x, y, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE); }
+                    }
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        })
+        .ok();
+}
+
+#[cfg(not(windows))]
+pub fn monitore_tasi(_pid: u32, _monitor_no: usize, _cercevesiz: bool) {}
+
+/// Oyun bitince ne oldu: kod 0 temiz; değilse NTSTATUS çıkış kodu ve log sonundan sade açıklama.
 pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String> {
     if kod == Some(0) {
         return None;
@@ -457,22 +536,45 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
             s[s.char_indices().map(|(i, _)| i).find(|i| *i >= n).unwrap_or(0)..].to_lowercase()
         })
         .unwrap_or_default();
+    let u32_kod = kod.map(|k| k as u32);
     let neden = if son.contains("out of memory") || son.contains("e_outofmemory") || son.contains("memory allocation") {
         t!("Bellek yetmedi. Arka plandaki programları kapat, Grafik'ten daha düşük bir hazır ayar seç.",
            "Ran out of memory. Close background apps and pick a lower preset in Graphics.")
-    } else if son.contains("device_removed") || son.contains("device removed") || son.contains("device_hung") {
-        t!("Ekran kartı sürücüsü yanıt vermedi. NVIDIA/AMD sürücünü güncelle; olmazsa daha düşük bir hazır ayar dene.",
-           "The graphics driver stopped responding. Update your NVIDIA/AMD driver; if it repeats, try a lower preset.")
-    } else if son.contains("no game at") || son.contains("game_scarlett_master.exe") && son.contains("not found") {
+    } else if son.contains("device_removed") || son.contains("device removed") || son.contains("device_hung")
+        || son.contains("dxgi_error_device") || son.contains("0x887a0005") || son.contains("0x887a0006")
+    {
+        t!("Ekran kartı sürücüsü yanıt vermedi (GPU zaman aşımı / VRAM). Sürücünü güncelle; 8 GB kartta Series S veya düşük doku seç.",
+           "The graphics driver stopped responding (GPU timeout / VRAM). Update your driver; on 8 GB GPUs pick Series S or lower textures.")
+    } else if son.contains("no game at") || (son.contains("game_scarlett_master.exe") && son.contains("not found")) {
         t!("Oyun dosyası bulunamadı. Oyna'ya bas, oyun klasörünü yeniden göster.",
            "The game file wasn't found. Press Play and point to the game folder again.")
+    } else if u32_kod == Some(0xC000_0135) {
+        t!("Gerekli bir DLL eksik (0xC0000135: D3D12Core.dll, Visual C++ veya DLSS/FSR). Sistem sayfasındaki kontrol satırından onar.",
+           "A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS/FSR). Repair it from the System page checks.")
+    } else if u32_kod == Some(0x8000_0003) {
+        t!("Oyun iç kontrolde durdu (0x80000003). Çoğunlukla eksik DLSS/FSR DLL'i, eski ekran kartı sürücüsü veya 8 GB VRAM aşımı yüzünden olur; Series S ve 1080p altı dene.",
+           "Hit an internal breakpoint (0x80000003). Usually missing DLSS/FSR DLLs, outdated GPU driver, or 8 GB VRAM overflow; try Series S at 1080p or lower.")
+    } else if u32_kod == Some(0xC000_0005) {
+        t!("Bellek erişim hatası (0xC0000005). VRAM/RAM taşması, uyumsuz mod (dxgi.dll/winmm.dll) veya ayarsız NVIDIA shader belleğinden olur; Sistem'den kontrol et.",
+           "Memory access violation (0xC0000005). Often caused by VRAM/RAM exhaustion, a clashing mod (dxgi.dll/winmm.dll), or unset NVIDIA shader memory.")
+    } else if u32_kod == Some(0xC000_0409) {
+        t!("Hızlı güvenlik kapanışı (0xC0000409). Uyumsuz DLL veya mod varsa Modlar sayfasından kapatıp tekrar dene.",
+           "Fast-fail exit (0xC0000409). Disable any incompatible DLL or mod on the Mods page and try again.")
+    } else if u32_kod == Some(0xC000_001D) {
+        t!("İşlemci komut hatası (0xC000001D). Bu derleme işlemcide AVX2 desteği gerektiriyor.",
+           "Illegal CPU instruction (0xC000001D). This build requires AVX2 support on the processor.")
     } else if son.contains("panicked") {
-        t!("larp bir hatayla kapandı. Rapor sayfasından 'Hata paketi hazırla'ya basıp larp'ın GitHub'ına gönderebilirsin.",
-           "larp closed with an error. Use 'Make a bug report' on the Report page and send it to larp's GitHub.")
+        t!("larp bir hatayla kapandı. Rapor sayfasından 'Hata paketi hazırla'ya basıp paylaşabilirsin.",
+           "larp closed with an error. Use 'Make a bug report' on the Report page to share logs.")
     } else {
+        let kod_yazi = match (kod, u32_kod) {
+            (Some(k), Some(u)) if k < 0 => format!("0x{u:08X}"),
+            (Some(k), _) => k.to_string(),
+            _ => "?".into(),
+        };
         t!("Oyun beklenmedik şekilde kapandı (kod {}). Tekrar dene; sürerse Rapor sayfasından hata paketi hazırla.",
            "The game closed unexpectedly (code {}). Try again; if it repeats, make a bug report on the Report page.",
-           kod.map(|k| k.to_string()).unwrap_or_else(|| "?".into()))
+           kod_yazi)
     };
     Some(neden)
 }
@@ -919,5 +1021,20 @@ Scale=1
         assert_eq!(fs::read(&dll).unwrap(), yabanci, "yabancı DLL silinmez");
 
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn cikis_kodlari_cozulur() {
+        assert!(cikis_aciklama(Some(0), None).is_none());
+        let dll = cikis_aciklama(Some(0xC000_0135_u32 as i32), None).unwrap();
+        assert!(dll.contains("0xC0000135") && dll.contains("D3D12Core.dll"));
+        let bp = cikis_aciklama(Some(0x8000_0003_u32 as i32), None).unwrap();
+        assert!(bp.contains("0x80000003") && bp.contains("VRAM"));
+        let av = cikis_aciklama(Some(0xC000_0005_u32 as i32), None).unwrap();
+        assert!(av.contains("0xC0000005"));
+        let ff = cikis_aciklama(Some(0xC000_0409_u32 as i32), None).unwrap();
+        assert!(ff.contains("0xC0000409"));
+        let avx = cikis_aciklama(Some(0xC000_001D_u32 as i32), None).unwrap();
+        assert!(avx.contains("AVX2"));
     }
 }

@@ -1069,3 +1069,6 @@ msgstr "Discord: On"
 
 msgid "Discord: Kapalı"
 msgstr "Discord: Off"
+
+msgid "Çakışmaları düzelt"
+msgstr "Fix conflicts"

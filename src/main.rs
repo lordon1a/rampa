@@ -1269,6 +1269,7 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
         })
         .collect();
     ui.set_tuslar(model(satirlar));
+    ui.set_tus_cakisma(cak.is_some());
     ui.set_tus_varsayilan(varsayilan_mi(d));
     tus_ozet_yaz(ui, d);
 }
@@ -1898,6 +1899,11 @@ fn oyunu_baslat(ui: &AppWindow) {
             }.into());
             if dd.ayar.kucul {
                 ui.window().set_minimized(true);
+            }
+            let mon_no = dd.ayar.ek.get("ek_monitor").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+            if mon_no > 0 {
+                let cercevesiz = dd.ayar.ek.get("ek_ekran").map_or(false, |v| v == "borderless" || v == "fullscreen");
+                baslat::monitore_tasi(oyun.cocuk.id(), mon_no, cercevesiz);
             }
             let z = ui.as_weak();
             std::thread::spawn(move || {
@@ -3413,6 +3419,24 @@ fn main() -> Result<(), slint::PlatformError> {
             if sistem::guc_yukselt() {
                 ui.set_bildirim(t!("Güç modu yükseltildi (En iyi performans).", "Power mode raised (Best performance).").into());
             }
+        } else if id == "surucu:amd" {
+            let _ = Command::new("explorer").arg("https://www.amd.com/en/support/download/drivers.html").spawn();
+            ui.set_bildirim(t!("AMD sürücü indirme sayfası açıldı.", "Opened the AMD driver download page.").into());
+            return;
+        } else if id == "surucu:nvidia" {
+            let _ = Command::new("explorer").arg("https://www.nvidia.com/Download/index.aspx").spawn();
+            ui.set_bildirim(t!("NVIDIA sürücü indirme sayfası açıldı.", "Opened the NVIDIA driver download page.").into());
+            return;
+        } else if id == "vcredist" {
+            let _ = Command::new("explorer").arg("https://aka.ms/vs/17/release/vc_redist.x64.exe").spawn();
+            ui.set_bildirim(t!("Microsoft Visual C++ x64 indirme bağlantısı açıldı; kurduktan sonra Yenile'ye bas.", "Opened Microsoft Visual C++ x64 download; refresh after installing.").into());
+            return;
+        } else if id == "larp_onar" {
+            ui.set_sayfa(1);
+            ui.invoke_sayfa_acildi(1);
+            gunc_denetle(&ui, true);
+            ui.set_bildirim(t!("Sistem → Güncellemeler'den larp'ı güncelleyebilir ya da temiz klasöre çıkarabilirsin.", "Update larp under System → Updates or unpack it into a fresh folder.").into());
+            return;
         } else {
             yardim_eylem(&ui, id);
             return;
@@ -3595,6 +3619,21 @@ fn main() -> Result<(), slint::PlatformError> {
         tus_yaz(&ui, &dd);
         if !ui.get_tus_mesaj_hata() {
             ui.set_tus_mesaj(t!("Rampa'nın varsayılan düzenine dönüldü.", "Back to Rampa's default layout.").into());
+        }
+    });
+    bagla!(on_tus_cakisma_duzelt, |ui| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        let n = tus::cakisma_duzelt(&mut dd.tus);
+        ui.set_tus_mesaj_hata(false);
+        tus_kaydet(&ui, &mut dd);
+        tus_yaz(&ui, &dd);
+        if !ui.get_tus_mesaj_hata() {
+            ui.set_tus_mesaj(if n > 0 {
+                t!("{} tuş çakışması otomatik düzeltildi.", "{} key conflict(s) fixed automatically.", n)
+            } else {
+                t!("Çakışan tuş yok.", "No key conflicts.")
+            }.into());
         }
     });
 

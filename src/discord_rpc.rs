@@ -98,6 +98,7 @@ pub fn cerceve_kodla(op: u32, json: &str) -> Vec<u8> {
     out
 }
 
+#[cfg(test)]
 pub fn cerceve_coz(veri: &[u8]) -> Option<(u32, String)> {
     if veri.len() < 8 {
         return None;

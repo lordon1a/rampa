@@ -1,5 +1,12 @@
 # Rampa — STATUS
 
+## v0.5.15 (07.12) — Yiğit: Vertex v2 incelemesinden 5 geliştirme (sürücü, runtime, çökme kodu, monitör, çakışma)
+- **Bilinen sorunlu ekran kartı sürücüsü uyarısı (`src/sistem.rs`)**: AMD RX 9000 (`32.0.32029.2010` shader çökmesi), AMD RX 6000 (`32.0.21045.29003` GPU kaybı) ve eski NVIDIA (`< 560`) sürücüleri Sistem Kontrolü'nde uyarılır + tek tık `İndir` düğmesi.
+- **Runtime / DLL sağlık kontrolü (`src/sistem.rs`)**: eksik `D3D12\D3D12Core.dll`, `vcruntime140.dll` (Visual C++) ve DLSS/FSR dosyaları yakalanıp onarım/indirme yönlendirmesi sunulur.
+- **Akıllı Windows çökme kodu çözücü (`src/baslat.rs`)**: `0xC0000135` (eksik DLL), `0x80000003` (breakpoint / DLSS-FSR / 8 GB VRAM), `0xC0000005` (bellek erişim / mod / shader heap), `0xC0000409` (hızlı kapanış), `0xC000001D` (AVX2) ve DXGI TDR (`0x887A0005/6`) sade dille açıklanır.
+- **Monitör seçimi + 16:10 çözünürlükler (`src/secenek.rs`, `src/baslat.rs`)**: Grafik → Ana ayarlar'da `Monitör` (`Otomatik`, `1./2./3. Monitör` — Win32 `EnumDisplayMonitors` ile tüm portlarda çalışır) ve `1280×800`, `1920×1200`, `2560×1600` (16:10).
+- **Tuşlar'da "Çakışmaları düzelt" (`src/tus.rs`, `ui/tuslar.slint`)**: çakışan tuşlar tek tıkla sıfır çakışmaya otomatik çözülür.
+
 ## v0.5.14 (07.12) — Yiğit: GTA VI Discord Rich Presence
 - Saf-Rust yerel Discord IPC (`src/discord_rpc.rs`, `\\.\pipe\discord-ipc-0..9`, sıfır harici crate): oyun açıkken Discord profilinde resmi `Grand Theft Auto VI` (`1445160676522856458`) başlığı, resmi kapak görseli ve canlı geçen süre (`🎮 SS:DD`) gösterilir; oyun kapanınca ya da Rampa çıkınca durum temizlenir.
 - Varsayılan açık (`rampa.ini` `discord_rpc = 1`), Sistem → Güncellemeler ve Bakım kartında `Discord: Açık / Kapalı` açma-kapama düğmesi.

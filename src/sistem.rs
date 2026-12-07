@@ -449,6 +449,12 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     }
     let (kart, kart_adi, vram, nvidia, surucu) = ekran_karti();
     v.push(kart);
+    if let Some(uyari) = surucu_sorunu(&kart_adi, &surucu, nvidia) {
+        v.push(uyari);
+    }
+    if let Some(p) = p {
+        v.extend(runtime_kontrol(p, nvidia));
+    }
     let mut heap = None;
     if let (Some(p), true) = (p, nvidia) {
         let h = p.shader_heap();
@@ -557,6 +563,88 @@ pub fn surec_var(_: &str) -> bool {
     false
 }
 
+/// Bilinen sorunlu veya çok eski ekran kartı sürücülerini uyarır (engellemez).
+/// AMD RX 9000 / RX 6000 sürüm verisi topluluk raporlarından (Vertex drivers.json).
+pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
+    let s = surucu.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let k = kart.to_ascii_uppercase();
+    if nvidia {
+        let ana = s.split('.').next().and_then(|x| x.parse::<u32>().ok())?;
+        if ana > 0 && ana < 560 {
+            return Some(Madde {
+                durum: Durum::Uyari,
+                ad: t!("NVIDIA sürücüsü", "NVIDIA driver").into(),
+                deger: t!("{s} · eski (560+ önerilir)", "{s} · outdated (560+ recommended)"),
+                eylem: Some((t!("İndir", "Download").into(), "surucu:nvidia".into())),
+            });
+        }
+        return None;
+    }
+    if (k.contains("RX 90") || k.contains("RX90")) && s == "32.0.32029.2010" {
+        return Some(Madde {
+            durum: Durum::Uyari,
+            ad: t!("AMD sürücüsü", "AMD driver").into(),
+            deger: t!("{s} · RX 9000'de shader çökmesi", "{s} · shader crash on RX 9000"),
+            eylem: Some((t!("İndir", "Download").into(), "surucu:amd".into())),
+        });
+    }
+    if (k.contains("RX 6") || k.contains("RX6")) && s == "32.0.21045.29003" {
+        return Some(Madde {
+            durum: Durum::Uyari,
+            ad: t!("AMD sürücüsü", "AMD driver").into(),
+            deger: t!("{s} · RX 6000'de GPU kaybı", "{s} · device lost on RX 6000"),
+            eylem: Some((t!("İndir", "Download").into(), "surucu:amd".into())),
+        });
+    }
+    None
+}
+
+/// Paketteki kritik çalışma zamanı dosyalarını denetler: D3D12Core.dll, Visual C++, DLSS/FSR.
+pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
+    let mut v = Vec::new();
+    let bin = p.dir.join("bin");
+    if !bin.join("D3D12").join("D3D12Core.dll").is_file() {
+        v.push(Madde {
+            durum: Durum::Hata,
+            ad: "D3D12 Agility SDK".into(),
+            deger: t!("D3D12Core.dll eksik", "D3D12Core.dll missing").into(),
+            eylem: Some((t!("Onar", "Repair").into(), "larp_onar".into())),
+        });
+    }
+    let sys_vc = std::env::var_os("SystemRoot")
+        .map(|r| std::path::PathBuf::from(r).join("System32").join("vcruntime140.dll"))
+        .map_or(false, |y| y.is_file());
+    if !bin.join("vcruntime140.dll").is_file() && !sys_vc {
+        v.push(Madde {
+            durum: Durum::Hata,
+            ad: "Visual C++ Runtime".into(),
+            deger: t!("vcruntime140.dll eksik", "vcruntime140.dll missing").into(),
+            eylem: Some((t!("İndir", "Download").into(), "vcredist".into())),
+        });
+    }
+    let dlss_var = bin.join("dlss").join("nvngx_dlss.dll").is_file();
+    let fsr_var = bin.join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file();
+    if nvidia && !dlss_var && !fsr_var {
+        v.push(Madde {
+            durum: Durum::Uyari,
+            ad: t!("Ölçekleyici DLL", "Upscaler DLLs").into(),
+            deger: t!("DLSS/FSR eksik · paketi kontrol et", "DLSS/FSR missing · check package").into(),
+            eylem: Some((t!("Onar", "Repair").into(), "larp_onar".into())),
+        });
+    } else if !nvidia && !fsr_var {
+        v.push(Madde {
+            durum: Durum::Uyari,
+            ad: t!("Ölçekleyici DLL", "Upscaler DLLs").into(),
+            deger: t!("FSR eksik · paketi kontrol et", "FSR missing · check package").into(),
+            eylem: Some((t!("Onar", "Repair").into(), "larp_onar".into())),
+        });
+    }
+    v
+}
+
 #[cfg(all(test, windows))]
 mod guc_testi {
     #[test]
@@ -566,12 +654,49 @@ mod guc_testi {
         assert!(g.is_some(), "PowerGetEffectiveOverlayScheme okunamadı");
         println!("katman: {:?}, en iyi mi: {}", g, super::katman_en_iyi());
     }
-}    #[test]
+}
+
+#[cfg(test)]
+mod surucu_ve_runtime_test {
+    use super::*;
+
+    #[test]
     fn amd_bellegi_adindan() {
         assert_eq!(bilinen_vram("AMD Radeon RX 7700 XT"), Some(12));
         assert_eq!(bilinen_vram("AMD Radeon RX 7600 XT"), Some(16));
         assert_eq!(bilinen_vram("AMD Radeon RX 7600"), Some(8));
         assert_eq!(bilinen_vram("AMD Radeon(TM) Graphics"), None);
     }
+
+    #[test]
+    fn bilinen_sorunlu_suruculer_yakalanir() {
+        let rx9 = surucu_sorunu("AMD Radeon RX 9070 XT", "32.0.32029.2010", false).expect("RX 9000 uyarısı");
+        assert_eq!(rx9.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:amd"));
+        let rx6 = surucu_sorunu("AMD Radeon RX 6700 XT", "32.0.21045.29003", false).expect("RX 6000 uyarısı");
+        assert_eq!(rx6.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:amd"));
+        assert!(surucu_sorunu("AMD Radeon RX 6700 XT", "32.0.21030.2001", false).is_none());
+        let nv_eski = surucu_sorunu("NVIDIA GeForce RTX 3070 Ti", "551.86", true).expect("eski NVIDIA uyarısı");
+        assert_eq!(nv_eski.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:nvidia"));
+        assert!(surucu_sorunu("NVIDIA GeForce RTX 3070 Ti", "576.28", true).is_none());
+    }
+
+    #[test]
+    fn eksik_d3d12_ve_olcekleyici_yakalanir() {
+        let d = std::env::temp_dir().join(format!("rampa-rt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        let p = Paket { dir: d.clone() };
+        let m = runtime_kontrol(&p, true);
+        assert!(m.iter().any(|x| x.ad == "D3D12 Agility SDK"));
+        assert!(m.iter().any(|x| x.eylem.as_ref().map(|e| e.1.as_str()) == Some("larp_onar")));
+        std::fs::create_dir_all(d.join("bin").join("D3D12")).unwrap();
+        std::fs::write(d.join("bin").join("D3D12").join("D3D12Core.dll"), b"mz").unwrap();
+        std::fs::create_dir_all(d.join("bin").join("dlss")).unwrap();
+        std::fs::write(d.join("bin").join("dlss").join("nvngx_dlss.dll"), b"mz").unwrap();
+        std::fs::write(d.join("bin").join("vcruntime140.dll"), b"mz").unwrap();
+        assert!(runtime_kontrol(&p, true).is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
 
 

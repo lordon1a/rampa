@@ -212,7 +212,9 @@ export component AppWindow inherits Window {
     callback tus-sec(int);
     callback tus-yakala(string);
     callback tus-iptal();
+    in property <bool> tus-cakisma;
     callback tus-sifirla();
+    callback tus-cakisma-duzelt();
     // Sistem
     in property <[Bilgi]> donanim;
     in property <bool> optimize-suruyor;
@@ -910,12 +912,14 @@ export component AppWindow inherits Window {
         kol: kol; istem: istem-metin; fare-1e1: fare-1e1; hassasiyet: hassasiyet-metin; y-ters: y-ters; tekerlek-ters: tekerlek-ters;
         arac-ortala: arac-ortala; klavye-surus: klavye-surus; gimzzy: paket-bindings; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
         varsayilan: tus-varsayilan;
+        cakisma-var: tus-cakisma;
         giris-sec(k) => { root.giris-sec(k); }
         istem-degistir(y) => { root.istem-degistir(y); }
         anahtar(id, v) => { tus-anahtar(id, v); }
         hassas(y) => { root.hassas(y); }
         tus-sec(i) => { root.tus-sec(i); odak.focus(); }
         sifirla => { tus-sifirla(); }
+        cakisma-duzelt => { tus-cakisma-duzelt(); }
     }
     // ================= RAPOR =================
     RaporSayfa {

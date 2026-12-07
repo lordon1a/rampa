@@ -618,6 +618,45 @@ pub fn cakisma(d: &Duzen) -> Option<(usize, usize)> {
     None
 }
 
+/// Çakışan tuşları tek tıkla çözer: çakışan ikinci satırı önce kendi varsayılanına,
+/// o da doluysa kullanılmayan güvenli bir tuşa taşır. Dönen değer: düzeltilen satır sayısı.
+pub fn cakisma_duzelt(d: &mut Duzen) -> usize {
+    const YEDEKLER: &[&str] = &[
+        "G", "H", "B", "N", "O", "T", "U", "Y", "F1", "F2", "F3", "F4",
+        "HOME", "END", "PGUP", "PGDN", "INSERT", "DELETE",
+    ];
+    let mut duzeltilen = 0;
+    let mut gorulen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for i in 0..d.tuslar.len() {
+        let k = d.tuslar[i].clone();
+        if k.is_empty() {
+            continue;
+        }
+        if !gorulen.insert(k) {
+            let varsayilan = TUSLAR.get(i).map(|t| t.1).unwrap_or("");
+            let kullaniliyor = |aday: &str, liste: &[String]| -> bool {
+                !aday.is_empty() && liste.iter().any(|x| x == aday)
+            };
+            let yeni = if !varsayilan.is_empty() && !kullaniliyor(varsayilan, &d.tuslar) {
+                varsayilan.to_string()
+            } else {
+                YEDEKLER
+                    .iter()
+                    .copied()
+                    .find(|a| !kullaniliyor(a, &d.tuslar))
+                    .unwrap_or("")
+                    .to_string()
+            };
+            d.tuslar[i] = yeni.clone();
+            if !yeni.is_empty() {
+                gorulen.insert(yeni);
+            }
+            duzeltilen += 1;
+        }
+    }
+    duzeltilen
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -778,6 +817,15 @@ MenuMouse = 0
         assert_eq!(cakisma(&d), None, "larp varsayılanında çakışma yok");
         d.tuslar[1] = "W".into();
         assert_eq!(cakisma(&d), Some((0, 1)));
+        let n = cakisma_duzelt(&mut d);
+        assert_eq!(n, 1);
+        assert_eq!(cakisma(&d), None, "otomatik düzeltme sonrası çakışma kalmaz");
+        assert_eq!(d.tuslar[1], "S", "boşsa kendi varsayılanına döner");
+        // Varsayılanı da doluysa güvenli yedek tuş alır
+        d.tuslar[0] = "S".into();
+        d.tuslar[1] = "S".into();
+        assert_eq!(cakisma_duzelt(&mut d), 1);
+        assert_eq!(cakisma(&d), None);
     }
 
     #[test]
