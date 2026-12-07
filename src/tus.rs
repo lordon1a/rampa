@@ -1,10 +1,12 @@
-//! Klavye ve fare: larp'ın controls.ini dosyası (paket klasöründe, options.ini'nin yanında).
-//! Anahtarlar ve varsayılan tuşlar larp'ın kendi controls.example.ini'sinden (v1.1.6). larp oyun içinde
-//! F10 → Controls'tan da bu dosyaya yazar; Rampa oyun açıkken yazmaz.
+//! Klavye ve fare: resmi larp'ta `controls.ini` (paket klasöründe), Gimzzy ve `bindings.ini`
+//! kullanan çatallarda `bin\bindings.ini` (LARP_MNK_BINDINGS) ile senkron okunur ve yazılır.
 //!
 //! Rampa varsayılanı (Yiğit'in oynadığı düzen): fare hassasiyeti 3, 1:1 fare kamerası, oyunda klavye tuş
-//! simgeleri. Son ikisi ortam değişkeni (baslat.rs); hassasiyet ve tuşlar bu dosyada.
+//! simgeleri. Gimzzy'nin stok `bindings.ini` dosyasında `DpadRight = E` (Sağ ok eksik) olduğundan
+//! Rampa yazarken `DpadRight = E, Right` yazar; fare tıkları (`Mouse1`/`Mouse2`/`Mouse3`) ve
+//! tekerlek (`WheelUp`/`WheelDown`) korunur.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -35,9 +37,15 @@ pub const TUSLAR: &[(&str, &str, &str, &str)] = &[
     ("dpad_down", "DOWN", "Yön aşağı", "D-pad down"),
     ("dpad_left", "LEFT", "Yön sol", "D-pad left"),
     ("dpad_right", "RIGHT", "Yön sağ", "D-pad right"),
+    ("look_up", "I", "Sağ çubuk yukarı", "Right stick up"),
+    ("look_down", "K", "Sağ çubuk aşağı", "Right stick down"),
+    ("look_left", "J", "Sağ çubuk sol", "Right stick left"),
+    ("look_right", "L", "Sağ çubuk sağ", "Right stick right"),
 ];
 
 pub const VARSAYILAN_HASSASIYET: f32 = 3.0;
+/// Gimzzy `Sensitivity = 0.045` ↔ Rampa `3.00` (1.00 = 0.015).
+const GIMZZY_HASSAS_OLCEK: f32 = 0.015;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Duzen {
@@ -61,32 +69,255 @@ impl Default for Duzen {
     }
 }
 
-pub fn oku(paket_dir: &Path) -> Duzen {
-    let mut d = Duzen::default();
-    let Ok(m) = fs::read_to_string(paket_dir.join("controls.ini")) else { return d };
-    for l in m.lines() {
+fn tus_idx(anahtar: &str) -> Option<usize> {
+    TUSLAR.iter().position(|t| t.0 == anahtar)
+}
+
+fn bindings_yol(paket_dir: &Path) -> std::path::PathBuf {
+    paket_dir.join("bin").join("bindings.ini")
+}
+
+/// `bindings.ini` token'ını Rampa'nın kanonik büyük-harf tuş adına çevirir.
+/// Fare/tekerlek token'ları (`Mouse1`..`Mouse5`, `WheelUp`, `WheelDown`) `None` döner.
+fn bindings_token_oku(tok: &str) -> Option<String> {
+    let u = tok.trim().to_ascii_uppercase();
+    if u.is_empty()
+        || u.starts_with("MOUSE")
+        || u.starts_with("WHEEL")
+        || matches!(u.as_str(), "LMB" | "RMB" | "MMB" | "XBUTTON1" | "XBUTTON2")
+    {
+        return None;
+    }
+    Some(match u.as_str() {
+        "SPACEBAR" => "SPACE".into(),
+        "RETURN" => "ENTER".into(),
+        "ESCAPE" => "ESC".into(),
+        "BACK" => "BACKSPACE".into(),
+        "CONTROL" => "CTRL".into(),
+        "ALT" | "MENU" => "LALT".into(),
+        "CAPS" => "CAPSLOCK".into(),
+        "PAGEUP" => "PGUP".into(),
+        "PAGEDOWN" => "PGDN".into(),
+        "INS" => "INSERT".into(),
+        "DEL" => "DELETE".into(),
+        "ARROW_UP" => "UP".into(),
+        "ARROW_DOWN" => "DOWN".into(),
+        "ARROW_LEFT" => "LEFT".into(),
+        "ARROW_RIGHT" => "RIGHT".into(),
+        _ => u,
+    })
+}
+
+/// Rampa kanonik tuş adını Gimzzy `bin\bindings.ini` biçimine çevirir.
+fn bindings_token_yaz(ad: &str) -> String {
+    match ad.trim().to_ascii_uppercase().as_str() {
+        "SHIFT" | "LSHIFT" | "RSHIFT" => "Shift".into(),
+        "CTRL" | "LCTRL" | "RCTRL" | "CONTROL" => "Ctrl".into(),
+        "LALT" | "RALT" | "ALT" => "Alt".into(),
+        "SPACE" => "Space".into(),
+        "ENTER" | "RETURN" => "Enter".into(),
+        "TAB" => "Tab".into(),
+        "ESC" | "ESCAPE" => "Esc".into(),
+        "BACKSPACE" => "Backspace".into(),
+        "CAPSLOCK" => "CapsLock".into(),
+        "UP" => "Up".into(),
+        "DOWN" => "Down".into(),
+        "LEFT" => "Left".into(),
+        "RIGHT" => "Right".into(),
+        "HOME" => "Home".into(),
+        "END" => "End".into(),
+        "PGUP" => "PgUp".into(),
+        "PGDN" => "PgDn".into(),
+        "INSERT" => "Insert".into(),
+        "DELETE" => "Delete".into(),
+        other => other.into(),
+    }
+}
+
+fn mouse_veya_tekerlek_mi(tok: &str) -> bool {
+    let u = tok.trim().to_ascii_uppercase();
+    u.starts_with("MOUSE")
+        || u.starts_with("WHEEL")
+        || matches!(u.as_str(), "LMB" | "RMB" | "MMB" | "XBUTTON1" | "XBUTTON2")
+}
+
+fn birlestir_benzersiz(parcalar: &[String]) -> String {
+    let mut cikti: Vec<String> = Vec::new();
+    for p in parcalar {
+        let p = p.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if !cikti.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+            cikti.push(p.to_string());
+        }
+    }
+    cikti.join(", ")
+}
+
+fn bindings_oku_ustune(yol: &Path, d: &mut Duzen) {
+    let Ok(m) = fs::read_to_string(yol) else { return };
+    let mut gruplar: HashMap<String, Vec<String>> = HashMap::new();
+    let mut duz_deger: HashMap<String, String> = HashMap::new();
+    for l in m.trim_start_matches('\u{feff}').lines() {
         let t = l.split(['#', ';']).next().unwrap_or("").trim();
         let Some((k, v)) = t.split_once('=') else { continue };
-        let (k, v) = (k.trim(), v.trim());
-        match k {
-            "sensitivity" => d.hassasiyet = v.replace(',', ".").parse().unwrap_or(d.hassasiyet),
-            "invert_y" => d.y_ters = v == "1",
-            "wheel_invert" => d.tekerlek_ters = v == "1",
-            "vehicle_auto_center" => d.arac_ortala = v != "0",
-            _ => {
-                if let Some(i) = TUSLAR.iter().position(|t| t.0 == k) {
-                    d.tuslar[i] = v.to_ascii_uppercase();
+        let k_low = k.trim().to_ascii_lowercase();
+        let v = v.trim();
+        duz_deger.insert(k_low.clone(), v.to_string());
+        let entry = gruplar.entry(k_low).or_default();
+        for tok in v.split(',') {
+            if let Some(norm) = bindings_token_oku(tok) {
+                if !entry.iter().any(|x| x == &norm) {
+                    entry.push(norm);
                 }
             }
         }
     }
+    if let Some(v) = duz_deger.get("sensitivity") {
+        if let Ok(s) = v.replace(',', ".").parse::<f32>() {
+            if s > 0.0 {
+                let rampa = ((s / GIMZZY_HASSAS_OLCEK) * 4.0).round().clamp(1.0, 40.0) / 4.0;
+                d.hassasiyet = rampa;
+            }
+        }
+    }
+    if let Some(v) = duz_deger.get("inverty") {
+        d.y_ters = v == "1";
+    }
+    let ata = |d: &mut Duzen, ad: &str, deger: &str| {
+        if let Some(i) = tus_idx(ad) {
+            d.tuslar[i] = deger.to_string();
+        }
+    };
+    let tek = [
+        ("moveup", "move_up"),
+        ("movedown", "move_down"),
+        ("moveleft", "move_left"),
+        ("moveright", "move_right"),
+        ("sprint", "sprint"),
+        ("x", "jump"),
+        ("ls", "crouch"),
+        ("rb", "cover"),
+        ("y", "enter_vehicle"),
+        ("lb", "weapon_wheel"),
+        ("view", "view"),
+        ("menu", "menu"),
+        ("a", "confirm"),
+        ("dpadup", "dpad_up"),
+        ("dpaddown", "dpad_down"),
+        ("lookup", "look_up"),
+        ("lookdown", "look_down"),
+        ("lookleft", "look_left"),
+        ("lookright", "look_right"),
+    ];
+    for (bk, tk) in tek {
+        if let Some(v) = gruplar.get(bk).and_then(|v| v.first()) {
+            ata(d, tk, v);
+        }
+    }
+    if let Some(b) = gruplar.get("b") {
+        if b.len() >= 2 {
+            ata(d, "reload", &b[0]);
+            ata(d, "cancel", &b[1]);
+        } else if let Some(v) = b.first() {
+            if v == "BACKSPACE" {
+                ata(d, "cancel", v);
+            } else {
+                ata(d, "reload", v);
+            }
+        }
+    }
+    if let Some(dl) = gruplar.get("dpadleft") {
+        if let Some(v) = dl.last() {
+            ata(d, "dpad_left", v);
+        }
+    }
+    if let Some(dr) = gruplar.get("dpadright") {
+        if dr.len() >= 2 {
+            ata(d, "interact", &dr[0]);
+            ata(d, "dpad_right", &dr[1]);
+        } else if let Some(v) = dr.first() {
+            ata(d, "interact", v);
+        }
+    }
+}
+
+pub fn oku(paket_dir: &Path) -> Duzen {
+    let mut d = Duzen::default();
+    if let Ok(m) = fs::read_to_string(paket_dir.join("controls.ini")) {
+        for l in m.lines() {
+            let t = l.split(['#', ';']).next().unwrap_or("").trim();
+            let Some((k, v)) = t.split_once('=') else { continue };
+            let (k, v) = (k.trim(), v.trim());
+            match k {
+                "sensitivity" => d.hassasiyet = v.replace(',', ".").parse().unwrap_or(d.hassasiyet),
+                "invert_y" => d.y_ters = v == "1",
+                "wheel_invert" => d.tekerlek_ters = v == "1",
+                "vehicle_auto_center" => d.arac_ortala = v != "0",
+                _ => {
+                    if let Some(i) = tus_idx(k) {
+                        d.tuslar[i] = v.to_ascii_uppercase();
+                    }
+                }
+            }
+        }
+    }
+    // Gimzzy ve bindings.ini kullanan çatallarda asıl kaynak bin\bindings.ini'dir.
+    let by = bindings_yol(paket_dir);
+    if by.is_file() {
+        bindings_oku_ustune(&by, &mut d);
+    }
     d
 }
 
-/// Rampa'nın yönettiği anahtarları dosyada yerinde günceller (yoksa sona ekler); larp'ın F10'dan yazdığı
-/// diğer her şey (1.1.12'den beri profile, walk, horn, radio_wheel, headlights, nişan hassasiyeti…) kalır.
-/// İlk yazışta önce controls.ini.rampa-yedek.
+/// Rampa'nın yönettiği anahtarları `controls.ini`'de yerinde günceller; paket Gimzzy ise
+/// (`bin\bindings.ini` varsa) onu da aynı anda, fare/tekerlek atamalarını koruyarak günceller.
+/// İlk yazışta önce `.rampa-yedek` alınır.
 pub fn yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
+    controls_yaz(paket_dir, d)?;
+    let by = bindings_yol(paket_dir);
+    if by.is_file() {
+        bindings_yaz(&by, d)?;
+    }
+    Ok(())
+}
+
+/// Gimzzy `bin\bindings.ini` dosyasında Sağ ok (`DpadRight`) veya sağ analog çubuk
+/// (`LookUp`/`LookDown`/`LookLeft`/`LookRight`) bağları eksikse true döner.
+pub fn gimzzy_eksik_baglar_var(paket_dir: &Path) -> bool {
+    let by = bindings_yol(paket_dir);
+    if !by.is_file() {
+        return false;
+    }
+    let Ok(m) = fs::read_to_string(&by) else { return false };
+    let mut look_left_var = false;
+    let mut dpad_right_tek = false;
+    for l in m.lines() {
+        let t = l.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, v)) = t.split_once('=') else { continue };
+        let k = k.trim();
+        if k.eq_ignore_ascii_case("LookLeft") && !v.trim().is_empty() {
+            look_left_var = true;
+        }
+        if k.eq_ignore_ascii_case("DpadRight") && !v.contains(',') {
+            dpad_right_tek = true;
+        }
+    }
+    let yedek_yok = !by.with_file_name("bindings.ini.rampa-yedek").exists();
+    !look_left_var || (yedek_yok && dpad_right_tek)
+}
+
+/// Gimzzy `bin\bindings.ini` içindeki `NativeAim = 1|0` değerini günceller (dosya yoksa dokunmaz).
+pub fn gimzzy_native_aim_yaz(paket_dir: &Path, fare_1e1: bool) -> std::io::Result<()> {
+    let by = bindings_yol(paket_dir);
+    if !by.is_file() {
+        return Ok(());
+    }
+    bindings_anahtarlar_yaz(&by, &[("NativeAim", if fare_1e1 { "1".into() } else { "0".into() })])
+}
+
+fn controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
     let yol = paket_dir.join("controls.ini");
     let eski = fs::read(&yol).ok();
     if let Some(eski) = &eski {
@@ -127,8 +358,120 @@ pub fn yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
     fs::write(yol, out)
 }
 
+fn bindings_yaz(yol: &Path, d: &Duzen) -> std::io::Result<()> {
+    let eski_metin = fs::read_to_string(yol).unwrap_or_default();
+    // Mevcut satırlardaki fare/tekerlek veya ikincil tuşları (ör. WheelUp, WheelDown, G, C) koru.
+    let mut eski_tokenlar: HashMap<String, Vec<String>> = HashMap::new();
+    for l in eski_metin.trim_start_matches('\u{feff}').lines() {
+        let t = l.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, v)) = t.split_once('=') else { continue };
+        let e = eski_tokenlar.entry(k.trim().to_ascii_lowercase()).or_default();
+        for tok in v.split(',') {
+            let tok = tok.trim();
+            if !tok.is_empty() {
+                e.push(tok.to_string());
+            }
+        }
+    }
+    let al = |anahtar: &str| -> String {
+        tus_idx(anahtar)
+            .and_then(|i| d.tuslar.get(i))
+            .map(|s| bindings_token_yaz(s))
+            .unwrap_or_default()
+    };
+
+    // LB: [weapon_wheel] + eski WheelUp/WheelDown/Mouse* tokenları
+    let mut lb = vec![al("weapon_wheel")];
+    if let Some(prev) = eski_tokenlar.get("lb") {
+        for tok in prev {
+            if mouse_veya_tekerlek_mi(tok) {
+                lb.push(tok.clone());
+            }
+        }
+    }
+    // LS: [crouch] + varsa eski ikincil C (look_behind) veya Mouse* tokenları
+    let mut ls = vec![al("crouch")];
+    if let Some(prev) = eski_tokenlar.get("ls") {
+        for tok in prev.iter().skip(1) {
+            if tok.eq_ignore_ascii_case("C") || mouse_veya_tekerlek_mi(tok) {
+                ls.push(tok.clone());
+            }
+        }
+    }
+    // DpadLeft: eski G (el bombası) + [dpad_left]
+    let mut dpad_left = Vec::new();
+    if let Some(prev) = eski_tokenlar.get("dpadleft") {
+        if prev.iter().any(|t| t.eq_ignore_ascii_case("G")) {
+            dpad_left.push("G".into());
+        }
+    }
+    dpad_left.push(al("dpad_left"));
+    // DpadRight: [interact] + [dpad_right] (Gimzzy stok dosyasında eksik olan Sağ ok artık burada!)
+    let dpad_right = vec![al("interact"), al("dpad_right")];
+    // B: [reload] + [cancel]
+    let b_tus = vec![al("reload"), al("cancel")];
+
+    let sens_val = (d.hassasiyet * GIMZZY_HASSAS_OLCEK).clamp(0.005, 0.5);
+    let sens_str = format!("{sens_val:.4}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string();
+
+    let ayar: Vec<(&str, String)> = vec![
+        ("MoveUp", al("move_up")),
+        ("MoveLeft", al("move_left")),
+        ("MoveDown", al("move_down")),
+        ("MoveRight", al("move_right")),
+        ("Sprint", al("sprint")),
+        ("X", al("jump")),
+        ("Y", al("enter_vehicle")),
+        ("B", birlestir_benzersiz(&b_tus)),
+        ("RB", al("cover")),
+        ("LB", birlestir_benzersiz(&lb)),
+        ("LS", birlestir_benzersiz(&ls)),
+        ("DpadRight", birlestir_benzersiz(&dpad_right)),
+        ("DpadLeft", birlestir_benzersiz(&dpad_left)),
+        ("DpadUp", al("dpad_up")),
+        ("DpadDown", al("dpad_down")),
+        ("LookUp", al("look_up")),
+        ("LookDown", al("look_down")),
+        ("LookLeft", al("look_left")),
+        ("LookRight", al("look_right")),
+        ("View", al("view")),
+        ("Menu", al("menu")),
+        ("A", al("confirm")),
+        ("Sensitivity", sens_str),
+        ("InvertY", (d.y_ters as u8).to_string()),
+    ];
+    bindings_anahtarlar_yaz(yol, &ayar)
+}
+
+fn bindings_anahtarlar_yaz(yol: &Path, ayar: &[(&str, String)]) -> std::io::Result<()> {
+    let eski = fs::read(yol)?;
+    let yedek = yol.with_file_name("bindings.ini.rampa-yedek");
+    if !yedek.exists() {
+        fs::write(&yedek, &eski)?;
+    }
+    let metin = String::from_utf8_lossy(&eski).into_owned();
+    let mut satir: Vec<Option<String>> = metin.lines().map(|s| Some(s.to_string())).collect();
+    let mut yazildi = vec![false; ayar.len()];
+    for s in satir.iter_mut() {
+        let Some(l) = s.as_deref() else { continue };
+        let t = l.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, _)) = t.split_once('=') else { continue };
+        let Some(i) = ayar.iter().position(|a| a.0.eq_ignore_ascii_case(k.trim())) else { continue };
+        *s = (!yazildi[i]).then(|| format!("{} = {}", ayar[i].0, ayar[i].1));
+        yazildi[i] = true;
+    }
+    let mut m: Vec<String> = satir.into_iter().flatten().collect();
+    m.extend(ayar.iter().zip(&yazildi).filter(|(_, y)| !**y).map(|(a, _)| format!("{} = {}", a.0, a.1)));
+    let mut out = m.join("\r\n");
+    out.push_str("\r\n");
+    fs::write(yol, out)
+}
+
 /// Slint'in tuş olayındaki metni larp'ın tuş adına çevirir. Desteklenmeyen tuş: None.
-/// Türkçe klavyede "ı" I tuşudur; diğer Türkçe harfler (ğ ü ş ö ç i) larp'ın tuş listesinde yok.
+/// Türkçe klavyede "ı" ve "İ" I tuşudur; diğer Türkçe harfler (ğ ü ş ö ç) larp'ın tuş listesinde yok.
 pub fn tus_adi(metin: &str) -> Option<String> {
     let mut c = metin.chars();
     let ch = c.next()?;
@@ -137,21 +480,28 @@ pub fn tus_adi(metin: &str) -> Option<String> {
     }
     Some(match ch {
         'a'..='z' | 'A'..='Z' | '0'..='9' => ch.to_ascii_uppercase().to_string(),
-        'ı' => "I".into(),
+        'ı' | 'İ' => "I".into(),
         ' ' => "SPACE".into(),
         '\n' | '\r' => "ENTER".into(),
         '\t' => "TAB".into(),
         '\u{8}' => "BACKSPACE".into(),
         '\u{1b}' => "ESC".into(),
         '\u{10}' => "SHIFT".into(),
+        '\u{15}' => "RSHIFT".into(),
         '\u{11}' => "CTRL".into(),
+        '\u{16}' => "RCTRL".into(),
         '\u{12}' => "LALT".into(),
+        '\u{13}' => "RALT".into(),
         '\u{14}' => "CAPSLOCK".into(),
+        '\u{7f}' => "DELETE".into(),
         '\u{F700}' => "UP".into(),
         '\u{F701}' => "DOWN".into(),
         '\u{F702}' => "LEFT".into(),
         '\u{F703}' => "RIGHT".into(),
+        '\u{F704}'..='\u{F70F}' => format!("F{}", (ch as u32) - 0xF704 + 1),
+        '\u{F727}' => "INSERT".into(),
         '\u{F729}' => "HOME".into(),
+        '\u{F72B}' => "END".into(),
         '\u{F72C}' => "PGUP".into(),
         '\u{F72D}' => "PGDN".into(),
         _ => return None,
@@ -164,13 +514,20 @@ pub fn gorunen(ad: &str) -> String {
     match ad {
         "SPACE" => if en { "Space" } else { "Boşluk" }.into(),
         "SHIFT" => "Shift".into(),
+        "RSHIFT" => if en { "Right Shift" } else { "Sağ Shift" }.into(),
         "CTRL" => "Ctrl".into(),
+        "RCTRL" => if en { "Right Ctrl" } else { "Sağ Ctrl" }.into(),
         "LALT" => "Alt".into(),
+        "RALT" => "AltGr".into(),
         "ENTER" => "Enter".into(),
         "TAB" => "Tab".into(),
         "ESC" => "Esc".into(),
         "BACKSPACE" => if en { "Backspace" } else { "Geri sil" }.into(),
         "CAPSLOCK" => "Caps Lock".into(),
+        "DELETE" => "Delete".into(),
+        "INSERT" => "Insert".into(),
+        "END" => "End".into(),
+        "HOME" => "Home".into(),
         "UP" => "↑".into(),
         "DOWN" => "↓".into(),
         "LEFT" => "←".into(),
@@ -232,11 +589,93 @@ mod test {
     }
 
     #[test]
+    fn gimzzy_bindings_oku_yaz_ve_sag_ok_koruma() {
+        let d = std::env::temp_dir().join(format!("rampa-tus-gimzzy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("bin")).unwrap();
+        let stok = "\
+# Gimzzy bindings
+MoveUp = W
+MoveLeft = A
+MoveDown = S
+MoveRight = D
+RT = Mouse1
+LT = Mouse2
+Sprint = Shift
+SprintMode = tap
+X = Space
+Y = F
+B = R
+RB = Q
+LB = Tab, WheelUp, WheelDown
+LS = Ctrl, C
+RS = Mouse3
+DpadRight = E
+DpadLeft = G, Left
+DpadUp = Up
+DpadDown = Down
+View = V
+Menu = Esc
+A = Enter
+B = Backspace
+Sensitivity = 0.045
+NativeAim = 1
+InvertY = 0
+MenuMouse = 0
+";
+        fs::write(d.join("bin").join("bindings.ini"), stok).unwrap();
+        assert!(gimzzy_eksik_baglar_var(&d), "stok Gimzzy dosyasında LookLeft/Sağ ok eksik olmalı");
+        let mut o = oku(&d);
+        assert_eq!(o.hassasiyet, 3.0);
+        assert_eq!(o.tuslar[tus_idx("move_right").unwrap()], "D");
+        assert_eq!(o.tuslar[tus_idx("interact").unwrap()], "E");
+        assert_eq!(o.tuslar[tus_idx("dpad_right").unwrap()], "RIGHT");
+        assert_eq!(o.tuslar[tus_idx("look_left").unwrap()], "J");
+
+        // Kullanıcı sağa gitme ve yön sağ tuşunu değiştiriyor
+        o.tuslar[tus_idx("move_right").unwrap()] = "L".into();
+        o.tuslar[tus_idx("dpad_right").unwrap()] = "RIGHT".into();
+        o.tuslar[tus_idx("look_left").unwrap()] = "J".into();
+        o.y_ters = true;
+        yaz(&d, &o).unwrap();
+        gimzzy_native_aim_yaz(&d, false).unwrap();
+
+        assert!(!gimzzy_eksik_baglar_var(&d), "yazdıktan sonra eksik bağ kalmamalı");
+        assert!(d.join("bin").join("bindings.ini.rampa-yedek").exists());
+        let m = fs::read_to_string(d.join("bin").join("bindings.ini")).unwrap();
+        assert!(m.contains("MoveRight = L\r\n"), "MoveRight güncellenmeli:\n{m}");
+        assert!(m.contains("DpadRight = E, Right\r\n"), "DpadRight hem E hem Right olmalı:\n{m}");
+        assert!(m.contains("LookUp = I\r\n") && m.contains("LookDown = K\r\n") && m.contains("LookLeft = J\r\n") && m.contains("LookRight = L\r\n"), "Sağ çubuk bağları yazılmalı:\n{m}");
+        assert!(m.contains("DpadLeft = G, Left\r\n"), "G korunmalı:\n{m}");
+        assert!(m.contains("LB = Tab, WheelUp, WheelDown\r\n"), "tekerlek korunmalı:\n{m}");
+        assert!(m.contains("LS = Ctrl, C\r\n"), "LS C korunmalı:\n{m}");
+        assert!(m.contains("B = R, Backspace\r\n"), "çift B satırı tek satırda birleşmeli:\n{m}");
+        assert_eq!(m.matches("\nB = ").count(), 1);
+        assert!(m.contains("RT = Mouse1\r\n") && m.contains("LT = Mouse2\r\n") && m.contains("RS = Mouse3\r\n"));
+        assert!(m.contains("SprintMode = tap\r\n") && m.contains("MenuMouse = 0\r\n"));
+        assert!(m.contains("NativeAim = 0\r\n") && m.contains("InvertY = 1\r\n"));
+        assert!(m.contains("Sensitivity = 0.045\r\n"), "hassasiyet ölçeği korunmalı:\n{m}");
+
+        let tekrar = oku(&d);
+        assert_eq!(tekrar.tuslar[tus_idx("move_right").unwrap()], "L");
+        assert_eq!(tekrar.tuslar[tus_idx("dpad_right").unwrap()], "RIGHT");
+        assert_eq!(tekrar.y_ters, true);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
     fn tus_adlari_ve_cakisma() {
         assert_eq!(tus_adi("w").as_deref(), Some("W"));
         assert_eq!(tus_adi("ı").as_deref(), Some("I"));
+        assert_eq!(tus_adi("İ").as_deref(), Some("I"));
         assert_eq!(tus_adi("\u{10}").as_deref(), Some("SHIFT"));
+        assert_eq!(tus_adi("\u{15}").as_deref(), Some("RSHIFT"));
+        assert_eq!(tus_adi("\u{16}").as_deref(), Some("RCTRL"));
+        assert_eq!(tus_adi("\u{13}").as_deref(), Some("RALT"));
+        assert_eq!(tus_adi("\u{7f}").as_deref(), Some("DELETE"));
         assert_eq!(tus_adi("\u{F700}").as_deref(), Some("UP"));
+        assert_eq!(tus_adi("\u{F703}").as_deref(), Some("RIGHT"));
+        assert_eq!(tus_adi("\u{F708}").as_deref(), Some("F5"));
         assert_eq!(tus_adi("ş"), None);
         assert_eq!(tus_adi("ab"), None);
         let mut d = Duzen::default();

@@ -184,6 +184,7 @@ struct Durum {
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
     oto_rampa: bool,
     oto_larp: bool,
+    tus_bekliyor: bool,
     son_denetim: Instant,
 }
 
@@ -1546,11 +1547,15 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         baslat::ozel(&exe, &dd.ayar.ozel_arg, &dd.ayar)
     } else {
-        let Some(p) = dd.paket.as_ref() else { return };
-        // Rampa'nın klavye/fare düzeni: controls.ini yoksa yazılır (hassasiyet 3)
-        if !p.dir.join("controls.ini").exists() {
-            let _ = tus::yaz(&p.dir, &dd.tus);
+        let Some(p_dir) = dd.paket.as_ref().map(|p| p.dir.clone()) else { return };
+        // Rampa'nın klavye/fare düzeni: controls.ini yoksa, bekleyen tuş değişikliği varsa ya da
+        // Gimzzy stok bindings.ini'de Sağ ok (DpadRight) eksikse yazılır
+        if !p_dir.join("controls.ini").exists() || dd.tus_bekliyor || tus::gimzzy_eksik_baglar_var(&p_dir) {
+            let _ = tus::yaz(&p_dir, &dd.tus);
+            let _ = tus::gimzzy_native_aim_yaz(&p_dir, dd.ayar.fare_1e1);
+            dd.tus_bekliyor = false;
         }
+        let Some(p) = dd.paket.as_ref() else { return };
         let dosya = p.ayar_dosyasi();
         // ilk açılış (settings.ini yok): bu bilgisayar için önerilen hazır ayar kendiliğinden yazılır,
         // oyun "her şey varsayılan" (Series X kalitesi) ile açılmaz
@@ -1666,6 +1671,14 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     }
     dd.son_cikis = aciklama.clone();
     if larp_port {
+        if dd.tus_bekliyor {
+            if let Some(p) = dd.paket.as_ref() {
+                if tus::yaz(&p.dir, &dd.tus).is_ok() {
+                    let _ = tus::gimzzy_native_aim_yaz(&p.dir, dd.ayar.fare_1e1);
+                    dd.tus_bekliyor = false;
+                }
+            }
+        }
         if let (Some(l), Some(p)) = (logs, dd.paket.as_ref()) {
             let onayar = dd.oyun_onayar.clone();
             if let Some(k) = gecmis::kaydet(&l, &onayar, dd.ayar.series_x, &p.surum(), fg_carpani(p)) {
@@ -1969,15 +1982,17 @@ fn grafik_duzelt(ui: &AppWindow) {
     yardim_yaz(ui, &dd);
 }
 
-fn tus_kaydet(ui: &AppWindow, d: &Durum) {
+fn tus_kaydet(ui: &AppWindow, d: &mut Durum) {
     d.ayar.yaz();
     if let Some(p) = &d.paket {
         if larp_acik() {
+            d.tus_bekliyor = true;
             ui.set_tus_mesaj(t!("Oyun açık: tuşlar oyun kapanınca yazılır. Oyunda F10 → Controls da var.", "The game is running: keys are written after it closes. F10 → Controls works in game too.").into());
             ui.set_tus_mesaj_hata(true);
             return;
         }
-        if let Err(e) = tus::yaz(&p.dir, &d.tus) {
+        d.tus_bekliyor = false;
+        if let Err(e) = tus::yaz(&p.dir, &d.tus).and_then(|_| tus::gimzzy_native_aim_yaz(&p.dir, d.ayar.fare_1e1)) {
             ui.set_tus_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
             ui.set_tus_mesaj_hata(true);
         }
@@ -2828,6 +2843,7 @@ fn main() -> Result<(), slint::PlatformError> {
         kayit_yollar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
+        tus_bekliyor: false,
         son_denetim: Instant::now(),
     }));
     DURUM.with(|x| *x.borrow_mut() = Some(d.clone()));
@@ -3101,7 +3117,7 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => {}
         }
         ui.set_tus_mesaj("".into());
-        tus_kaydet(&ui, &dd);
+        tus_kaydet(&ui, &mut dd);
         tus_yaz(&ui, &dd);
     });
     bagla!(on_hassas, |ui, yon| {
@@ -3110,12 +3126,16 @@ fn main() -> Result<(), slint::PlatformError> {
         let h = ((dd.tus.hassasiyet * 4.0).round() + yon as f32).clamp(1.0, 40.0) / 4.0;
         dd.tus.hassasiyet = h;
         ui.set_tus_mesaj("".into());
-        tus_kaydet(&ui, &dd);
+        tus_kaydet(&ui, &mut dd);
         tus_yaz(&ui, &dd);
     });
     bagla!(on_tus_sec, |ui, i| {
         ui.set_tus_dinle(i);
         ui.set_tus_mesaj(t!("Bir tuşa bas (Esc: vazgeç).", "Press a key (Esc: cancel).").into());
+        ui.set_tus_mesaj_hata(false);
+    });
+    bagla!(on_tus_iptal, |ui| {
+        ui.set_tus_mesaj("".into());
         ui.set_tus_mesaj_hata(false);
     });
     bagla!(on_tus_yakala, |ui, metin| {
@@ -3133,7 +3153,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut dd = d.borrow_mut();
         dd.tus.tuslar[i as usize] = ad;
         ui.set_tus_mesaj("".into());
-        tus_kaydet(&ui, &dd);
+        tus_kaydet(&ui, &mut dd);
         if let Some((a, b)) = tus::cakisma(&dd.tus) {
             let ad = |x: usize| if dil::en() { tus::TUSLAR[x].3 } else { tus::TUSLAR[x].2 };
             ui.set_tus_mesaj(t!("Dikkat: \"{}\" ile \"{}\" aynı tuşta.", "Note: \"{}\" and \"{}\" share a key.", ad(a), ad(b)).into());
@@ -3149,7 +3169,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.istem = "keys".into();
         dd.ayar.fare_1e1 = true;
         dd.ayar.yaz();
-        tus_kaydet(&ui, &dd);
+        tus_kaydet(&ui, &mut dd);
         tus_yaz(&ui, &dd);
         if !ui.get_tus_mesaj_hata() {
             ui.set_tus_mesaj(t!("Rampa'nın varsayılan düzenine dönüldü.", "Back to Rampa's default layout.").into());

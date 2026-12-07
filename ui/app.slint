@@ -182,6 +182,7 @@ export component AppWindow inherits Window {
     callback hassas(int);
     callback tus-sec(int);
     callback tus-yakala(string);
+    callback tus-iptal();
     callback tus-sifirla();
     // Sistem
     in property <[Bilgi]> donanim;
@@ -1325,7 +1326,7 @@ export component AppWindow inherits Window {
         key-pressed(e) => {
             // Tuşlar sayfası bir tuş bekliyorsa: gelen tuş oraya (Esc vazgeçer)
             if (tus-dinle >= 0) {
-                if (e.text == Key.Escape) { tus-dinle = -1; return accept; }
+                if (e.text == Key.Escape) { tus-dinle = -1; tus-iptal(); return accept; }
                 tus-yakala(e.text);
                 return accept;
             }

@@ -940,3 +940,6 @@ msgstr "MFG Unlocker is installed. Remove it on the left before installing Helix
 
 msgid "Deneysel topluluk modu. Sorun olursa buradan kaldır; her şey eski haline döner."
 msgstr "Experimental community mod. Remove it here if anything goes wrong."
+
+msgid "Satıra tıkla, tuşa bas (Esc vazgeçer). Fare: sol ateş, sağ nişan · Sağ çubuk (R): I/J/K/L (larp'ta Alt+fare)."
+msgstr "Click a row, press a key (Esc cancels). Mouse: LMB shoot, RMB aim · Right stick (R): I/J/K/L (Alt+mouse in larp)."

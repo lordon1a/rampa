@@ -1,5 +1,27 @@
 # Rampa — STATUS
 
+## v0.4.2 (07.12) — Yiğit: Tuş düzeni Gimzzy `bin\bindings.ini` eşitlemesi, Sağ ok ve Sağ çubuk (R: I/J/K/L) düzeltmesi
+- Kök neden:
+  1. Rampa'nın Tuşlar sayfası yalnız resmi larp'ın `controls.ini` dosyasını okuyup yazıyordu; Gimzzy ise
+     `controls.ini` yerine `bin\bindings.ini` (`LARP_MNK_BINDINGS`) okuyor ve stok dosyada `DpadRight = E`
+     satırında `Right` (Sağ ok) tuşu hiç tanımlı değil.
+  2. Gimzzy'nin stok `bin\bindings.ini` dosyasında sağ analog çubuk (`LookUp`/`LookDown`/`LookLeft`/`LookRight`)
+     hiç bağlı değildi; `NativeAim = 1` açıkken minigame'lerde (çekici, kilit açma vb.) `[◀ R]` sağ çubuk
+     hareketi klavye/fare ile yapılamıyordu ve oyun içinde Xbox `[◀ R]` ikonu kalıyordu.
+  3. Oyun açıkken yapılan tuş değişikliği "oyun kapanınca yazılır" demesine rağmen `oyun_bitti` tarafından
+     diske yazılmıyordu; `Sağ Shift`, `Sağ Ctrl`, `AltGr`, `Delete`, `Insert`, `End` ve `F1–F12` tuşları da
+     `tus_adi` tarafından reddediliyordu.
+- Düzeltme (`src/tus.rs`, `src/main.rs`, `ui/tuslar.slint`, `ui/app.slint`):
+  - `TUSLAR` listesine **Sağ çubuk yukarı / aşağı / sol / sağ (`I / K / J / L`)** eklendi (çakışmasız;
+    `bin\bindings.ini` içine `LookUp/LookDown/LookLeft/LookRight` olarak yazılır → hem minigame'de çalışır hem
+    `rampa-tuslar` DLL oyun içinde `[J]` gibi klavye simgesini çizer).
+  - `tus::oku` / `tus::yaz` artık `bin\bindings.ini` varsa onu da (fare tıkları `Mouse1`/`Mouse2`/`Mouse3`,
+    tekerlek `WheelUp`/`WheelDown`, `G` ve `C` ikincil bağları korunarak, `DpadRight = E, Right` ve çift `B`
+    satırını tek satırda birleştirerek, `Sensitivity` ve `InvertY` / `NativeAim` ile) okuyup yazıyor (ilk yazışta
+    `bin\bindings.ini.rampa-yedek` alır; `oyunu_baslat` eksik bağ varsa bir kez otomatik tamamlar).
+  - `tus_bekliyor` bayrağı eklendi; `tus_adi` + `gorunen` genişletildi; Esc iptalinde bilgi mesajı temizlenir.
+  - Yeni test: `tus::test::gimzzy_bindings_oku_yaz_ve_sag_ok_koruma`.
+
 ## v0.4.1 (07.12) — Yiğit: Modlar Merkezi kartlarına önizleme görselleri
 - Modlar Merkezi (`ui/modlar.slint`, `ui/img/mod_*.png`): her mod kartının üstüne tam genişlikte kapak görseli eklendi
   (`Kerosene`, `Protagonist Swap`, `Menyoo DX12` ve `VISE` için resmi mod ekran görüntüleri/banner'ları; `MFG Unlocker`
