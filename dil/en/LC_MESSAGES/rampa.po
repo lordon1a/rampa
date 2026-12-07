@@ -1060,3 +1060,6 @@ msgstr "IF YOU WANT A PRESET, {} FITS BECAUSE:"
 
 msgid "En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."
 msgstr "The most stable: the game's own settings, Rampa leaves them alone."
+
+msgid "en kararlı"
+msgstr "most stable"

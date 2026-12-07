@@ -72,10 +72,10 @@ export component GrafikSayfa inherits Rectangle {
         property <length> bas: 38px + gerekce.length * 30px + (not != "" ? 26px : 0) + 14px;
         for o[i] in onayarlar: Rectangle {
             property <bool> bu: i == secili;
-            x: gorun ? 0 : -20px; y: parent.bas + i * 80px; width: 580px; height: 70px;
+            x: gorun ? 0 : -20px; y: parent.bas + (i + 1) * 80px; width: 580px; height: 70px;
             opacity: gorun ? 1 : 0;
-            animate x { duration: 700ms; delay: 160ms + i * 60ms; easing: T.yay; }
-            animate opacity { duration: 450ms; delay: 160ms + i * 60ms; }
+            animate x { duration: 700ms; delay: 220ms + i * 60ms; easing: T.yay; }
+            animate opacity { duration: 450ms; delay: 220ms + i * 60ms; }
             border-radius: 14px;
             background: bu ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : ta.has-hover ? #ffffff0e : #0d0817d8;
             border-width: 1px;
@@ -106,29 +106,33 @@ export component GrafikSayfa inherits Rectangle {
                 text: o.olculen ? @tr("senin ölçümün") : @tr("yaklaşık {}", o.aralik); color: o.olculen ? #bff5d6 : T.sonuk; font-size: 11px; }
             ta := TouchArea { mouse-cursor: pointer; clicked => { sec(i); } }
         }
-        // Klasik: Rampa hiçbir grafik ayarına dokunmaz, oyunun kendi değerleri
+        // Klasik: en üstte, önerilen ve en kararlısı (07.12, Yiğit). Rampa hiçbir grafik ayarına dokunmaz.
         Rectangle {
-            x: gorun ? 0 : -20px; y: parent.bas + onayarlar.length * 80px; width: 580px; height: 46px;
+            x: gorun ? 0 : -20px; y: parent.bas; width: 580px; height: 70px;
             opacity: gorun ? 1 : 0;
-            animate x { duration: 700ms; delay: 460ms; easing: T.yay; }
-            animate opacity { duration: 450ms; delay: 460ms; }
+            animate x { duration: 700ms; delay: 160ms; easing: T.yay; }
+            animate opacity { duration: 450ms; delay: 160ms; }
             border-radius: 14px;
             background: klasik ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : kta.has-hover ? #ffffff0e : #0d0817d8;
-            border-width: 1px; border-color: klasik ? #ff6a9acc : kta.has-hover ? #ffffff26 : #7dffb066;
-            animate background, border-color { duration: 220ms; }
-            Path { x: 18px; y: 13px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; fill: transparent;
+            border-width: 1px; border-color: klasik ? #ff6a9acc : #7dffb066;
+            drop-shadow-blur: klasik ? 22px : 0; drop-shadow-color: #ff3d7840;
+            animate background, border-color, drop-shadow-blur { duration: 220ms; }
+            Path { x: 19px; y: 23px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24; fill: transparent;
                 stroke: klasik ? T.pembe-acik : #c9a6ff; stroke-width: 1.8px;
                 commands: "M4 12 A8 8 0 1 0 7 5.6 M4 4 L4 9 L9 9"; }
-            HorizontalLayout { x: 62px; y: 12px; height: 22px; spacing: 10px; alignment: start;
-                Text { text: @tr("Klasik"); color: white; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+            HorizontalLayout { x: 62px; y: 11px; height: 22px; spacing: 8px; alignment: start;
+                Text { text: @tr("Klasik"); color: white; font-size: 15.5px; font-weight: 700; vertical-alignment: center; }
                 VerticalLayout { alignment: center;
                     Rectangle { height: 18px; width: kot.preferred-width + 14px; border-radius: 9px; background: #7dffb01f;
                         border-width: 1px; border-color: #7dffb055;
                         kot := Text { text: @tr("ÖNERİLEN"); color: T.yesil; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } } }
-                Text { text: @tr("En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."); color: T.soluk; font-size: 12px; vertical-alignment: center; }
+                if klasik: VerticalLayout { alignment: center;
+                    Rectangle { height: 18px; width: kst.preferred-width + 14px; border-radius: 9px; background: #ff3d7826;
+                        kst := Text { text: @tr("SEÇİLİ"); color: T.pembe-acik; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } } }
             }
-            if klasik: Rectangle { x: parent.width - self.width - 16px; y: 14px; height: 18px; width: kst.preferred-width + 14px; border-radius: 9px; background: #ff3d7826;
-                kst := Text { text: @tr("SEÇİLİ"); color: T.pembe-acik; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } }
+            Text { x: 62px; y: 36px; width: 330px; text: @tr("En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."); color: T.soluk; font-size: 12px; overflow: elide; }
+            Text { x: parent.width - 220px; y: 0; width: 200px; height: parent.height; horizontal-alignment: right; vertical-alignment: center;
+                text: @tr("en kararlı"); color: T.yesil; font-size: 13px; font-weight: 700; }
             kta := TouchArea { mouse-cursor: pointer; clicked => { klasik-sec(); } }
         }
     }
