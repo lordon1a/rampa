@@ -1,4 +1,5 @@
 /target/
+/tuslar/target/
 # ara çıktılar (araclar/varliklar.py üretir)
 /araclar/a4.html
 /ui/img/*.html
@@ -15,3 +16,4 @@
 
 # sanal kullanıcı denemesinde PowerShell önbelleği
 /Microsoft/
+/duyuru/

@@ -1,5 +1,24 @@
 # Rampa — STATUS
 
+## v0.3.15 (07.12) — Gimzzy klavye tuş simgeleri (`rampa-tuslar` xinput1_4 proxy DLL)
+- Kök: Gimzzy 3.0.0 larp.exe bu oyun build'ini tanımadığı ("build unknown") için larp'ın kendi prompts kancası hiç
+  kurulmuyordu; klavye kullanıcısı Xbox simgeleri (Y/A) görüyordu.
+- Yeni crate `tuslar/` (`rampa-tuslar`, bağımsız workspace, `panic = "unwind"`, GPL-3.0-or-later): `larp-src`
+  commit `0890fd3` (`larp-core`, `larp-formats`, `larp-game/src/prompts/font.rs`) üstünden `KeyCaps` çizici +
+  System32 `xinput1_4.dll` tam proxy'si (7 isimli + 7 ordinal-only export). `DllMain` yalnız worker thread başlatır;
+  disk exe BLAKE3 (`b99f876b…`) + PE başlık doğrulaması, `VirtualQuery` + `ReadProcessMemory` ile eşlenmiş görüntü
+  bulma, `base+0x62f3388` slot'una tek 8-bayt atomik (`compare_exchange`) `movie_address` kancası (`string_assign =
+  +0xebba60`), tüm FFI gövdesi `catch_unwind` korumalı. Tuşlar `LARP_MNK_BINDINGS` / `bin\bindings.ini`'den okunur.
+  Log: `%LOCALAPPDATA%\Rampa\tuslar.log`.
+- Rampa (`build.rs`, `src/baslat.rs`): `rampa_tuslar.dll` gömülü (`include_bytes!`). Klavyeyle oynayan kullanıcıda ve
+  `bin\larp.exe`'de `"Keyboard key caps"` yoksa `bin\xinput1_4.dll` yazılır (aynıysa yazılmaz); koşul yoksa ve dosya
+  bizimkiyse (`"rampa-tuslar"` imzası) silinir; yabancı `xinput1_4.dll`'e dokunulmaz.
+- Kanıtlı: `tuslar` 5/5 (0 uyarı, 361.5 KB), Rampa 60/60 test (yeni `tus_simgesi_dll_kosul_ve_koruma` dahil); resmi
+  larp 1.2.2 (`sahte_larp\bin\larp.exe`) ile Rampa DLL koymadı; canlı Gimzzy 3.0.0 başlık ekranında `HESAP SEÇİCİ [F]`
+  ve `PLAYER [↵]` simgeleri görüldü (`bin\winmm.dll` ve `bin\mfg\` korundu).
+- KANITLANMADI: fiziksel XInput oyun koluyla canlı oynanış (kol bağlı değildi; proxy `XInputGetState(0)` System32'ye
+  ulaşıp `1167` döndü).
+
 ## v0.3.14 (07.12) — Yiğit: "larp'ın framegenini kökten değiştirme, presetleri adamların kendi ayarlarıyla yap"
 - Kanıt: Redoxicate (larp AMD) Rampa'dan açınca kare üretimi yanıp söndü, elle normal; Grafik → Klasik'le düzeldi
   → sebep Rampa'nın settings.ini'ye yazdıkları.

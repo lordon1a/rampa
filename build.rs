@@ -14,5 +14,62 @@ fn main() {
         r.set("ProductName", "Rampa");
         r.compile().expect("simge gömülemedi");
         println!("cargo:rerun-if-changed=ui/img/simge.ico");
+        tuslar_dll_hazirla();
     }
+}
+
+fn tuslar_dll_hazirla() {
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    let kok = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let tuslar = kok.join("tuslar");
+    let hedef_dir = tuslar.join("target");
+    let dll = hedef_dir.join("release").join("rampa_tuslar.dll");
+
+    for iz in ["Cargo.toml", "build.rs", "xinput1_4.def", "src"] {
+        println!("cargo:rerun-if-changed={}", tuslar.join(iz).display());
+    }
+
+    let dll_zamani = dll.metadata().and_then(|m| m.modified()).ok();
+    let mut guncel = dll_zamani.is_some();
+    if let Some(t_dll) = dll_zamani {
+        let mut kontrol = vec![
+            tuslar.join("Cargo.toml"),
+            tuslar.join("build.rs"),
+            tuslar.join("xinput1_4.def"),
+        ];
+        if let Ok(rd) = std::fs::read_dir(tuslar.join("src")) {
+            for e in rd.flatten() {
+                kontrol.push(e.path());
+            }
+        }
+        for p in kontrol {
+            if let Ok(t) = p.metadata().and_then(|m| m.modified()) {
+                if t > t_dll {
+                    guncel = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    if !guncel {
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let durum = Command::new(cargo)
+            .args([
+                "build",
+                "--release",
+                "--manifest-path",
+                &tuslar.join("Cargo.toml").display().to_string(),
+                "--target-dir",
+                &hedef_dir.display().to_string(),
+            ])
+            .env_remove("CARGO_TARGET_DIR")
+            .status()
+            .expect("rampa-tuslar derleme başlatılamadı");
+        assert!(durum.success(), "rampa-tuslar derlenemedi");
+    }
+    assert!(dll.is_file(), "rampa_tuslar.dll bulunamadı: {}", dll.display());
+    println!("cargo:rustc-env=RAMPA_TUSLAR_DLL={}", dll.display());
 }

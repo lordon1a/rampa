@@ -195,6 +195,45 @@ fn klavye_simgesi(v: &[(String, String)]) -> bool {
     v.iter().any(|(k, d)| k == "LARP_PROMPTS" && d == "keys")
 }
 
+#[cfg(windows)]
+const TUSLAR_DLL: &[u8] = include_bytes!(env!("RAMPA_TUSLAR_DLL"));
+const TUSLAR_IMZA: &[u8] = b"rampa-tuslar";
+
+fn kendi_simgesini_cizer(bin: &Path) -> bool {
+    const IZ: &[u8] = b"Keyboard key caps";
+    fs::read(bin.join("larp.exe")).map_or(false, |b| b.windows(IZ.len()).any(|w| w == IZ))
+}
+
+fn bizim_xinput_mi(yol: &Path) -> bool {
+    fs::read(yol).map_or(false, |b| b.windows(TUSLAR_IMZA.len()).any(|w| w == TUSLAR_IMZA))
+}
+
+/// Klavyeyle oynayan kullanıcıda larp kendi klavye tuş simgelerini çizmiyorsa (ör. Gimzzy),
+/// gömülü `rampa-tuslar` proxy DLL'ini `bin\xinput1_4.dll` olarak yazar (aynıysa yazmaz).
+/// Koşul yoksa ve mevcut `bin\xinput1_4.dll` bizimkiyse siler; başka birinin DLL'ine dokunmaz.
+#[cfg(windows)]
+pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) {
+    let bin = p.dir.join("bin");
+    let hedef = bin.join("xinput1_4.dll");
+    let gerekli = klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
+    if gerekli {
+        if hedef.exists() {
+            if !bizim_xinput_mi(&hedef) {
+                return;
+            }
+            if fs::read(&hedef).map_or(false, |b| b == TUSLAR_DLL) {
+                return;
+            }
+        }
+        let _ = fs::write(&hedef, TUSLAR_DLL);
+    } else if hedef.exists() && bizim_xinput_mi(&hedef) {
+        let _ = fs::remove_file(&hedef);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn tus_simgesi_dll_hazirla(_p: &Paket, _ortam: &[(String, String)]) {}
+
 /// Gimzzy: klavye simgeleri settings.ini'ye de yazılır (değişken tutmazsa larp dosyadakini kullanır).
 fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
     if !p.gimzzy() {
@@ -308,6 +347,8 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     let _ = gimzzy_mfg_menu(p);
     crate::secenek::kart_uygula(a, &p.larp_exe());
     gimzzy_tus_simgesi(p, a, &s);
+    let ortam = larp_ortam(p, a, &s);
+    tus_simgesi_dll_hazirla(p, &ortam);
     let logs = p.log_dir();
     for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
         let _ = fs::create_dir_all(d);
@@ -322,7 +363,7 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
             c.env_remove(&k);
         }
     }
-    c.envs(larp_ortam(p, a, &s));
+    c.envs(ortam);
     #[cfg(windows)]
     c.creation_flags(crate::larp::CREATE_NO_WINDOW);
     let cocuk = c.spawn().map_err(|e| t!("larp.exe açılamadı: {e}", "Could not start larp.exe: {e}"))?;
@@ -755,6 +796,62 @@ Scale=1
             "x larp_gpu::host: 60.3 fps, ... 1 draws/frame; dropped per frame: 0 without a host pipeline (38368 being made), 0\n\
              x larp_gpu::host: 61.0 fps, ... 11 draws/frame; dropped per frame: 0 without a host pipeline (36217 being made), 0\n").unwrap();
         assert_eq!(derleniyor(&d), Some(36217));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn tus_simgesi_dll_kosul_ve_koruma() {
+        let (d, p) = paket("tuslar-dll");
+        let bin = d.join("bin");
+        let dll = bin.join("xinput1_4.dll");
+        let s = secenekler(&d);
+        let klavye = Ayar::default();
+        let mut kol = Ayar::default();
+        kol.kol = true;
+
+        // 1. Resmi larp ("Keyboard key caps" var) → DLL yazılmaz
+        fs::write(bin.join("larp.exe"), b"MZ...Keyboard key caps...").unwrap();
+        let ortam = larp_ortam(&p, &klavye, &s);
+        tus_simgesi_dll_hazirla(&p, &ortam);
+        assert!(!dll.exists(), "resmi larp'a xinput1_4.dll yazılmaz");
+
+        // 2. Gimzzy / simge çizmeyen larp ("Keyboard key caps" yok) + klavye → DLL yazılır
+        fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
+        fs::write(bin.join("larp.exe"), b"MZ...LARP_KEY_ICONS...").unwrap();
+        let ortam_g = larp_ortam(&p, &klavye, &s);
+        tus_simgesi_dll_hazirla(&p, &ortam_g);
+        assert!(dll.is_file(), "Gimzzy + klavye için xinput1_4.dll yazılır");
+        assert!(bizim_xinput_mi(&dll), "yazılan DLL bizim imzamızı taşır");
+        assert_eq!(fs::read(&dll).unwrap(), TUSLAR_DLL);
+
+        // 3. Kol kullanıcısı → bizim DLL silinir
+        let ortam_kol = larp_ortam(&p, &kol, &s);
+        tus_simgesi_dll_hazirla(&p, &ortam_kol);
+        assert!(!dll.exists(), "kol kullanıcısında bizim xinput1_4.dll silinir");
+
+        // Kol kullanıcısında yeniden yazılmaz
+        tus_simgesi_dll_hazirla(&p, &ortam_kol);
+        assert!(!dll.exists());
+
+        // 4. Resmi larp'a geçilince önceden kalmış bizim DLL varsa silinir
+        fs::write(&dll, TUSLAR_DLL).unwrap();
+        fs::write(bin.join("larp.exe"), b"MZ...Keyboard key caps...").unwrap();
+        let ortam_resmi = larp_ortam(&p, &klavye, &s);
+        tus_simgesi_dll_hazirla(&p, &ortam_resmi);
+        assert!(!dll.exists(), "resmi larp'ta kalan bizim DLL silinir");
+
+        // 5. Yabancı xinput1_4.dll → hem gerekli hem gereksiz durumda DOKUNULMAZ
+        let yabanci = b"MZ_BASKA_BIRININ_XINPUT_DLL";
+        fs::write(&dll, yabanci).unwrap();
+        // 5a. Gimzzy + klavye (gerekli=true) → ezilmez
+        fs::write(bin.join("larp.exe"), b"MZ...LARP_KEY_ICONS...").unwrap();
+        tus_simgesi_dll_hazirla(&p, &ortam_g);
+        assert_eq!(fs::read(&dll).unwrap(), yabanci, "yabancı DLL üzerine yazılmaz");
+        // 5b. Kol kullanıcısı (gerekli=false) → silinmez
+        tus_simgesi_dll_hazirla(&p, &ortam_kol);
+        assert_eq!(fs::read(&dll).unwrap(), yabanci, "yabancı DLL silinmez");
+
         let _ = fs::remove_dir_all(d);
     }
 }
