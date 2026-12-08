@@ -1,5 +1,15 @@
 # Rampa — STATUS
 
+## v0.6.10 (08.12) — TrueKeys tam uyumluluk paketi (larp / larp-amd / SAS-CNF / Gimzzy)
+- **Otomatik `truekeys.ini` düzeltmeleri (`src/modlar.rs`, `src/baslat.rs`)**:
+  - Hem TrueKeys kurulumu/güncellemesi sonrası hem de her oyun başlatmadan önce (önceden kurulmuş TrueKeys dahil, idempotent ve kullanıcı özelleştirmelerini koruyarak) otomatik uygulanır:
+  - **Yaya `G` (`PUSH` / bağlam etkileşimi) ve `H`**: Stok `truekeys.ini`'de `G` yalnızca `[aim : -]` içinde `tap:` ile tanımlı olduğu için yaya `[G] PUSH` gibi etkileşimler hiç çalışmıyordu. `[foot]` altına `G = INTERACT_POS INTERACT_LOCKON_POS CONTEXT_SECONDARY CONTEXT_A CONTEXT_ACTION` ve `H = INTERACT_NEG INTERACT_LOCKON_NEG` eklenir; `[aim : -]` içindeki `G` satırından `tap:` kaldırılarak basılı tutma açılır.
+  - **Motor & bisiklet ön kaldırma (`LCtrl` / `LShift`)**: Stok `truekeys.ini` eğilmeyi yalnız `Num8`/`Num5`'e atadığı için TKL/dizüstü klavyelerde ve klasik GTA düzeninde ön kaldırılamıyordu. `[motorbike : vehicle]` ve `[bicycle : vehicle]` altına radyo/radar ok tuşlarına dokunmadan `LCtrl = pad:LS_DOWN` (ön kaldırma) ve `LShift = pad:LS_UP` (öne eğilme) eklenir.
+- **Gimzzy `keyboard = off` fare kamerası koruması (`src/baslat.rs`)**:
+  - Gimzzy kullanıcısı `options.ini`'de `keyboard = off` yapmış olsa bile TrueKeys aktifken `LARP_MNK_BINDINGS` gönderilmeye devam eder (Gimzzy `WM_INPUT` fare yakalamayı yalnız bu açıkken veriyor; TrueKeys'in `host_pad = ignore` ayarı sahte kol girişini zaten yok sayıyor).
+  - Resmi `larp` / `larp-amd` / `SAS-CNF` tarafında TrueKeys `camera.rs::make_bypass()` ile host kamera kancasını otomatik atladığı ve Rampa `LARP_PROMPTS=xbox` verdiği doğrulandı.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 111/111 geçti (`truekeys_ini_yama_ve_idempotent` ve `truekeys_cift_simge_korumasi` dahil); yayında `lordon1a/rampa-surumler` `v0.6.10`, imzalı, sha256 `38b66c63…` indirilenle birebir aynı.
+
 ## v0.6.9 (08.12) — TrueKeys + Gimzzy fare kamerası (`WM_INPUT`) hotfix
 - **TrueKeys + Gimzzy fare yakalama düzeltmesi (`src/baslat.rs`)**:
   - Kök sebep (`truekeys-run1.log`: `no WM_INPUT has reached the mod's window hook in 15 s`): v0.6.8 Gimzzy'de TrueKeys aktifken `LARP_MNK_BINDINGS` göndermeyi kapatmıştı; Gimzzy bu değişken olmadan fare yakalamayı (`WM_INPUT` + imleç kilidi) kapatıyor, bu yüzden klavye ve sol/sağ tık çalışırken kamera hiç dönmüyordu.

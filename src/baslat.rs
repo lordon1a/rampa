@@ -241,7 +241,7 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
         v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
     }
     // Rampa standardı: V4'te keyboard / playstation / off; V2-V3'te on / off.
-    // TrueKeys aktifken Gimzzy'nin kendi simge yaması ve MNK öykünmesi kapatılır (çift simge / giriş çakışması olmasın).
+    // TrueKeys aktifken Gimzzy'nin kendi simge yaması kapatılır (çift simge olmasın).
     let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let simge_env = if oz.key_icons { "LARP_KEY_ICONS" } else { "LARP_KEY_PROMPTS" };
     if truekeys {
@@ -252,10 +252,14 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
     }
-    // TrueKeys aktifken de LARP_MNK_BINDINGS verilmeli: Gimzzy fare yakalamayı (WM_INPUT) yalnız bu açıkken
-    // açar; TrueKeys'in varsayılan `host_pad = ignore` ayarı Gimzzy'nin sahte kol tuşlarını zaten yok sayar.
-    if !a.kol && s.klavye == "on" {
-        v.push(("LARP_MNK_BINDINGS".into(), bin.join("bindings.ini").display().to_string()));
+    // TrueKeys aktifken de LARP_MNK_BINDINGS verilmeli (options.ini `keyboard = off` yapılmış olsa bile):
+    // Gimzzy fare yakalamayı (WM_INPUT) yalnız bu açıkken açar; TrueKeys'in varsayılan `host_pad = ignore`
+    // ayarı Gimzzy'nin sahte kol tuşlarını zaten yok sayar.
+    if !a.kol && (s.klavye == "on" || truekeys) {
+        let b = bin.join("bindings.ini");
+        if b.is_file() || s.klavye == "on" {
+            v.push(("LARP_MNK_BINDINGS".into(), b.display().to_string()));
+        }
     }
     if s.shader_bekle == "skip" {
         v.push(("LARP_PIPELINE_WAIT".into(), "0".into()));
@@ -493,6 +497,11 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
+    if let Some(oyun_dir) = p.oyun_dir() {
+        if crate::modlar::truekeys_aktif(&oyun_dir) {
+            crate::modlar::truekeys_ini_hazirla(&oyun_dir);
+        }
+    }
     crate::secenek::kart_uygula(a, &p.larp_exe());
     gimzzy_tus_simgesi(p, a, &s);
     let ortam = larp_ortam(p, a, &s);
@@ -1276,9 +1285,17 @@ Scale=1
         // Gimzzy: TrueKeys aktifken LARP_KEY_ICONS/PROMPTS=off ama LARP_MNK_BINDINGS verilir (WM_INPUT fare yakalama için)
         fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
         fs::write(d.join("bin").join("larp.exe"), b"MZ...LARP_KEY_ICONS...").unwrap();
+        fs::write(d.join("bin").join("bindings.ini"), "MoveUp = W\n").unwrap();
         let og = larp_ortam(&p, &a, &s);
         assert_eq!(bul(&og, "LARP_KEY_ICONS"), Some("off"));
         assert!(bul(&og, "LARP_MNK_BINDINGS").is_some());
+
+        // Gimzzy'de kullanıcı options.ini'de keyboard = off yapmış olsa bile TrueKeys aktifken WM_INPUT için verilir
+        fs::write(d.join("options.ini"), "keyboard = off\r\n").unwrap();
+        let s_off = secenekler(&d);
+        let og_off = larp_ortam(&p, &a, &s_off);
+        assert_eq!(bul(&og_off, "LARP_KEY_ICONS"), Some("off"));
+        assert!(bul(&og_off, "LARP_MNK_BINDINGS").is_some(), "keyboard=off olsa da TrueKeys için WM_INPUT açık kalır");
 
         let _ = fs::remove_dir_all(d);
     }

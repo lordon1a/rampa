@@ -234,8 +234,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::OyunDir,
         aciklama_tr: "Sahte kol öykünmesi olmadan gerçek doğal klavye ve fare: 1:1 fare kamerası, araç/uçak, harita, silah çarkı, mini oyunlar ve tuş ataması.",
         aciklama_en: "Native keyboard and mouse straight into the game's controls (no fake controller): mouse camera, driving, planes, map, weapon wheel, minigames and key rebinding.",
-        uyari_tr: "Oyun klasörüne kurulur (Shift+F10 ile oyun içi aç/kapa). Rampa çift tuş simgesi çakışmasını otomatik önler; Türkçe Yama ve tüm portlarla uyumludur.",
-        uyari_en: "Installs into the game folder (Shift+F10 toggles in game). Rampa automatically prevents double key prompts; compatible with Turkish Patch and all ports.",
+        uyari_tr: "Oyun klasörüne kurulur (resmi larp'ta Shift+F10, Gimzzy V4'te Rampa anahtarıyla aç/kapa). Rampa çift simge koruması, Gimzzy fare kamerası, yaya G (PUSH) ve motor ön kaldırma (Sol Ctrl / Sol Shift) düzeltmelerini otomatik uygular.",
+        uyari_en: "Installs into the game folder (Shift+F10 on official larp, Rampa toggle on Gimzzy V4). Rampa auto-applies double-prompt guard, Gimzzy mouse camera, on-foot G (PUSH) and motorbike wheelie (LCtrl / LShift) fixes.",
     },
 ];
 
@@ -877,6 +877,116 @@ const OPTISCALER_INI: &[(&str, &str, &str)] = &[
     ("Menu", "OverlayMenu", "true"),
 ];
 
+/// TrueKeys `truekeys.ini` uyumluluk düzeltmeleri (resmi larp, larp-amd, SAS-CNF, Gimzzy ortak):
+/// 1) `[foot]`: stok dosyada `G` yalnızca `[aim : -]` içinde `tap:` ile bağlı olduğu için yaya `[G] PUSH` /
+///    bağlam etkileşimleri çalışmaz → `[foot]` altına `G` (ve `H`) eklenir, `[aim : -]` içindeki `tap:` kaldırılır.
+/// 2) `[motorbike : vehicle]` ve `[bicycle : vehicle]`: stok dosyada eğilme yalnız Numpad 8/5'tedir; TKL/dizüstü
+///    ve klasik GTA klavye düzeni için ok tuşlarına (radyo/radar) dokunmadan `LCtrl = pad:LS_DOWN` (ön kaldırma) ve
+///    `LShift = pad:LS_UP` (öne eğilme) eklenir. Kullanıcının kendi tanımladığı satırlar korunur; idempotenttir.
+pub fn truekeys_ini_duzenle(metin: &str) -> String {
+    let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut satir: Vec<String> = metin.lines().map(str::to_string).collect();
+    let mut degisti = false;
+
+    fn bolum_aralik(satir: &[String], baslik: &str) -> Option<(usize, usize)> {
+        let bas = satir.iter().position(|s| s.trim().eq_ignore_ascii_case(baslik))?;
+        let son = satir
+            .iter()
+            .enumerate()
+            .skip(bas + 1)
+            .find(|(_, s)| s.trim_start().starts_with('['))
+            .map_or(satir.len(), |(i, _)| i);
+        Some((bas, son))
+    }
+
+    fn tus_satiri(satir: &[String], bas: usize, son: usize, tus: &str) -> Option<usize> {
+        (bas + 1..son).find(|&i| {
+            let t = satir[i].trim_start();
+            !t.starts_with('#')
+                && !t.starts_with(';')
+                && t.split_once('=')
+                    .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(tus))
+        })
+    }
+
+    fn ekle_konum(satir: &[String], bas: usize, son: usize) -> usize {
+        let mut p = son;
+        while p > bas + 1 && satir[p - 1].trim().is_empty() {
+            p -= 1;
+        }
+        p
+    }
+
+    // 1. [foot]: yaya G (PUSH / etkileşim) ve H (olumsuz etkileşim)
+    if let Some((bas, mut son)) = bolum_aralik(&satir, "[foot]") {
+        let mut p = ekle_konum(&satir, bas, son);
+        if tus_satiri(&satir, bas, son, "G").is_none() {
+            satir.insert(
+                p,
+                "G = INTERACT_POS INTERACT_LOCKON_POS CONTEXT_SECONDARY CONTEXT_A CONTEXT_ACTION".into(),
+            );
+            p += 1;
+            son += 1;
+            degisti = true;
+        }
+        if tus_satiri(&satir, bas, son, "H").is_none() {
+            satir.insert(p, "H = INTERACT_NEG INTERACT_LOCKON_NEG".into());
+            degisti = true;
+        }
+    }
+
+    // 2. [aim : -]: stok `tap:` kaldırılır ki nişan alırken de G basılı tutulabilsin
+    if let Some((bas, son)) = bolum_aralik(&satir, "[aim : -]") {
+        if let Some(i) = tus_satiri(&satir, bas, son, "G") {
+            let kod = satir[i].split('#').next().unwrap_or("");
+            if let Some((_, v)) = kod.split_once('=') {
+                if v.trim().starts_with("tap:INTERACT_LOCKON_POS") {
+                    satir[i] =
+                        "G = INTERACT_LOCKON_POS INTERACT_POS CONTEXT_SECONDARY CONTEXT_A      # greet / positive reply & hold interact"
+                            .into();
+                    degisti = true;
+                }
+            }
+        }
+    }
+
+    // 3. [motorbike : vehicle] ve [bicycle : vehicle]: LCtrl (ön kaldırma) ve LShift (öne eğilme)
+    for bolum in ["[motorbike : vehicle]", "[bicycle : vehicle]"] {
+        if let Some((bas, mut son)) = bolum_aralik(&satir, bolum) {
+            let mut p = ekle_konum(&satir, bas, son);
+            if tus_satiri(&satir, bas, son, "LCtrl").is_none() {
+                satir.insert(p, "LCtrl = pad:LS_DOWN".into());
+                p += 1;
+                son += 1;
+                degisti = true;
+            }
+            if tus_satiri(&satir, bas, son, "LShift").is_none() {
+                satir.insert(p, "LShift = pad:LS_UP".into());
+                degisti = true;
+            }
+        }
+    }
+
+    if !degisti {
+        return metin.to_string();
+    }
+    let mut out = satir.join(nl);
+    if metin.ends_with('\n') {
+        out.push_str(nl);
+    }
+    out
+}
+
+/// Oyun klasöründeki `truekeys.ini` dosyasına Rampa uyumluluk düzeltmelerini uygular (yalnız gerekliyse yazar).
+pub fn truekeys_ini_hazirla(oyun_dir: &Path) {
+    let yol = oyun_dir.join("truekeys.ini");
+    let Ok(mevcut) = fs::read_to_string(&yol) else { return };
+    let yeni = truekeys_ini_duzenle(&mevcut);
+    if yeni != mevcut {
+        let _ = fs::write(&yol, yeni);
+    }
+}
+
 fn optiscaler_ini_duzenle(metin: &str) -> String {
     let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
     let mut satir: Vec<String> = metin.lines().map(str::to_string).collect();
@@ -986,6 +1096,7 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
                 "TrueKeys installer did not create the expected DLL files."
             ));
         }
+        truekeys_ini_hazirla(oyun_dir);
         let iz = Iz {
             surum: surum.to_string(),
             dosyalar: vec!["amd_fidelityfx_loader_xbox.dll".into(), "input_icons_truekeys.gfx".into()],
@@ -1632,5 +1743,42 @@ mod test {
         assert!(!oyun.join("input_icons_truekeys.gfx").exists());
         assert!(oyun.join("truekeys.ini").is_file());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn truekeys_ini_yama_ve_idempotent() {
+        let stok = "\
+[foot]\r\n\
+W = @LS_UP\r\n\
+X = tap:key:Tab\r\n\
+\r\n\
+[aim : -]\r\n\
+G = tap:INTERACT_LOCKON_POS tap:INTERACT_POS      # greet / positive reply (A)\r\n\
+H = tap:INTERACT_LOCKON_NEG tap:INTERACT_NEG\r\n\
+\r\n\
+[motorbike : vehicle]\r\n\
+\r\n\
+[bicycle : vehicle]\r\n\
+Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
+
+        let bir = truekeys_ini_duzenle(stok);
+        assert!(bir.contains("G = INTERACT_POS INTERACT_LOCKON_POS CONTEXT_SECONDARY CONTEXT_A CONTEXT_ACTION\r\n"));
+        assert!(bir.contains("H = INTERACT_NEG INTERACT_LOCKON_NEG\r\n"));
+        assert!(bir.contains("G = INTERACT_LOCKON_POS INTERACT_POS CONTEXT_SECONDARY CONTEXT_A"));
+        assert!(!bir.contains("G = tap:INTERACT_LOCKON_POS"));
+        assert_eq!(bir.matches("LCtrl = pad:LS_DOWN").count(), 2, "motorbike ve bicycle");
+        assert_eq!(bir.matches("LShift = pad:LS_UP").count(), 2, "motorbike ve bicycle");
+        assert!(!bir.contains("Down = pad:LS_DOWN"), "ok tuşlarına dokunulmaz");
+
+        // İdempotent: ikinci kez çalıştırmak birebir aynı metni üretir
+        let iki = truekeys_ini_duzenle(&bir);
+        assert_eq!(bir, iki);
+
+        // Kullanıcının özelleştirdiği G ve LCtrl korunur
+        let ozel = "[foot]\nG = MY_CUSTOM\n[motorbike : vehicle]\nLCtrl = MY_LEAN\n";
+        let duz = truekeys_ini_duzenle(ozel);
+        assert!(duz.contains("G = MY_CUSTOM"));
+        assert!(duz.contains("LCtrl = MY_LEAN"));
+        assert!(duz.contains("LShift = pad:LS_UP"));
     }
 }
