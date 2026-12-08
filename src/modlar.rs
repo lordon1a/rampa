@@ -271,19 +271,19 @@ pub const KATALOG: &[ModTanim] = &[
     },
     ModTanim {
         id: "dlss5",
-        ad: "DLSS 5 Neural Rendering (OptiScaler F5)",
-        yazar: "janblade / OptiScaler F5-DLSSNR",
-        repo: "janblade/OptiScaler-F5-DLSSNR-Multipass",
+        ad: "DLSS 5 Neural Rendering (Tek Tık)",
+        yazar: "faisalkindi / DLSS5oneclick",
+        repo: "faisalkindi/DLSS5oneclick",
         besleme_env: "RAMPA_MOD_DLSS5_BESLEME",
-        lisans: "GPL-3.0",
+        lisans: "MIT",
         tus: "Insert",
         kategori: 3,
         renk_hex: "#a855f7",
         yer: Yer::BinDir,
-        aciklama_tr: "Deneysel DLSS 5 Neural Rendering (çoklu geçiş + çekirdek seçimi + FG). Ölçekleyici üstüne nöral detay ve ışık katmanı ekler; Insert ile açılır.",
-        aciklama_en: "Experimental DLSS 5 Neural Rendering (multi-pass + kernel picker + FG). Adds a neural detail/lighting pass on top of the upscaler; opens with Insert.",
-        uyari_tr: "12–16 GB+ VRAM önerilir (8 GB kartta çökme yapabilir). Telif gereği nvngx_dlssnr.dll pakete dahil değildir; kurulum sonrası kendi nvngx_dlssnr.dll dosyanı bin\\ klasörüne koy. OptiScaler / HelixSR / eziogg / Menyoo DX12 ile aynı anda kurulmaz.",
-        uyari_en: "12–16 GB+ VRAM recommended (may crash on 8 GB cards). nvngx_dlssnr.dll is not bundled; place your own nvngx_dlssnr.dll in bin\\ after install. Cannot run alongside OptiScaler / HelixSR / eziogg / Menyoo DX12.",
+        aciklama_tr: "Deneysel DLSS 5 Neural Rendering (OptiScaler + nvngx_dlssnr.dll) tek tıkla tam kurulum. Ölçekleyici üstüne nöral detay ve ışık katmanı ekler; Insert ile açılır.",
+        aciklama_en: "Experimental DLSS 5 Neural Rendering (OptiScaler + nvngx_dlssnr.dll) full one-click setup. Adds a neural detail/lighting pass on top of the upscaler; opens with Insert.",
+        uyari_tr: "nvngx_dlssnr.dll modelini kendisi indirip kurar (elle dosya aramak gerekmez). RTX 20–50, 12–16 GB+ VRAM önerilir. OptiScaler / HelixSR / eziogg / Menyoo DX12 ile aynı anda kurulmaz.",
+        uyari_en: "Downloads and installs nvngx_dlssnr.dll automatically (no manual file hunt). RTX 20–50 with 12–16 GB+ VRAM recommended. Cannot run alongside OptiScaler / HelixSR / eziogg / Menyoo DX12.",
     },
 ];
 
@@ -976,7 +976,7 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
         }),
         "dlss5" => s.assets.iter().find(|v| {
             let n = v.name.to_ascii_lowercase();
-            (n.ends_with(".zip") || n.ends_with(".7z")) && n.contains("optiscaler") && !n.contains("optional")
+            n.ends_with(".exe") && n.contains("dlss5oneclick")
         }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
@@ -1509,6 +1509,42 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         return Err(d.cakisma);
     }
 
+    if t.id == "dlss5" {
+        let bin = &h.bin_dir;
+        let larp_exe = bin.join("larp.exe");
+        let hedef_arg = if larp_exe.is_file() { larp_exe } else { bin.clone() };
+        for ad in ["dxgi.dll", "nvngx_dlssnr.dll"] {
+            let p = bin.join(ad);
+            let k = pasif_yol(&p);
+            if k.is_file() {
+                let _ = fs::remove_file(&p);
+                let _ = fs::rename(&k, &p);
+            }
+        }
+        let mut cmd = std::process::Command::new(arsiv_yol);
+        cmd.arg(&hedef_arg).arg("--engine=opti").arg("--api=dx12");
+        #[cfg(windows)]
+        cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
+        let out = cmd.output().map_err(|e| {
+            t!("DLSS5oneclick çalıştırılamadı: {e}", "Could not run DLSS5oneclick: {e}")
+        })?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let detay = if !stderr.is_empty() { stderr } else { stdout };
+            return Err(t!("DLSS 5 kurulamadı: {detay}", "DLSS 5 installation failed: {detay}"));
+        }
+        let _ = fs::copy(arsiv_yol, bin.join(".rampa-dlss5-kurucu.exe"));
+        let iz = Iz {
+            surum: surum.to_string(),
+            dosyalar: vec!["dxgi.dll".into(), "nvngx_dlssnr.dll".into()],
+            pasif: false,
+        };
+        let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+        fs::write(iz_yolu(t, h), json).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
     if t.id == "truekeys" {
         let Some(oyun_dir) = h.oyun_dir.as_ref().filter(|p| p.join("game_scarlett_master.exe").is_file()) else {
             return Err(t!(
@@ -1773,6 +1809,34 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    if t.id == "dlss5" {
+        let bin = &h.bin_dir;
+        for ad in ["dxgi.dll", "nvngx_dlssnr.dll"] {
+            let p = bin.join(ad);
+            let k = pasif_yol(&p);
+            if k.is_file() {
+                let _ = fs::remove_file(&p);
+                let _ = fs::rename(&k, &p);
+            }
+        }
+        let kurucu = bin.join(".rampa-dlss5-kurucu.exe");
+        if kurucu.is_file() {
+            let larp_exe = bin.join("larp.exe");
+            let hedef_arg = if larp_exe.is_file() { larp_exe } else { bin.clone() };
+            let mut cmd = std::process::Command::new(&kurucu);
+            cmd.arg(&hedef_arg).arg("--remove-all");
+            #[cfg(windows)]
+            cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
+            let _ = cmd.output();
+            let _ = fs::remove_file(&kurucu);
+        } else {
+            let _ = fs::remove_file(bin.join("dxgi.dll"));
+            let _ = fs::remove_file(bin.join("nvngx_dlssnr.dll"));
+        }
+        let _ = fs::remove_file(iz_yolu(t, h));
+        return Ok(());
+    }
+
     if t.id == "truekeys" {
         let Some(oyun_dir) = h.oyun_dir.as_ref() else {
             return Err(t!("Oyun klasörü seçilmemiş.", "Game folder is not set."));
@@ -2326,7 +2390,7 @@ mod test {
     }
 
     #[test]
-    fn dlss5_optiscaler_f5_varlik_kur_ve_kaldir() {
+    fn dlss5_oneclick_varlik_ve_cakisma() {
         let d = std::env::temp_dir().join(format!("rampa-dlss5-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         let h = ModHedef {
@@ -2339,40 +2403,18 @@ mod test {
         fs::create_dir_all(&h.bin_dir).unwrap();
         let dt = bul("dlss5").unwrap();
         let surum = Surum {
-            tag_name: "v0.1.42".into(),
+            tag_name: "v0.14.40".into(),
             published_at: None,
             prerelease: false,
             draft: false,
             assets: vec![
-                Varlik { name: "Optional-Model-Weights.zip".into(), browser_download_url: "https://x/w".into(), size: 1, digest: None },
-                Varlik { name: "v0.1.42-Optiscaler-F5.zip".into(), browser_download_url: "https://x/f5".into(), size: 2, digest: None },
+                Varlik { name: "dlss5oneclick.exe".into(), browser_download_url: "https://x/dlss5oneclick.exe".into(), size: 17_000_000, digest: None },
             ],
         };
-        assert_eq!(varlik(dt, &surum).unwrap().name, "v0.1.42-Optiscaler-F5.zip");
-
-        let zp = d.join("f5.zip");
-        sahte_zip(
-            &zp,
-            &[
-                ("OptiScaler.dll", b"MZ_F5"),
-                ("nvngx.dll_dlssnr.dll", b"MZ_NR"),
-                ("f5low.dll", b"MZ_FLOW"),
-                ("OptiScaler.ini", b"[FSR]\r\nFsrAgilitySDKUpgrade=auto\r\n[Menu]\r\nOverlayMenu=auto\r\n"),
-                ("OptiScaler/nr_kernels/k.bin", b"KERN"),
-                ("OptiScaler/D3D12_OptiScaler/D3D12Core.dll", b"MZ_SKIP"),
-            ],
-        );
-        kur(dt, &zp, &h, "v0.1.42").unwrap();
-        assert!(durum(dt, &h).kurulu);
-        assert!(h.bin_dir.join("dxgi.dll").is_file());
-        assert!(h.bin_dir.join("nvngx.dll_dlssnr.dll").is_file());
-        assert!(h.bin_dir.join("f5low.dll").is_file());
-        assert!(h.bin_dir.join("OptiScaler").join("nr_kernels").join("k.bin").is_file());
-        assert!(!h.bin_dir.join("OptiScaler").join("D3D12_OptiScaler").exists());
-        let ini = fs::read_to_string(h.bin_dir.join("OptiScaler.ini")).unwrap();
-        assert!(ini.contains("FsrAgilitySDKUpgrade=false") && ini.contains("OverlayMenu=true"));
-        kaldir(dt, &h).unwrap();
-        assert!(!durum(dt, &h).kurulu && !h.bin_dir.join("dxgi.dll").exists());
+        assert_eq!(varlik(dt, &surum).unwrap().name, "dlss5oneclick.exe");
+        // Başka dxgi.dll varsa çakışma verir
+        fs::write(h.bin_dir.join("dxgi.dll"), b"MZ_OTHER").unwrap();
+        assert!(!durum(dt, &h).cakisma.is_empty());
         let _ = fs::remove_dir_all(&d);
     }
 
