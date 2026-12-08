@@ -7,7 +7,14 @@
 - **M3 NVIDIA sürücü profili** (Shader Cache sınırsız, Güç maks, CUDA P2 off): eklenecek, opsiyonel düğme. Oyun profiline yalnız bu 3 ayarı yazar; larp/Gimzzy'nin yazdığı shader heap değerine dokunmaz, silmez. "Varsayılana döndür" yalnız bu 3'ü geri alır.
 - **M4 Arka plan kaydı:** Sistem Kontrolü'nde "Arka plan kaydı: Açık" satırı + opsiyonel Kapat/geri aç (HKCU, yönetici gerekmez). Game Bar paneline ve Oyun Modu'na dokunulmaz (Oyun Modu açık kalmalı).
 - **M5 NVIDIA Overlay:** yalnız bilgi satırı, düğme yok ("NVIDIA overlay açık · Anında Tekrar açıksa NVIDIA App'ten kapat"); NVIDIA Overlay.exe çalışıyorsa görünür.
-- Sırada: M6 VBS/Bellek bütünlüğü.
+- **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
+- Liste bitti (M1–M6). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor.
+
+## v0.6.15 (08.12) — Gimzzy V4'te Klasik = Gimzzy'nin kendi ayarları
+- **Klasik, Gimzzy V4 paketinde FG'yi ve Reflex'i kapatıyordu (`src/grafik.rs`, `src/main.rs`)**:
+  - Kök sebep: Gimzzy V4 yeni `settings.ini`'yi kendi F10 seçimleriyle başlatır (Gimzzy kaynağı `crates/larp-hle/src/settings/file.rs` `GIMZZY`: `frame_generation = 2x`, `reflex = on`, `rt_dynamic_shadows = off` …). Rampa Klasik bu üç anahtarı `default` yapıyordu → Gimzzy'de kare üretimi ve Reflex kapanıyor, RT hareketli gölgeler açılıyordu; "oyunun kendi ayarı" değildi (08.12 Yiğit: Rampa'dan açılan oyun, bench'teki Gimzzy taze ayarıyla aynı değildi).
+  - Düzeltme: `klasik_degerleri(gimzzy_v4)` / `klasik_mi(dosya, gimzzy_v4)`; Gimzzy V4 paketinde bu üç anahtar Gimzzy'nin değerine yazılır, resmi larp'ta eskisi gibi `default`. Taze Gimzzy dosyası Klasik sayılır. Paylaşım kodunun temiz tabanı da aynı (`ayar_kodu_uygula(.., gimzzy_v4)`).
+- **Doğrulama**: `cargo test --profile hizli` → 117/117 (`gimzzy_klasik_gimzzynin_kendi_secimleri` dahil).
 
 ## v0.6.14 (08.12) — XeSS MFG Unlocker (2x–6x) tek tık kurulum (AMD + NVIDIA + Intel)
 - **XeSS MFG Unlocker (2x–6x) Modlar Merkezi'ne eklendi (`src/modlar.rs`, `src/baslat.rs`, `src/main.rs`, `ui/modlar.slint`, `ui/img/mod_xemfg.png`)**:

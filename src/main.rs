@@ -1428,7 +1428,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let sinir = kare_siniri(d);
     let simdi = onayar_simdi(d);
     let oneri = oneri(d);
-    let klasik = simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi()));
+    let klasik = simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), p.gimzzy_v4()));
     ui.set_onayar(simdi.map_or(-1, |i| i as i32));
     ui.set_grafik_klasik(klasik);
     let kt = tahmin::klasik_hesapla(&h, d.ayar.series_x, sinir, &d.gecmis);
@@ -2296,7 +2296,7 @@ fn oyunu_baslat(ui: &AppWindow) {
             dd.oyun_onayar = onayar_simdi(&dd)
                 .map(|i| grafik::ONAYAR[i].ad.to_string())
                 .unwrap_or_else(|| {
-                    if dd.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi())) {
+                    if dd.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), p.gimzzy_v4())) {
                         "Klasik".into()
                     } else {
                         "Özel".into()
@@ -2550,7 +2550,7 @@ fn klasik_uygula(ui: &AppWindow) {
         let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", "full");
         let _ = baslat::secenek_yaz(&p.dir, "graphics", "default");
     }
-    match grafik::yaz(&p.ayar_dosyasi(), &grafik::klasik_degerleri()) {
+    match grafik::yaz(&p.ayar_dosyasi(), &grafik::klasik_degerleri(p.gimzzy_v4())) {
         Ok(()) => {
             let m = t!("Klasik seçildi: oyunun kendi grafik ayarları. Önceki ayarların settings.ini.rampa-yedek'te.",
                        "Classic selected: the game's own graphics settings. Your old settings are in settings.ini.rampa-yedek.");
@@ -2863,7 +2863,7 @@ fn optimize(ui: &AppWindow) {
             // 4) grafik: Klasik (oyunun kendi ayarları) temel ayar, en kararlısı (07.12, Yiğit) + çakışan ayar düzeltme
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
-                if grafik::yaz(&dosya, &grafik::klasik_degerleri()).is_ok() {
+                if grafik::yaz(&dosya, &grafik::klasik_degerleri(p.gimzzy_v4())).is_ok() {
                     let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
                     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                     if !duz.is_empty() {
@@ -4406,7 +4406,7 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_grafik_mesaj(t!("Oyun açıkken ayar kodu uygulanmaz.", "Close the game before applying a settings code.").into());
             return;
         }
-        let Some(dosya) = dd.paket.as_ref().map(|p| p.ayar_dosyasi()) else { return };
+        let Some((dosya, gimzzy_v4)) = dd.paket.as_ref().map(|p| (p.ayar_dosyasi(), p.gimzzy_v4())) else { return };
         let ham = match bakim::panodan_oku() {
             Ok(m) => m,
             Err(e) => {
@@ -4415,7 +4415,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
         };
-        match grafik::ayar_kodu_uygula(&ham, &dosya, &mut dd.ayar) {
+        match grafik::ayar_kodu_uygula(&ham, &dosya, &mut dd.ayar, gimzzy_v4) {
             Ok(n) => {
                 dd.ayar.yaz();
                 ui.set_series_x(dd.ayar.series_x);

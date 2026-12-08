@@ -322,18 +322,28 @@ pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
         .all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str()))
 }
 
-/// Klasik: Rampa'nın hazır ayarlarda değiştirdiği her anahtar "default" (oyunun/larp'ın kendi değeri).
-pub fn klasik_degerleri() -> Vec<(&'static str, &'static str, String)> {
+/// Gimzzy V4'ün yeni settings.ini'ye yazdığı kendi F10 seçimlerinden Klasik'in de yazdığı anahtarlar
+/// (Gimzzy kaynağı `crates/larp-hle/src/settings/file.rs` `GIMZZY`). Gimzzy paketinde Klasik bunları "default"
+/// yaparsa kare üretimini ve Reflex'i kapatır, RT hareketli gölgeleri açar: Gimzzy'nin "kendi ayarı" bunlar.
+const GIMZZY_KLASIK: &[(&str, &str)] = &[("frame_generation", "2x"), ("reflex", "on"), ("rt_dynamic_shadows", "off")];
+
+/// Klasik: Rampa'nın hazır ayarlarda değiştirdiği her anahtar oyunun/larp'ın kendi değerine: "default", Gimzzy
+/// V4 paketinde ([`GIMZZY_KLASIK`]) Gimzzy'nin yeni dosyaya yazdığı değer.
+pub fn klasik_degerleri(gimzzy_v4: bool) -> Vec<(&'static str, &'static str, String)> {
+    let deger = |k: &str| {
+        GIMZZY_KLASIK.iter().find(|(g, _)| gimzzy_v4 && *g == k).map_or("default", |(_, v)| *v).to_string()
+    };
     onayar_degerleri(0, Kart::Rtx, 8.0)
         .into_iter()
-        .map(|(b, k, _)| (b, k, "default".to_string()))
-        .chain(KLASIK_EK.iter().map(|k| ("picture", *k, "default".to_string())))
+        .map(|(b, k, _)| (b, k, deger(k)))
+        .chain(KLASIK_EK.iter().map(|k| ("picture", *k, deger(k))))
         .collect()
 }
 
-pub fn klasik_mi(dosya: &Path) -> bool {
+/// Dosya Klasik mi: her Klasik anahtarı Klasik'in değerinde (dosyada olmayan anahtar "default" sayılır).
+pub fn klasik_mi(dosya: &Path, gimzzy_v4: bool) -> bool {
     let m = fs::read_to_string(dosya).unwrap_or_default();
-    klasik_degerleri().iter().all(|(_, k, _)| deger_bul(&m, k).map_or(true, |v| v == "default"))
+    klasik_degerleri(gimzzy_v4).iter().all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str())
 }
 
 pub fn onayar_yaz(dosya: &Path, i: usize, kart: Kart, vram_gb: f32) -> std::io::Result<()> {
@@ -638,7 +648,7 @@ pub fn ayar_kodu_olustur(dosya: &Path, series_x: bool, ek: &std::collections::BT
 
 /// Panodan veya metinden gelen `RAMPA1:...` kodunu doğrular, izinli ayarları `settings.ini` ve `Ayar`'a yazar.
 /// Dönen değer: uygulanan ayar sayısı.
-pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar) -> Result<usize, String> {
+pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, gimzzy_v4: bool) -> Result<usize, String> {
     use flate2::read::ZlibDecoder;
     use std::io::Read;
 
@@ -665,7 +675,7 @@ pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar) -> R
         return Err(t!("Bu ayar kodu daha yeni bir Rampa sürümünden.", "This settings code is from a newer Rampa version."));
     }
     // Önce temiz taban: eski özel ayarlar kalmasın
-    yaz(dosya, &klasik_degerleri()).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
+    yaz(dosya, &klasik_degerleri(gimzzy_v4)).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
     let mut ciftler: Vec<(&str, &str, String)> = Vec::new();
     for (k, v) in &paket.s {
         if let Some(t) = crate::tablo::TUM.iter().find(|t| anahtar_eslesir(t.anahtar, k.as_str())) {
@@ -727,11 +737,30 @@ mod test {
     fn klasik_her_seyi_varsayilana_alir() {
         let f = gecici("klasik");
         onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
-        assert!(!klasik_mi(&f));
-        yaz(&f, &klasik_degerleri()).unwrap();
-        assert!(klasik_mi(&f));
+        assert!(!klasik_mi(&f, false));
+        yaz(&f, &klasik_degerleri(false)).unwrap();
+        assert!(klasik_mi(&f, false));
         assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none(), "Klasik hiçbir hazır ayara benzemez");
         assert_eq!(deger(&f, "frame_generation"), "default");
+    }
+
+    #[test]
+    fn gimzzy_klasik_gimzzynin_kendi_secimleri() {
+        // Gimzzy V4'ün yeni dosyası (file.rs GIMZZY): Klasik sayılır, Klasik onu bozmaz.
+        let f = gecici("gimzzy-klasik");
+        fs::write(&f, "[picture]\nframe_generation = 2x\nreflex = on\nupscaler_mode = default\n[untested]\nrt_dynamic_shadows = off\nwater_quality = default\n").unwrap();
+        assert!(klasik_mi(&f, true));
+        assert!(!klasik_mi(&f, false), "resmi larp'ta 2x/on/off Klasik değil");
+        // Patatesten Klasik'e: Gimzzy'nin değerleri yazılır, gerisi default
+        onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
+        yaz(&f, &klasik_degerleri(true)).unwrap();
+        assert!(klasik_mi(&f, true));
+        assert_eq!(deger(&f, "frame_generation"), "2x");
+        assert_eq!(deger(&f, "reflex"), "on");
+        assert_eq!(deger(&f, "rt_dynamic_shadows"), "off");
+        assert_eq!(deger(&f, "water_quality"), "default");
+        assert_eq!(deger(&f, "upscaler_mode"), "default");
+        assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none());
     }
 
     #[test]
@@ -884,7 +913,7 @@ frame_generator = fsr
         assert!(kod.starts_with("RAMPA1:"));
         // Discord kod bloğu içinden yapıştırma
         let mut a = crate::ayar::Ayar::default();
-        let n = ayar_kodu_uygula(&format!("``` {kod} ```"), &f2, &mut a).unwrap();
+        let n = ayar_kodu_uygula(&format!("``` {kod} ```"), &f2, &mut a, false).unwrap();
         assert!(n >= 5);
         assert!(a.series_x);
         assert_eq!(a.ek.get("ek_cozunurluk").map(String::as_str), Some("1600x900"));
@@ -892,8 +921,8 @@ frame_generator = fsr
         assert_eq!(deger(&f2, "upscaler_mode"), "performance");
         assert_eq!(deger(&f2, "water_quality"), "low");
         // Bozuk kod reddedilir
-        assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a).is_err());
-        assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a).is_err());
+        assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a, false).is_err());
+        assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a, false).is_err());
         let _ = fs::remove_dir_all(d);
     }
 
