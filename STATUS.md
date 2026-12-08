@@ -1,5 +1,15 @@
 # Rampa — STATUS
 
+## v0.6.11 (08.12) — İşlemci/RAM/GPU donanım puanlama düzeltmesi (Discord `Birlo` bildirimi)
+- **Doğru işlemci puanlaması (`src/tahmin.rs`)**:
+  - Kök sebep: eski `islemci_carpani` yalnızca iş parçacığı sayısına bakıyordu (`(n/20)^0.45 * 1.15`). BIOS'ta X3D Turbo / SMT kapalı bir `Ryzen 7 7800X3D` (8T) `ORTA` çıkıyordu; 16T'de bile `7800X3D`/`9800X3D` yalnız `İYİ` olup 2018 model `Ryzen 7 2700X` ile aynı puanı alıyordu; 3 haneli Intel `Core Ultra` (`285K`, `155H`) modelleri hiç tanınmıyordu.
+  - Düzeltme: nesil/mimari IPC (Zen 1–5, Ryzen AI 300, Intel 6.–14. nesil, Core Ultra 1xx/2xx) + **3D V-Cache (`X3D`)** bonusu + form faktörü (`HX`/`H`/`HS`/`P`/`V`/`U`/masaüstü) + SMT kapalıyken adındaki fiziksel çekirdek (`8-Core`) koruması eklendi. Artık `7800X3D` 16T'de `CANAVAR` (SMT kapalı 8T'de bile `GÜÇLÜ`, her zaman `7500F`'nin üstünde), `9800X3D`/`7950X3D`/`Ultra 9 285K`/`14700K` `CANAVAR`, `7500F`/`5800X3D`/`13600K` `GÜÇLÜ`, `5600X`/`12400F`/`12700H` `İYİ`.
+- **AM5 iGPU RAM rezervi & kart listesi (`src/tahmin.rs`, `ui/grafik.slint`)**:
+  - AM5 dahili grafik rezervi yüzünden `15.2 GB` / `31.2 GB` dönen standart kitler artık `16 GB` / `32 GB` olarak temiz görünür ve alt eşiğe (`14.8 GB < 15.0` → `ZAYIF`) düşmez.
+  - Eksik popüler kartlar (`RTX 5050`, `GTX 1650 SUPER`, `GTX 1050 Ti/1050`, `RX 9060`, `RX 5700 XT/5700/5600 XT/580/570`) `KARTLAR` tablosuna eklendi.
+  - Grafik gerekçe kartında işlemci adı (`Ryzen 7 7800X3D · 16T`) ve RAM açıklaması sütun taşmadan (`...` kesilmeden) tam okunur.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 112/112 geçti (`islemci_nesil_x3d_ve_ram_yuvarlama` dahil); yayında `lordon1a/rampa-surumler` `v0.6.11`, imzalı, sha256 `7214a964…` indirilenle birebir aynı.
+
 ## v0.6.10 (08.12) — TrueKeys tam uyumluluk paketi (larp / larp-amd / SAS-CNF / Gimzzy)
 - **Otomatik `truekeys.ini` düzeltmeleri (`src/modlar.rs`, `src/baslat.rs`)**:
   - Hem TrueKeys kurulumu/güncellemesi sonrası hem de her oyun başlatmadan önce (önceden kurulmuş TrueKeys dahil, idempotent ve kullanıcı özelleştirmelerini koruyarak) otomatik uygulanır:

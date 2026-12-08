@@ -12,20 +12,21 @@ use crate::grafik::ONAYAR;
 
 /// Ekran kartı gücü (masaüstü RTX 3070 Ti = 100). Kabaca, bilinen oyun testlerinin ortalaması.
 const KARTLAR: &[(&str, f32)] = &[
-    ("RTX 5090", 290.0), ("RTX 5080", 200.0), ("RTX 5070 TI", 175.0), ("RTX 5070", 140.0), ("RTX 5060 TI", 100.0), ("RTX 5060", 88.0),
+    ("RTX 5090", 290.0), ("RTX 5080", 200.0), ("RTX 5070 TI", 175.0), ("RTX 5070", 140.0), ("RTX 5060 TI", 100.0), ("RTX 5060", 88.0), ("RTX 5050", 66.0),
     ("RTX 4090", 235.0), ("RTX 4080 SUPER", 185.0), ("RTX 4080", 180.0), ("RTX 4070 TI SUPER", 155.0), ("RTX 4070 TI", 145.0),
     ("RTX 4070 SUPER", 130.0), ("RTX 4070", 115.0), ("RTX 4060 TI", 88.0), ("RTX 4060", 72.0), ("RTX 4050", 58.0),
     ("RTX 3090 TI", 150.0), ("RTX 3090", 138.0), ("RTX 3080 TI", 135.0), ("RTX 3080", 120.0), ("RTX 3070 TI", 100.0),
     ("RTX 3070", 92.0), ("RTX 3060 TI", 80.0), ("RTX 3060", 63.0), ("RTX 3050", 42.0),
     ("RTX 2080 TI", 90.0), ("RTX 2080 SUPER", 80.0), ("RTX 2080", 76.0), ("RTX 2070 SUPER", 70.0), ("RTX 2070", 62.0),
     ("RTX 2060 SUPER", 60.0), ("RTX 2060", 52.0),
-    ("GTX 1660 TI", 44.0), ("GTX 1660 SUPER", 43.0), ("GTX 1660", 39.0), ("GTX 1650", 28.0), ("GTX 1080 TI", 68.0),
-    ("GTX 1080", 54.0), ("GTX 1070 TI", 48.0), ("GTX 1070", 44.0), ("GTX 1060", 31.0),
-    ("RX 9070 XT", 180.0), ("RX 9070", 160.0), ("RX 9060 XT", 100.0),
+    ("GTX 1660 TI", 44.0), ("GTX 1660 SUPER", 43.0), ("GTX 1660", 39.0), ("GTX 1650 SUPER", 36.0), ("GTX 1650", 28.0), ("GTX 1080 TI", 68.0),
+    ("GTX 1080", 54.0), ("GTX 1070 TI", 48.0), ("GTX 1070", 44.0), ("GTX 1060", 31.0), ("GTX 1050 TI", 22.0), ("GTX 1050", 18.0),
+    ("RX 9070 XT", 180.0), ("RX 9070", 160.0), ("RX 9060 XT", 100.0), ("RX 9060", 84.0),
     ("RX 7900 XTX", 195.0), ("RX 7900 XT", 170.0), ("RX 7900 GRE", 140.0), ("RX 7800 XT", 130.0), ("RX 7700 XT", 110.0),
     ("RX 7600 XT", 78.0), ("RX 7600", 74.0),
     ("RX 6950 XT", 150.0), ("RX 6900 XT", 145.0), ("RX 6800 XT", 135.0), ("RX 6800", 115.0), ("RX 6750 XT", 97.0),
     ("RX 6700 XT", 92.0), ("RX 6700", 82.0), ("RX 6650 XT", 75.0), ("RX 6600 XT", 72.0), ("RX 6600", 62.0), ("RX 6500 XT", 30.0),
+    ("RX 5700 XT", 64.0), ("RX 5700", 56.0), ("RX 5600 XT", 50.0), ("RX 580", 30.0), ("RX 570", 25.0),
     ("ARC B580", 82.0), ("ARC B570", 72.0), ("ARC A770", 72.0), ("ARC A750", 65.0), ("ARC A580", 55.0),
 ];
 
@@ -44,25 +45,167 @@ pub fn kart_gucu(ad: &str) -> Option<f32> {
     Some(if dizustu { g * 0.78 } else { g })
 }
 
-/// İşlemci: iş parçacığı sayısı ve tür (U = düşük güç dizüstü, H/HX = oyun dizüstü, eki yoksa masaüstü).
+/// İşlemci gücü (dayanak: i7-12700H 20 iş parçacığı = 1.00):
+/// - Çekirdek/iş parçacığı ölçeği (BIOS'ta X3D Turbo/SMT kapalıysa adındaki `8-Core` gibi fiziksel çekirdek ipucu korunur).
+/// - Nesil/mimari IPC + 3D V-Cache (`X3D`) katkısı (oyun ana iş parçacığı + L3 önbelleğe çok duyarlıdır).
+/// - Form faktörü (masaüstü, HX, H/HS, P/V, U/Y; Core Ultra 3 haneli `285K`/`155H` dahil).
 fn islemci_carpani(d: &Donanim) -> f32 {
-    let n = d.is_parcacigi.clamp(4, 32) as f32;
-    let mut c = (n / 20.0).powf(0.45);
     let ad = d.islemci.to_ascii_uppercase();
-    let ek = ad.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit()) && w.len() >= 5).unwrap_or("");
-    if ek.ends_with('U') {
-        c *= 0.72;
-    } else if !(ek.ends_with('H') || ek.ends_with("HS") || ek.ends_with("HX")) && (ad.contains("INTEL") || ad.contains("RYZEN")) {
-        c *= 1.15; // masaüstü
+    let mut etkin_n = d.is_parcacigi.clamp(4, 32);
+    // Adında `8-CORE` / `16-CORE` geçip SMT kapalıysa (ör. AM5 X3D Turbo Mode → 8C/8T) gerçek çekirdek gücü ezilmesin
+    for w in ad.split_whitespace() {
+        if let Some(sol) = w.strip_suffix("-CORE") {
+            if let Ok(fiz) = sol.parse::<usize>() {
+                if (4..=32).contains(&fiz) && etkin_n <= fiz {
+                    etkin_n = etkin_n.max(((fiz * 3) / 2).min(32));
+                }
+            }
+        }
     }
-    c
+    let cek = (etkin_n as f32 / 20.0).powf(0.30);
+
+    // Model belirteci: `I7-12700H` → `12700H`, `7800X3D` → `7800X3D`, `285K` → `285K`, `370` → `370`
+    let mut model = "";
+    for w in ad.split_whitespace() {
+        let temiz = w.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+        if temiz.contains('.') || temiz.ends_with("GHZ") || temiz.ends_with("MHZ") {
+            continue;
+        }
+        let parca = temiz.rsplit('-').next().unwrap_or(temiz);
+        let bas_rakam = parca.chars().take_while(|c| c.is_ascii_digit()).count();
+        if (3..=5).contains(&bas_rakam)
+            && parca.len() <= bas_rakam + 4
+            && !parca.ends_with("TH")
+            && !parca.ends_with("ND")
+            && !parca.ends_with("RD")
+            && !parca.ends_with("ST")
+        {
+            model = parca;
+            break;
+        }
+    }
+    let bas_rakam = model.chars().take_while(|c| c.is_ascii_digit()).count();
+    let num: u32 = model[..bas_rakam].parse().unwrap_or(0);
+    let suf = &model[bas_rakam..];
+    let x3d = ad.contains("X3D");
+    let amd = ad.contains("RYZEN") || ad.contains("AMD");
+    let intel = ad.contains("INTEL") || ad.contains("CORE") || ad.contains("XEON") || ad.contains("PENTIUM") || ad.contains("CELERON");
+
+    let mut mimari = if ad.contains("RYZEN") {
+        let m = if ad.contains("AI ") && (300..=499).contains(&num) {
+            1.20
+        } else if num >= 9000 {
+            1.22
+        } else if num >= 8000 {
+            1.04 // Hawk Point / 8000G (yarım L3)
+        } else if num >= 7000 {
+            // 7x20U / 7x30U / 7x35HS eski Zen 2/3 mobil mimari
+            let ucuncu = (num % 100) / 10;
+            if (ucuncu == 2 || ucuncu == 3) && matches!(suf, "U" | "HS" | "H" | "C") {
+                if ucuncu == 2 { 0.85 } else { 0.95 }
+            } else {
+                1.14
+            }
+        } else if num >= 5000 {
+            if num == 5500 || suf.starts_with('G') || suf.starts_with('U') { 0.90 } else { 0.97 }
+        } else if num >= 3000 {
+            0.82
+        } else if num >= 2000 {
+            0.72
+        } else if num >= 1000 {
+            0.65
+        } else {
+            0.90
+        };
+        if x3d { m + 0.16 } else { m }
+    } else if ad.contains("ULTRA") && intel {
+        if (200..=299).contains(&num) { 1.18 } else if (100..=199).contains(&num) { 1.04 } else { 1.10 }
+    } else if ad.contains("CORE") && intel {
+        match num {
+            14000.. => 1.12,
+            13000..=13999 => 1.08,
+            12000..=12999 => 1.00,
+            11000..=11999 => 0.86,
+            10000..=10999 => 0.78,
+            8000..=9999 => 0.72,
+            6000..=7999 => 0.60,
+            1000..=5999 => 0.48,
+            _ => 0.85,
+        }
+    } else if ad.contains("XEON") {
+        0.78
+    } else if ad.contains("PENTIUM") || ad.contains("CELERON") || ad.contains("ATHLON") || ad.contains("FX-") {
+        0.46
+    } else {
+        0.90
+    };
+    if mimari < 0.40 {
+        mimari = 0.40;
+    }
+
+    let form = if ad.split_whitespace().any(|w| w == "HX") || suf.ends_with("HX") {
+        1.06
+    } else if suf.ends_with("HS") || suf.ends_with("HK") || suf.ends_with('H') {
+        1.00
+    } else if suf.ends_with('U') || suf.ends_with('Y') {
+        0.76
+    } else if suf.ends_with('P') || suf.ends_with('V') {
+        0.86
+    } else if amd || intel {
+        1.10
+    } else {
+        1.00
+    };
+
+    cek * mimari * form
+}
+
+/// AM5 dahili grafik (iGPU) gibi donanım rezervi yüzünden 15.1 GB / 31.2 GB dönen standart RAM kitlerini
+/// ekranda `16 GB` / `32 GB` olarak temiz gösterir.
+fn takili_ram_gb(gb: f32) -> f32 {
+    for &kit in &[8.0f32, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0] {
+        let pay = (kit * 0.10).clamp(0.8, 4.0);
+        if gb >= kit - pay && gb <= kit + 0.6 {
+            return kit;
+        }
+    }
+    gb.round()
+}
+
+fn islemci_kisa(ad: &str) -> String {
+    let s = ad
+        .replace("(R)", "")
+        .replace("(TM)", "")
+        .replace("11th Gen ", "")
+        .replace("12th Gen ", "")
+        .replace("13th Gen ", "")
+        .replace("14th Gen ", "")
+        .replace("15th Gen ", "");
+    let s = s.split(" CPU").next().unwrap_or(&s);
+    let s = s.split(" w/").next().unwrap_or(s);
+    let s = s.split(" with ").next().unwrap_or(s);
+    let mut s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if s.starts_with("AMD Ryzen") {
+        s = s.trim_start_matches("AMD ").to_string();
+    } else if s.starts_with("Intel Core") {
+        s = s.trim_start_matches("Intel ").to_string();
+    }
+    if let Some(sol) = s.strip_suffix(" Processor") {
+        s = sol.to_string();
+    }
+    if let Some((sol, son)) = s.rsplit_once(' ') {
+        if son.ends_with("-Core") {
+            s = sol.to_string();
+        }
+    }
+    s.trim().to_string()
 }
 
 fn ram_carpani(gb: f32) -> f32 {
     match gb {
-        g if g >= 30.0 => 1.18,
-        g if g >= 15.0 => 1.0,
-        g if g >= 11.0 => 0.62,
+        g if g >= 29.0 => 1.18,
+        g if g >= 13.5 => 1.0,
+        g if g >= 10.5 => 0.62,
         _ => 0.4,
     }
 }
@@ -89,15 +232,16 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
         (!o.is_empty()).then(|| (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32, o.len()))
     };
     let mut not = String::new();
-    if d.ram_gb < 30.0 {
-        not = t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", d.ram_gb.round());
+    let ram_g = takili_ram_gb(d.ram_gb);
+    if d.ram_gb < 29.0 {
+        not = t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", ram_g);
     }
     let tv = tavan(d);
     if i > tv {
         let ad = if crate::dil::en() { ONAYAR[tv].ad_en } else { ONAYAR[tv].ad };
         not = t!("Bu ayar için kart belleği ({:.0} GB) ya da RAM ({:.0} GB) az: takılma olur, {} daha akıcı.",
                  "Not enough graphics memory ({:.0} GB) or RAM ({:.0} GB) for this preset: expect stutter, {} is smoother.",
-                 d.vram_gb.round(), d.ram_gb.round(), ad);
+                 d.vram_gb.round(), ram_g, ad);
     }
     if let Some((f, n)) = olcum(i) {
         let f = f.min(kare_siniri);
@@ -109,7 +253,7 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
         Some(b) => b * agirlik(i),
         None => {
             let gpu = kart_gucu(&d.kart).unwrap_or_else(|| (d.vram_gb * 9.0).clamp(25.0, 120.0));
-            let mut f = 17.5 * (gpu / 78.0).sqrt() * islemci_carpani(d) * ram_carpani(d.ram_gb) * agirlik(i);
+            let mut f = 17.5 * (gpu / 78.0).sqrt() * islemci_carpani(d).min(1.45) * ram_carpani(d.ram_gb) * agirlik(i);
             if series_x {
                 f *= 0.85;
             }
@@ -132,8 +276,8 @@ pub fn klasik_hesapla(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[K
         .iter()
         .filter(|k| k.onayar == "Klasik" && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x && crate::gecmis::olcum_mu(k))
         .collect();
-    let not = if d.ram_gb < 30.0 {
-        t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", d.ram_gb.round())
+    let not = if d.ram_gb < 29.0 {
+        t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", takili_ram_gb(d.ram_gb))
     } else {
         String::new()
     };
@@ -172,7 +316,7 @@ pub fn tavan(d: &Donanim) -> usize {
     };
     let ram = match d.ram_gb {
         g if g < 13.0 => 0,
-        g if g < 30.0 => 1,
+        g if g < 29.0 => 1,
         _ => 4,
     };
     kart.min(ram)
@@ -226,9 +370,9 @@ pub fn karar(d: &Donanim, kare_siniri: f32, gecmis: &[Kayit]) -> Karar {
             m += &t!(" 30'un altında FG gecikme hissettirir.", " Below 30, FG adds noticeable lag.");
         }
     }
-    if d.ram_gb < 30.0 {
+    if d.ram_gb < 29.0 {
         m += &t!(" {:.0} GB RAM: hapishaneden sonra şehirde donma olabilir; oynarken arka plandaki programları kapat.",
-                 " {:.0} GB RAM: expect freezes in the city after the prison; close background apps while playing.", d.ram_gb.round());
+                 " {:.0} GB RAM: expect freezes in the city after the prison; close background apps while playing.", takili_ram_gb(d.ram_gb));
     }
     if d.vram_gb > 0.0 && d.vram_gb < 7.5 {
         m += &t!(" Kart belleği {:.0} GB: Grafik'te kart belleği sınırını {:.0} GB yap.", " {:.0} GB of graphics memory: set the graphics memory limit to {:.0} GB in Graphics.",
@@ -288,23 +432,24 @@ pub fn gerekce(d: &Donanim) -> Vec<Gerekce> {
         };
         v.push(Gerekce { ad: t!("Kart belleği", "Graphics memory"), deger: format!("{:.0} GB", d.vram_gb), seviye: s, etki });
     }
-    let s = basamak(d.ram_gb, [11.0, 15.0, 30.0, 47.0, 63.0]);
+    let s = basamak(d.ram_gb, [10.5, 13.5, 29.0, 45.0, 60.0]);
     let etki = match s {
         0 => t!("çok az: sık donma, oyun açılmayabilir", "very low: frequent freezes, may not start"),
         1 => t!("az: sık donma, en hafif ayar", "low: frequent freezes, lightest preset"),
-        2 => t!("az: Performans'a kadar, ara ara 1-2 sn donma; arka planı kapat", "low: up to Performance, occasional 1-2 s freezes; close background apps"),
+        2 => t!("az: Performans'a kadar, ara ara donma olabilir", "low: up to Performance, occasional freezes"),
         _ => t!("yeterli: donma beklenmez", "enough: no freezes expected"),
     };
-    v.push(Gerekce { ad: "RAM".into(), deger: format!("{:.0} GB", d.ram_gb.round()), seviye: s, etki });
-    let s = basamak(islemci_carpani(d), [0.55, 0.7, 0.85, 1.05, 1.25]);
+    v.push(Gerekce { ad: "RAM".into(), deger: format!("{:.0} GB", takili_ram_gb(d.ram_gb)), seviye: s, etki });
+    let s = basamak(islemci_carpani(d), [0.55, 0.72, 0.88, 1.06, 1.28]);
     let etki = match s {
         0 | 1 => t!("zayıf: fps'i en çok işlemci sınırlar", "weak: the CPU limits fps most"),
         2 => t!("orta: kalabalık yerlerde fps düşer", "mid: fps drops in busy areas"),
-        _ => t!("iyi: bu oyun işlemciye yüklenir, seninki yetiyor", "good: this game leans on the CPU, yours keeps up"),
+        3 => t!("iyi: bu oyun işlemciye yüklenir, seninki yetiyor", "good: this game leans on the CPU, yours keeps up"),
+        4 => t!("güçlü: yoğun sahnelerde bile rahat", "strong: smooth even in busy scenes"),
+        _ => t!("canavar: işlemci tarafında darboğaz yok", "beast: zero CPU bottleneck"),
     };
-    let ad = d.islemci.replace("(R)", "").replace("(TM)", "").replace("  ", " ");
-    let ad = ad.split(" CPU").next().unwrap_or(&ad).replace("12th Gen ", "").replace("13th Gen ", "").replace("14th Gen ", "").trim().to_string();
-    v.push(Gerekce { ad: t!("İşlemci", "CPU"), deger: format!("{ad} · {}", t!("{} iş parçacığı", "{} threads", d.is_parcacigi)), seviye: s, etki });
+    let ad = islemci_kisa(&d.islemci);
+    v.push(Gerekce { ad: t!("İşlemci", "CPU"), deger: format!("{ad} · {}T", d.is_parcacigi), seviye: s, etki });
     v
 }
 
@@ -457,5 +602,45 @@ mod test {
         let g = vec![Kayit { onayar: "Klasik".into(), dakika: 8, ort_fps: 22.0, cizim: 4000, fg: 1.0, ..Default::default() }];
         let t2 = klasik_hesapla(&bizimki(), false, 60.0, &g);
         assert!(t2.olculen && t2.oturum_sayisi == 1 && (t2.fps - 22.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn islemci_nesil_x3d_ve_ram_yuvarlama() {
+        let pc = |ram: f32, ip: usize, cpu: &str| Donanim {
+            kart: "NVIDIA GeForce RTX 5070".into(), vram_gb: 12.0, ram_gb: ram, is_parcacigi: ip, islemci: cpu.into(),
+        };
+        let r7800_16 = pc(15.2, 16, "AMD Ryzen 7 7800X3D 8-Core Processor");
+        let r7800_8 = pc(15.2, 8, "AMD Ryzen 7 7800X3D 8-Core Processor"); // BIOS X3D Turbo / SMT kapalı
+        let r9800 = pc(31.2, 16, "AMD Ryzen 7 9800X3D 8-Core Processor");
+        let r7500f = pc(15.3, 12, "AMD Ryzen 5 7500F 6-Core Processor");
+        let r5600x = pc(16.0, 12, "AMD Ryzen 5 5600X 6-Core Processor");
+        let u285k = pc(63.2, 24, "Intel(R) Core(TM) Ultra 9 285K");
+        let i7700 = pc(16.0, 8, "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz");
+
+        // 7800X3D her koşulda 7500F'den güçlüdür (SMT kapalı 8T olsa bile en az Güçlü, 16T'de Canavar!)
+        assert!(islemci_carpani(&r7800_16) > islemci_carpani(&r7500f));
+        assert!(islemci_carpani(&r7800_8) > islemci_carpani(&r7500f));
+        assert!(islemci_carpani(&r9800) > islemci_carpani(&r7800_16));
+        assert!(islemci_carpani(&r7500f) > islemci_carpani(&r5600x));
+        assert!(islemci_carpani(&r5600x) > islemci_carpani(&i7700));
+
+        let g7800 = gerekce(&r7800_16);
+        assert_eq!(g7800[3].seviye, 5, "7800X3D 16T Canavar");
+        assert_eq!(g7800[3].deger, "Ryzen 7 7800X3D · 16T");
+        assert_eq!(g7800[2].deger, "16 GB", "15.2 GB AM5 iGPU rezervi 16 GB gösterilir");
+        assert_eq!(g7800[2].seviye, 2);
+
+        let g7800_smt = gerekce(&r7800_8);
+        assert!(g7800_smt[3].seviye >= 4, "7800X3D SMT kapalı 8T bile en az Güçlü (asla Orta değil)");
+
+        let g9800 = gerekce(&r9800);
+        assert_eq!(g9800[3].seviye, 5, "9800X3D Canavar");
+        assert_eq!(g9800[2].deger, "32 GB", "31.2 GB AM5 iGPU rezervi 32 GB gösterilir");
+        assert_eq!(g9800[2].seviye, 3);
+
+        let gu285 = gerekce(&u285k);
+        assert_eq!(gu285[3].seviye, 5, "Core Ultra 9 285K Canavar");
+        assert_eq!(gu285[2].deger, "64 GB");
+        assert_eq!(gu285[2].seviye, 5);
     }
 }
