@@ -18,6 +18,7 @@ component BilgiSatir inherits Rectangle {
 export component TurkceSayfa inherits Rectangle {
     in property <bool> gorun;
     in property <bool> kurulu;
+    in property <bool> kalinti; // Rampa'nın tr_yama\ klasörü duruyor ama yama devrede değil
     in property <string> kurulu-surum;
     in property <string> son-surum;          // "" = henüz bakılmadı
     in property <string> son-tarih;
@@ -154,7 +155,7 @@ export component TurkceSayfa inherits Rectangle {
                 degisti(v) => { if i == 0 { root.acik = v; ayar("enabled", v); } else { root.guvenli-harf = v; ayar("safe_font", v); } }
             }
         }
-        if kurulu: Tus {
+        if kurulu || kalinti: Tus {
             x: 22px; y: parent.height - 48px; height: 30px;
             metin: @tr("Yamayı kaldır"); renk: #ff9aa4;
             simge: "M5 7 L19 7 M10 7 L10 4 L14 4 L14 7 M7 7 L8 20 L16 20 L17 7";

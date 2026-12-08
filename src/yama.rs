@@ -34,8 +34,41 @@ pub struct Durum {
     pub acik: bool,
     pub guvenli_harf: bool,
     pub calisma: Calisma,
-    /// winmm.dll var ama bizim kurduğumuz değil (başka bir mod): üstüne yazılmaz
+    /// winmm.dll var ama bizim kurduğumuz değil (başka bir mod; ya da Rampa kurduktan sonra başkası, ör. elle
+    /// kurulan OptiScaler, üstüne yazmış): üstüne yazılmaz, silinmez
     pub yabanci_winmm: bool,
+    /// Rampa'nın tr_yama\ klasörü duruyor ama yama devrede değil (winmm.dll yok ya da başka modun): kaldırılabilir
+    pub kalinti: bool,
+}
+
+/// bin\winmm.dll'i kullanan yabancı mod: OptiScaler'ın izleri (OptiScaler.ini / OptiScaler\) varsa onun adı.
+fn winmm_sahibi(bin: &Path) -> Option<&'static str> {
+    (bin.join("OptiScaler.ini").is_file() || bin.join("OptiScaler").is_dir()).then_some("OptiScaler")
+}
+
+/// Yabancı winmm.dll varken ne yapılacağı (kurma reddi ve Türkçe sayfası).
+pub fn yabanci_mesaj(bin: &Path) -> String {
+    match winmm_sahibi(bin) {
+        Some(ad) if !bin.join("dxgi.dll").exists() => t!(
+            "bin\\winmm.dll şu an {ad}'ın; Türkçe yama da aynı dosyayı kullanır. {ad}'ı Modlar sayfasından kur (dxgi.dll olarak girer, yamayla çakışmaz) ya da bin\\winmm.dll'in adını dxgi.dll yap; sonra yamayı kur.",
+            "bin\\winmm.dll belongs to {ad} now; the Turkish patch uses the same file. Install {ad} from the Mods page (it goes in as dxgi.dll, no conflict) or rename bin\\winmm.dll to dxgi.dll; then install the patch."
+        ),
+        Some(ad) => t!(
+            "bin\\winmm.dll şu an {ad}'ın; Türkçe yama da aynı dosyayı kullanır. {ad}'ı Modlar sayfasından kur (elle kurduğun winmm.dll'i sil); sonra yamayı kur.",
+            "bin\\winmm.dll belongs to {ad} now; the Turkish patch uses the same file. Install {ad} from the Mods page (delete the winmm.dll you put there); then install the patch."
+        ),
+        None => t!(
+            "bin klasöründe başka bir modun winmm.dll'i var. Rampa onun üstüne kurmaz; o modu kaldırınca yamayı kurabilirsin.",
+            "There's another mod's winmm.dll in the bin folder. Rampa won't install over it; remove that mod, then install the patch."
+        )
+        .to_string(),
+    }
+}
+
+/// İşaretteki özet (Rampa'nın kurduğu winmm.dll'in SHA-256'sı); eski işarette yok.
+fn isaret_ozeti(isaret: &str) -> Option<&str> {
+    // Rampa hep 64 haneli SHA-256 yazar; başka bir şeyse karşılaştırma yapılmaz (yama yabancı sayılmaz)
+    isaret.lines().nth(1).map(str::trim).filter(|o| o.len() == 64 && o.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 fn ini_deger(ini: &str, anahtar: &str) -> Option<String> {
@@ -97,7 +130,11 @@ pub fn durum(bin: &Path) -> Durum {
     let dll = bin.join("winmm.dll");
     let dir = bin.join("tr_yama");
     let isaret = fs::read_to_string(dir.join(ISARET)).ok();
-    let kurulu = dll.is_file() && dir.is_dir();
+    // Rampa kurmuş ama winmm.dll sonradan değişmiş (başka mod üstüne yazmış): artık yamanın dosyası değil
+    let degismis = dll.is_file()
+        && isaret.as_deref().and_then(isaret_ozeti).is_some_and(|o| crate::indir::sha256_dosya(&dll).unwrap_or_default() != o);
+    let yabanci_winmm = dll.is_file() && (isaret.is_none() || degismis);
+    let kurulu = dll.is_file() && dir.is_dir() && !yabanci_winmm;
     let ini = fs::read_to_string(dir.join("tr_yama.ini")).unwrap_or_default();
     Durum {
         kurulu,
@@ -105,7 +142,8 @@ pub fn durum(bin: &Path) -> Durum {
         acik: ini_deger(&ini, "enabled").as_deref() != Some("0"),
         guvenli_harf: ini_deger(&ini, "safe_font").as_deref() != Some("0"),
         calisma: if kurulu { log_oku(&dir.join("tr_yama.log")) } else { Calisma::Bilinmiyor },
-        yabanci_winmm: dll.is_file() && isaret.is_none(),
+        yabanci_winmm,
+        kalinti: isaret.is_some() && !kurulu,
     }
 }
 
@@ -121,7 +159,7 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
     let dir = bin.join("tr_yama");
     let eski = durum(bin);
     if eski.yabanci_winmm {
-        return Err(t!("larp'ın bin klasöründe başka bir winmm.dll var (başka bir mod). Üstüne yazmıyorum.", "There's another winmm.dll in larp's bin folder (another mod). Not overwriting it.").into());
+        return Err(yabanci_mesaj(bin));
     }
     let f = fs::File::open(zip_yol).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| format!("Zip bozuk: {e}"))?;
@@ -197,21 +235,32 @@ pub fn pakete_tasi(eski_bin: &Path, yeni_bin: &Path) -> bool {
     tamam
 }
 
-/// Yalnız Rampa'nın kurduğu yamayı kaldırır: winmm.dll (özeti işaretle aynıysa) ve tr_yama\.
-pub fn kaldir(bin: &Path) -> Result<(), String> {
+/// Yalnız Rampa'nın kurduğu yamayı kaldırır: winmm.dll (özeti işaretle aynıysa) ve tr_yama\. winmm.dll sonradan
+/// başka bir modunsa (ör. elle kurulan OptiScaler) ona dokunulmaz, yalnız tr_yama\ silinir: `Ok(Some(not))`.
+pub fn kaldir(bin: &Path) -> Result<Option<String>, String> {
     let dir = bin.join("tr_yama");
     let dll = bin.join("winmm.dll");
     let isaret = fs::read_to_string(dir.join(ISARET)).map_err(|_| t!("Bu yamayı Rampa kurmamış; elle kaldır.", "Rampa didn't install this patch; remove it by hand.").to_string())?;
-    let beklenen = isaret.lines().nth(1).unwrap_or("").trim();
+    let mut not = None;
     if dll.is_file() {
         let ozet = crate::indir::sha256_dosya(&dll).unwrap_or_default();
-        if !beklenen.is_empty() && ozet != beklenen {
-            return Err(t!("winmm.dll kurulduktan sonra değişmiş; başkasının dosyası olabilir, silmiyorum.", "winmm.dll changed after install; it may belong to something else, not deleting it.").into());
+        if isaret_ozeti(&isaret).is_some_and(|o| ozet != o) {
+            not = Some(match winmm_sahibi(bin) {
+                Some(ad) => t!(
+                    "Yama kaldırıldı. bin\\winmm.dll {ad}'ın olduğu için ona dokunmadım.",
+                    "Patch removed. bin\\winmm.dll belongs to {ad}, so I left it alone."
+                ),
+                None => t!(
+                    "Yama kaldırıldı. bin\\winmm.dll başka bir modun olduğu için ona dokunmadım.",
+                    "Patch removed. bin\\winmm.dll belongs to another mod, so I left it alone."
+                ),
+            });
+        } else {
+            fs::remove_file(&dll).map_err(|e| t!("winmm.dll silinemedi (oyun açık mı?): {e}", "Could not delete winmm.dll (is the game running?): {e}"))?;
         }
-        fs::remove_file(&dll).map_err(|e| t!("winmm.dll silinemedi (oyun açık mı?): {e}", "Could not delete winmm.dll (is the game running?): {e}"))?;
     }
     fs::remove_dir_all(&dir).map_err(|e| t!("tr_yama silinemedi: {e}", "Could not delete tr_yama: {e}"))?;
-    Ok(())
+    Ok(not)
 }
 
 #[cfg(test)]
@@ -263,8 +312,38 @@ mod test {
         assert_eq!(d.surum.as_deref(), Some("v1.0.2"));
         assert!(fs::read_to_string(bin.join("tr_yama").join("tr_yama.ini")).unwrap().contains("# yorum"));
 
-        kaldir(&bin).unwrap();
+        assert_eq!(kaldir(&bin).unwrap(), None);
         assert!(!bin.join("winmm.dll").exists() && !bin.join("tr_yama").exists());
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn optiscaler_winmm_ustune_yazarsa_ezilmez_silinmez() {
+        // Discord 08.12: yama Rampa'dan kuruldu, sonra OptiScaler elle winmm.dll olarak üstüne kuruldu
+        let k = gecici("opti");
+        let zp = k.join("y.zip");
+        zip_yap(&zp, &[("winmm.dll", b"yama dll"), ("tr_yama/a.tsv", b"")]);
+        kur(&k, &zp, "v1").unwrap();
+        assert!(durum(&k).kurulu);
+        fs::write(k.join("winmm.dll"), b"optiscaler dll").unwrap();
+        fs::write(k.join("OptiScaler.ini"), b"[Upscalers]
+").unwrap();
+        let d = durum(&k);
+        assert!(d.yabanci_winmm && !d.kurulu && d.kalinti, "yama artık devrede değil, dosya OptiScaler'ın; kaldır düğmesi görünür");
+        // yeniden kurma OptiScaler'ı ezmez, ne yapılacağını söyler
+        let e = kur(&k, &zp, "v2").unwrap_err();
+        assert!(e.contains("OptiScaler") && e.contains("dxgi.dll"), "{e}");
+        assert_eq!(fs::read(k.join("winmm.dll")).unwrap(), b"optiscaler dll");
+        // kaldırma: tr_yama gider, OptiScaler'ın winmm.dll'i kalır
+        let not = kaldir(&k).unwrap().expect("not");
+        assert!(not.contains("OptiScaler"), "{not}");
+        assert!(!k.join("tr_yama").exists());
+        assert_eq!(fs::read(k.join("winmm.dll")).unwrap(), b"optiscaler dll");
+        // yol açılınca (OptiScaler dxgi.dll'e geçti) yama yeniden kurulur
+        fs::rename(k.join("winmm.dll"), k.join("dxgi.dll")).unwrap();
+        kur(&k, &zp, "v2").unwrap();
+        assert!(durum(&k).kurulu);
+        assert_eq!(fs::read(k.join("dxgi.dll")).unwrap(), b"optiscaler dll");
         let _ = fs::remove_dir_all(&k);
     }
 

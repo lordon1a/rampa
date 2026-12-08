@@ -1,14 +1,27 @@
 # Rampa — STATUS
 
 ## Optimizasyon listesi — tek tek karar (08.12, Yiğit; kodlanmadı, kararlar bitince tek sürüm)
-- **M1 Shader heap:** Rampa zorla ezmez. Varsayılan = larp/Gimzzy'nin kendi ayarı; Rampa'daki 1024/2048 seçimi opsiyonel olur (şu an `larp.rs` herkese sabit `--mb 1024`, bu değişecek).
+- **M1 Shader heap (güncel, 08.12 kontrolü):** Rampa kendiliğinden yazmaz (bugün de yazmıyor: yalnız "Ayarla" / "Tek tıkla optimize" tıklanınca). Düğme opsiyonel kalır.
+  - Gerçek: resmi larp bu ayarı hiç yapmaz; sürücü 512 MB'ta kalır, larp açılışta "en az 1024" diye uyarır (`larp-src/apps/larp/src/advisor.rs`) ve belgesi 512 MB'ı yükleme sonrası `0x887A0005` çökmesiyle bağlar (README, docs/faq.md). Yani larp'ta "dokunma" = çökmeye açık. Gimzzy ise ilk açılışta sorup 1 GB yapar (`bin\nvidia-profile.ps1`, profil `cnf`).
+  - Yapılacak: resmi larp'ta düğme larp'ın kendi önerisini sunar: 8 GB ve altı kart → 1024, üstü → 2048 (`larp.exe nv-profile --mb N`); kullanıcı ikisinden birini seçebilir. Gimzzy'de Gimzzy'nin kendi betiği (1 GB) çalışır, değiştirilmez.
+  - Küçük hata: `optimize` heap'te herhangi bir değer görünce "zaten 1024 MB" diyor (2048'de yanlış metin); gerçek değeri yazacak.
 - **M2 ReBAR:** Sistem Kontrolü'ne bilgi/uyarı satırı (nvidia-smi BAR1 ≤256 MiB = kapalı, "BIOS'tan açılabilir"). MUX/dGPU uyarı metnine "HDMI veya laptop MUX Switch (dGPU)" notu. Yiğit'te ikisi açık (BAR1 8192 MiB).
 - **GENEL İLKE (Yiğit):** larp ve Gimzzy'nin kendi ayarlarına müdahale yok; ikisinde de tam stabil. Bizim eklediklerimiz opsiyonel, varsayılan kapalı, tek tıkla geri alınır.
-- **M3 NVIDIA sürücü profili** (Shader Cache sınırsız, Güç maks, CUDA P2 off): eklenecek, opsiyonel düğme. Oyun profiline yalnız bu 3 ayarı yazar; larp/Gimzzy'nin yazdığı shader heap değerine dokunmaz, silmez. "Varsayılana döndür" yalnız bu 3'ü geri alır.
+- **M3 NVIDIA sürücü profili (güncel, 08.12 kontrolü):** opsiyonel düğme, yalnız **Güç yönetimi = Maksimum performans** (larp.exe'nin profiline; oyuna özel, küçük ama gerçek).
+  - **CUDA P2 off çıkarıldı:** yalnız CUDA programlarını etkiler; larp D3D12, büyük ihtimalle oyunda hiçbir şey değiştirmez.
+  - **Shader cache sınırsız beklemede:** NVIDIA'da genel (tüm oyunlar) ayar olabilir; öyleyse oyun profiline yazmak etkisiz, genele yazmak diğer oyunlara müdahale. Yiğit'in makinesinde DRS'den okunup doğrulanmadan eklenmez.
+  - Profil: larp.exe hangi profildeyse ona yazılır (Gimzzy `cnf`, resmi larp `Larp (shader heap)`); yeni profil açılmaz, shader heap değerine dokunulmaz/silinmez. "Varsayılana döndür" yalnız kendi yazdığını eski değerine döndürür (eski değer yedeklenir).
+  - Kazanç sayısı söylenmez; Yiğit'te ölçülmedi.
 - **M4 Arka plan kaydı:** Sistem Kontrolü'nde "Arka plan kaydı: Açık" satırı + opsiyonel Kapat/geri aç (HKCU, yönetici gerekmez). Game Bar paneline ve Oyun Modu'na dokunulmaz (Oyun Modu açık kalmalı).
 - **M5 NVIDIA Overlay:** yalnız bilgi satırı, düğme yok ("NVIDIA overlay açık · Anında Tekrar açıksa NVIDIA App'ten kapat"); NVIDIA Overlay.exe çalışıyorsa görünür.
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
-- Liste bitti (M1–M6). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor.
+- Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.18** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine gitti). Rampa'yı aynı anda tek oturum kodlar.
+
+## v0.6.17 (08.12) — Türkçe yama: başka modun winmm.dll'i (OptiScaler) korunur (Discord `TheShadyBabyTR`)
+- Sorun: OptiScaler elle `bin\winmm.dll` olarak kurulunca yamanın dosyasını eziyor. Rampa işarete bakıp yamayı hâlâ "kurulu" sanıyordu; yeniden kur OptiScaler'ın üstüne yazıyordu, kaldır "winmm.dll değişmiş" deyip hiçbir şey yapmıyordu.
+- Artık: işaretteki SHA-256 ile winmm.dll uyuşmazsa dosya yabancı sayılır. Yama "kurulu değil" görünür, kurma OptiScaler'ı ezmez ve ne yapılacağını söyler (OptiScaler'ı Modlar'dan kur — dxgi.dll olarak girer — ya da winmm.dll'in adını dxgi.dll yap). Kaldır `tr_yama\`'yı siler, OptiScaler'ın winmm.dll'ine dokunmaz; bu durumda da "Yamayı kaldır" düğmesi görünür.
+- İşarette 64 haneli özet yoksa karşılaştırma yapılmaz (eski/elle işaret yabancı sayılmaz).
+- 119/119 test (yeni: `optiscaler_winmm_ustune_yazarsa_ezilmez_silinmez`).
 
 ## v0.6.16 (08.12) — Klasik = paket kutudan çıktığı gibi (Gimzzy ve larp)
 - **Yiğit'in kuralı (08.12):** Klasik'e basınca paketin asıl geldiği hali; hiçbir ayara dokunulmuş olmayacak (Rampa'nın hazır ayarları ayrı). v0.6.15'in anahtar listesi yaklaşımı yetmedi: V4 öncesinden taşınan dosyada Gimzzy'nin görüntü seçimleri ve kişisel ayarlar eski kalıyordu.

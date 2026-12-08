@@ -158,6 +158,7 @@ export component AppWindow inherits Window {
     callback turkce-acildi();
     // Türkçe yama
     in property <bool> yama-kurulu;
+    in property <bool> yama-kalinti;
     in property <string> yama-kurulu-surum;
     in property <string> yama-son-surum;
     in property <string> yama-son-tarih;
@@ -1031,7 +1032,7 @@ export component AppWindow inherits Window {
         visible: self.opacity > 0.01;
         animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 4;
-        kurulu: yama-kurulu; kurulu-surum: yama-kurulu-surum; son-surum: yama-son-surum; son-tarih: yama-son-tarih;
+        kurulu: yama-kurulu; kalinti: yama-kalinti; kurulu-surum: yama-kurulu-surum; son-surum: yama-son-surum; son-tarih: yama-son-tarih;
         boyut: yama-boyut; guncel: yama-guncel; indiriliyor: yama-indiriliyor; ilerleme: yama-ilerleme;
         ilerleme-metin: yama-ilerleme-metin; calisma: yama-calisma; calisma-metin: yama-calisma-metin; yer: yama-yer;
         mesaj: yama-mesaj; mesaj-hata: yama-mesaj-hata; oyun-acik: oyun-acik;

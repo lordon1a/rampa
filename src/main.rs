@@ -5102,6 +5102,7 @@ fn tarih(iso: &str) -> String {
 fn yama_yenile(ui: &AppWindow, d: &Durum) {
     let Some(p) = &d.paket else {
         ui.set_yama_kurulu(false);
+        ui.set_yama_kalinti(false);
         ui.set_yama_yer(t!("larp seçilmedi", "larp not chosen").into());
         ui.set_yama_calisma(0);
         ui.set_yama_calisma_metin("—".into());
@@ -5111,6 +5112,7 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
     let bin = p.dir.join("bin");
     let y = yama::durum(&bin);
     ui.set_yama_kurulu(y.kurulu);
+    ui.set_yama_kalinti(y.kalinti);
     ui.set_yama_kurulu_surum(y.surum.clone().unwrap_or_else(|| t!("elle kurulmuş", "installed by hand").into()).into());
     ui.set_yama_acik(y.acik);
     ui.set_yama_guvenli_harf(y.guvenli_harf);
@@ -5131,7 +5133,7 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
         _ => t!("Türkçe yama yok", "No Turkish patch"),
     }.into());
     if y.yabanci_winmm && !y.kurulu {
-        ui.set_yama_mesaj(t!("bin klasöründe başka bir winmm.dll var (başka bir mod). Rampa onun üstüne kurmaz.", "There's another winmm.dll in the bin folder (another mod). Rampa won't install over it.").into());
+        ui.set_yama_mesaj(yama::yabanci_mesaj(&bin).into());
         ui.set_yama_mesaj_hata(true);
     }
     let son = d.yama_surum.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default();
@@ -5292,9 +5294,9 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let dd = d.borrow();
             let Some(p) = &dd.paket else { return };
             match yama::kaldir(&p.dir.join("bin")) {
-                Ok(()) => {
+                Ok(not) => {
                     ui.set_yama_mesaj_hata(false);
-                    ui.set_yama_mesaj(t!("Yama kaldırıldı. Oyun İngilizce açılır.", "Patch removed. The game starts in English.").into());
+                    ui.set_yama_mesaj(not.unwrap_or_else(|| t!("Yama kaldırıldı. Oyun İngilizce açılır.", "Patch removed. The game starts in English.")).into());
                 }
                 Err(e) => {
                     ui.set_yama_mesaj_hata(true);
