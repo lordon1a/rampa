@@ -542,6 +542,11 @@ pub struct Sorun {
 }
 
 pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
+    tutarlilik_fg(dosya, kart, kart == Kart::RtxYeni)
+}
+
+/// `dlss_fg_var`: RTX 40/50 veya MFG Unlocker / HelixSR FG kuruluysa `true` (DLSS kare üretimi 2x-6x geçerli).
+pub fn tutarlilik_fg(dosya: &Path, kart: Kart, dlss_fg_var: bool) -> Vec<Sorun> {
     let m = fs::read_to_string(dosya).unwrap_or_default();
     let al = |k: &str| deger_bul(&m, k).unwrap_or_else(|| "default".into());
     let mut v = Vec::new();
@@ -556,17 +561,17 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
             duzeltme: vec![("picture", "upscaler", iyi_olc.into())],
         });
     }
-    if fg != "off" && fg != "default" && matches!(uretici.as_str(), "dlss" | "skodar") && kart != Kart::RtxYeni && !matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x") {
+    if fg != "off" && fg != "default" && matches!(uretici.as_str(), "dlss" | "skodar") && !dlss_fg_var && !matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x") {
         v.push(Sorun {
             metin: t!("Kare üretici DLSS seçili ama DLSS kare üretimi yalnız RTX 40/50'de çalışır. FSR'a geçmeli.",
                       "The frame generator is DLSS, but DLSS frame generation only works on RTX 40/50. Switch to FSR."),
             duzeltme: vec![("picture", "frame_generator", "fsr".into())],
         });
     }
-    // 2x'ten fazlası: RTX 40/50 (ya da MFG Unlocker) dışında yalnız larp'ın MVFG'si yapar; FSR en çok 2x,
+    // 2x'ten fazlası: RTX 40/50 (ya da MFG Unlocker / HelixSR FG) dışında yalnız larp'ın MVFG'si yapar; FSR en çok 2x,
     // varsayılan da RTX 30'da FSR'a düşer → oyuncu 6x seçse de 2x görür
     let cok = matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x");
-    if cok && kart != Kart::RtxYeni && matches!(uretici.as_str(), "default" | "fsr" | "dlss" | "skodar") {
+    if cok && !dlss_fg_var && matches!(uretici.as_str(), "default" | "fsr" | "dlss" | "skodar") {
         v.push(Sorun {
             metin: t!("Kare üretimi {} ama bu kartta FSR/DLSS en çok 2x yapar: üretici MVFG yapıldı.",
                       "Frame generation is {} but FSR/DLSS does at most 2x on this card: switched the generator to MVFG.", fg),
@@ -929,6 +934,10 @@ frame_generation = 2x
 frame_generator = fsr
 ").unwrap();
         assert!(tutarlilik(&f, Kart::Rtx).is_empty(), "2x FSR doğru");
+        // AMD + HelixSR FG: FSR ölçekleyici + DLSS 3x kare üretimi geçerli
+        fs::write(&f, "[picture]\nupscaler = fsr\nframe_generation = 3x\nframe_generator = dlss\n").unwrap();
+        assert!(tutarlilik_fg(&f, Kart::Diger, true).is_empty(), "AMD + HelixSR FG 3x uyumlu");
+        assert!(!tutarlilik_fg(&f, Kart::Diger, false).is_empty(), "HelixSR yokken AMD'de uyarır");
     }
 
     #[test]

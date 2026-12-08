@@ -17,6 +17,16 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.20 (08.12) — AMD/GTX için HelixSR FG + TrueKeys v0.1.6 zip kurulumu
+- **AMD / Intel / GTX için HelixSR FG (`src/helix.rs`, `src/grafik.rs`, `src/main.rs`, `ui/modlar.slint`)**:
+  - `helix_uygun` artık yalnız RTX 40/50'yi ayırır; AMD Radeon (RX 9070 XT vb.), Intel ve GTX kartlarda kurulum açıldı.
+  - AMD/RTX dışı kartta `OptiScaler.ini`'ye `Spoofing/Dxgi=true` ve `fakenvapi/UseFakenvapi=true` yazılır; `helix_ac` ölçekleyiciyi `fsr`, kare üretimini `dlss` 3x yapar.
+  - `grafik::tutarlilik_fg` AMD + HelixSR FG kuruluysa `upscaler=fsr` + `frame_generator=dlss` (2x-6x) kombinasyonunu uyumlu sayar (MVFG/FSR'a geri çekmez).
+- **TrueKeys v0.1.6 zip kurulumu (`src/modlar.rs`)**:
+  - `v0.1.6` sürümünde `truekeys-installer.exe` artık `truekeys.dll`'i gömmüyor, ikisi `truekeys-0.1.6-windows.zip` içinde geliyor.
+  - `varlik` önce `truekeys-*-windows.zip` seçer (eski sürümlerde `.exe` yedeği korunur); `kur` zip'i geçici klasöre açıp kurucuyu `truekeys.dll` yanından çalıştırır ve geçici klasörü temizler.
+- **Doğrulama**: `cargo test --profile hizli` → 125/125 geçti (AMD HelixSR `OptiScaler.ini` + `tutarlilik_fg` + `truekeys_v016_zip_secilir_ve_acilir` dahil).
+
 ## v0.6.19 (08.12) — Ayar yazarken "Erişim engellendi (os error 5)" (Discord ekran görüntüsü, Gimzzy ayar sayfası)
 - Belirti: Gimzzy ayar sayfasında Ölçekleyici/Kare üretimi değişince üstte "Yazılamadı: Erişim engellendi. (os error 5)".
 - Sebep (olası, kanıtsız): `settings.ini` / `options.ini` salt okunur geliyor (torrent/zip; v0.6.12'de `packs.rpf` ile aynı sınıf). Rampa düz `fs::write` yapıyordu. Oyuncunun dosya özelliklerine bakılmadı; klasör korumalı (Kontrollü klasör erişimi) ya da başka kullanıcıya ait olabilir.

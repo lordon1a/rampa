@@ -900,10 +900,25 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
                     n.ends_with(".zip") && n.contains("delusionfix")
                 })
             }),
-        "truekeys" => s.assets.iter().find(|v| {
-            let n = v.name.to_ascii_lowercase();
-            n.ends_with(".exe") && n.contains("truekeys")
-        }),
+        "truekeys" => s
+            .assets
+            .iter()
+            .find(|v| {
+                let n = v.name.to_ascii_lowercase();
+                n.ends_with(".zip") && n.contains("truekeys") && n.contains("windows")
+            })
+            .or_else(|| {
+                s.assets.iter().find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && n.contains("truekeys")
+                })
+            })
+            .or_else(|| {
+                s.assets.iter().find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".exe") && n.contains("truekeys")
+                })
+            }),
         "xemfg" => s.assets.iter().find(|v| {
             let n = v.name.to_ascii_lowercase();
             n.starts_with("mfgunlocker") && n.ends_with(".zip")
@@ -1343,6 +1358,56 @@ pub fn xemfg_kur(mfg_zip: &Path, xess_zip: &Path, h: &ModHedef, surum: &str) -> 
     Ok(())
 }
 
+/// TrueKeys v0.1.6+ sürüm zip'ini (`truekeys-0.1.6-windows.zip`) geçici klasöre açar
+/// ve içindeki `truekeys-installer.exe` yolunu (`truekeys.dll` yanında olacak şekilde) döndürür.
+fn truekeys_zip_ac(zip_yol: &Path, hedef_dir: &Path) -> Result<PathBuf, String> {
+    let _ = fs::remove_dir_all(hedef_dir);
+    fs::create_dir_all(hedef_dir)
+        .map_err(|e| t!("Geçici klasör oluşturulamadı: {e}", "Could not create temp folder: {e}"))?;
+    let f = fs::File::open(zip_yol)
+        .map_err(|e| t!("TrueKeys zip'i açılamadı: {e}", "Could not open TrueKeys zip: {e}"))?;
+    let mut z = zip::ZipArchive::new(f)
+        .map_err(|e| t!("TrueKeys zip'i bozuk: {e}", "TrueKeys zip is broken: {e}"))?;
+    let mut kurucu: Option<PathBuf> = None;
+    for i in 0..z.len() {
+        let mut g = z
+            .by_index(i)
+            .map_err(|e| t!("TrueKeys zip'i okunamadı: {e}", "Could not read TrueKeys zip: {e}"))?;
+        if g.is_dir() {
+            continue;
+        }
+        let Some(rel) = guvenli_yol(g.name()) else { continue };
+        let yol = hedef_dir.join(&rel);
+        if let Some(ust) = yol.parent() {
+            fs::create_dir_all(ust)
+                .map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+        }
+        let mut b = Vec::new();
+        g.read_to_end(&mut b)
+            .map_err(|e| t!("TrueKeys zip'i okunamadı: {e}", "Could not read TrueKeys zip: {e}"))?;
+        fs::write(&yol, &b)
+            .map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
+        let ad = yol
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ad.ends_with(".exe") && ad.contains("truekeys") {
+            kurucu = Some(yol);
+        }
+    }
+    match kurucu {
+        Some(p) => Ok(p),
+        None => {
+            let _ = fs::remove_dir_all(hedef_dir);
+            Err(t!(
+                "TrueKeys zip'inde kurucu (.exe) bulunamadı.",
+                "Installer (.exe) not found inside the TrueKeys zip."
+            ))
+        }
+    }
+}
+
 /// Doğrulanmış zip veya .7z arşivinden modu hedef klasöre kurar (veya günceller).
 pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
     let d = durum(t, h);
@@ -1363,11 +1428,30 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
             let _ = fs::remove_file(&dll);
             let _ = fs::rename(&kapali, &dll);
         }
-        let mut cmd = std::process::Command::new(arsiv_yol);
+        let zip_mi = arsiv_yol
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+        let gecici_dir = zip_mi.then(|| {
+            std::env::temp_dir().join(format!("rampa-truekeys-kur-{}", std::process::id()))
+        });
+        let kurucu_exe = if let Some(ref gdir) = gecici_dir {
+            truekeys_zip_ac(arsiv_yol, gdir)?
+        } else {
+            arsiv_yol.to_path_buf()
+        };
+        let mut cmd = std::process::Command::new(&kurucu_exe);
+        if let Some(ust) = kurucu_exe.parent() {
+            cmd.current_dir(ust);
+        }
         cmd.arg("--install").arg(oyun_dir);
         #[cfg(windows)]
         cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
-        let out = cmd.output().map_err(|e| {
+        let out = cmd.output();
+        if let Some(ref gdir) = gecici_dir {
+            let _ = fs::remove_dir_all(gdir);
+        }
+        let out = out.map_err(|e| {
             t!("TrueKeys kurucusu çalıştırılamadı: {e}", "Could not run TrueKeys installer: {e}")
         })?;
         if !out.status.success() {
@@ -2029,6 +2113,53 @@ mod test {
         assert!(!oyun.join("input_icons_truekeys.gfx").exists());
         assert!(oyun.join("truekeys.ini").is_file());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn truekeys_v016_zip_secilir_ve_acilir() {
+        let tt = bul("truekeys").unwrap();
+        let surum = Surum {
+            tag_name: "v0.1.6".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![
+                Varlik { name: "truekeys-installer.exe".into(), browser_download_url: "https://x/e".into(), size: 1, digest: None },
+                Varlik { name: "truekeys-0.1.6-windows.zip".into(), browser_download_url: "https://x/z".into(), size: 2, digest: None },
+            ],
+        };
+        assert_eq!(varlik(tt, &surum).unwrap().name, "truekeys-0.1.6-windows.zip");
+
+        let eski = Surum {
+            tag_name: "v0.1.3".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![
+                Varlik { name: "truekeys-installer.exe".into(), browser_download_url: "https://x/e".into(), size: 1, digest: None },
+            ],
+        };
+        assert_eq!(varlik(tt, &eski).unwrap().name, "truekeys-installer.exe");
+
+        let kok = std::env::temp_dir().join(format!("rampa-tk-zip-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        fs::create_dir_all(&kok).unwrap();
+        let zip_yol = kok.join("truekeys-0.1.6-windows.zip");
+        {
+            let f = fs::File::create(&zip_yol).unwrap();
+            let mut z = zip::ZipWriter::new(f);
+            let o = zip::write::SimpleFileOptions::default();
+            z.start_file("truekeys-0.1.6/truekeys-installer.exe", o).unwrap();
+            z.write_all(b"MZ_EXE").unwrap();
+            z.start_file("truekeys-0.1.6/truekeys.dll", o).unwrap();
+            z.write_all(b"MZ_DLL").unwrap();
+            z.finish().unwrap();
+        }
+        let acilan = kok.join("acilan");
+        let exe = truekeys_zip_ac(&zip_yol, &acilan).unwrap();
+        assert!(exe.is_file());
+        assert!(exe.parent().unwrap().join("truekeys.dll").is_file());
+        let _ = fs::remove_dir_all(&kok);
     }
 
     #[test]

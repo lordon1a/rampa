@@ -31,6 +31,12 @@ const INI_AYAR: &[(&str, &str, &str)] = &[
     ("fakenvapi", "ForceReflex", "1"),
 ];
 
+/// AMD / Intel / GTX (NVIDIA RTX dışı) için ek OptiScaler ayarları: DXGI NVIDIA spoofing ve fakenvapi.
+const INI_AYAR_AMD: &[(&str, &str, &str)] = &[
+    ("Spoofing", "Dxgi", "true"),
+    ("fakenvapi", "UseFakenvapi", "true"),
+];
+
 pub struct Durum {
     pub kurulu: bool,
     pub surum: String,
@@ -96,7 +102,8 @@ fn ini_ayarla(metin: &str, ayar: &[(&str, &str, &str)]) -> String {
 }
 
 /// İndirilmiş (özeti doğrulanmış) zip'ten HelixSR Scaler'ı bin'e kurar.
-pub fn kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
+/// `nvidia_rtx == false` (AMD / Intel / GTX) iken OptiScaler.ini'de DXGI spoofing ve fakenvapi açılır.
+pub fn kur(zip: &Path, bin: &Path, surum: &str, nvidia_rtx: bool) -> Result<(), String> {
     let d = durum(bin);
     if d.yabanci_dxgi {
         return Err(t!("larp'ın bin klasöründe başka bir dxgi.dll var (başka bir mod). Önce onu kaldır.",
@@ -122,7 +129,11 @@ pub fn kur(zip: &Path, bin: &Path, surum: &str) -> Result<(), String> {
         let mut b = Vec::new();
         g.read_to_end(&mut b).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
         if h == "OptiScaler.ini" {
-            b = ini_ayarla(&String::from_utf8_lossy(&b), INI_AYAR).into_bytes();
+            let mut metin = ini_ayarla(&String::from_utf8_lossy(&b), INI_AYAR);
+            if !nvidia_rtx {
+                metin = ini_ayarla(&metin, INI_AYAR_AMD);
+            }
+            b = metin.into_bytes();
         }
         fs::write(&yol, &b).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
         dosyalar.push(h);
@@ -209,7 +220,7 @@ mod test {
         fs::write(bin.join("D3D12").join("D3D12Core.dll"), b"larp").unwrap();
         let zip = kok.join("h.zip");
         zip_yap(&zip);
-        kur(&zip, &bin, "v9.9.9").unwrap();
+        kur(&zip, &bin, "v9.9.9", true).unwrap();
         assert!(durum(&bin).kurulu);
         assert_eq!(durum(&bin).surum, "v9.9.9");
         assert_eq!(fs::read(bin.join("dxgi.dll")).unwrap(), b"MZ opti");
@@ -218,13 +229,17 @@ mod test {
         assert!(!kok.join("kotu.dll").exists(), "zip dışına yazmaz");
         assert_eq!(fs::read(bin.join("D3D12").join("D3D12Core.dll")).unwrap(), b"larp", "larp'ın D3D12Core'una dokunmaz");
         let ini = fs::read_to_string(bin.join("OptiScaler.ini")).unwrap();
-        for s in ["FGInput=nvngxfg", "FGNvngxReplacement=HelixSR-FG", "InterpolationCount=2", "Dxgi=false", "FsrAgilitySDKUpgrade=false", "ForceReflex=1"] {
+        for s in ["FGInput=nvngxfg", "FGNvngxReplacement=HelixSR-FG", "InterpolationCount=2", "Dxgi=false", "UseFakenvapi=false", "FsrAgilitySDKUpgrade=false", "ForceReflex=1"] {
             assert!(ini.contains(s), "{s} yok:\n{ini}");
         }
         assert!(!ini.contains("FGInput=auto"));
-        // güncelleme: üstüne yeniden kurulur
-        kur(&zip, &bin, "v9.9.10").unwrap();
+        // AMD / RTX dışı kurulum: DXGI spoofing ve fakenvapi açılır
+        kur(&zip, &bin, "v9.9.10", false).unwrap();
         assert_eq!(durum(&bin).surum, "v9.9.10");
+        let ini_amd = fs::read_to_string(bin.join("OptiScaler.ini")).unwrap();
+        for s in ["FGInput=nvngxfg", "FGNvngxReplacement=HelixSR-FG", "Dxgi=true", "UseFakenvapi=true", "ForceReflex=1"] {
+            assert!(ini_amd.contains(s), "AMD {s} yok:\n{ini_amd}");
+        }
         fs::write(bin.join("OptiScaler.log"), "x").unwrap();
         kaldir(&bin).unwrap();
         assert!(!durum(&bin).kurulu);
@@ -234,7 +249,7 @@ mod test {
         assert!(bin.join("D3D12").join("D3D12Core.dll").is_file());
         // başka bir modun dxgi.dll'i varsa kurmaz
         fs::write(bin.join("dxgi.dll"), b"MZ baska").unwrap();
-        assert!(kur(&zip, &bin, "v1").is_err());
+        assert!(kur(&zip, &bin, "v1", true).is_err());
         assert_eq!(fs::read(bin.join("dxgi.dll")).unwrap(), b"MZ baska");
         let _ = fs::remove_dir_all(&kok);
     }
@@ -248,7 +263,7 @@ mod test {
         let _ = fs::remove_dir_all(&kok);
         let bin = kok.join("bin");
         fs::create_dir_all(&bin).unwrap();
-        kur(&zip, &bin, "gercek").unwrap();
+        kur(&zip, &bin, "gercek", true).unwrap();
         let ini = fs::read_to_string(bin.join("OptiScaler.ini")).unwrap();
         for s in ["FGInput=nvngxfg", "FGNvngxReplacement=HelixSR-FG", "FGOutput=auto", "UseGamesReflexMarkers=false", "EnableFfxInputs=true", "UseFfxInputs=false", "EnableHotSwapping=true", "FsrAgilitySDKUpgrade=false", "Dxgi=false", "UseFakenvapi=false", "ForceReflex=1"] {
             assert_eq!(ini.lines().filter(|l| l.trim() == s).count(), 1, "{s}");

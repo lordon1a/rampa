@@ -236,7 +236,12 @@ fn kart_turu(d: &Durum) -> grafik::Kart {
     if k == grafik::Kart::Rtx && (mfg_kurulu(d) || helix_kurulu(d)) { grafik::Kart::RtxYeni } else { k }
 }
 
-/// HelixSR FG kuruluysa RTX 20/30'da DLSS kare üretimi (2x-6x) HelixSR-FG'ye gider
+/// DLSS kare üretimi (2x-6x) bu sistemde destekleniyor mu: RTX 40/50, MFG Unlocker veya HelixSR FG (AMD dahil).
+fn dlss_fg_destekli(d: &Durum) -> bool {
+    kart_turu(d) == grafik::Kart::RtxYeni || helix_kurulu(d)
+}
+
+/// HelixSR FG kuruluysa RTX 20/30 veya AMD/GTX'te DLSS kare üretimi (2x-6x) HelixSR-FG'ye gider
 fn helix_kurulu(d: &Durum) -> bool {
     d.ayar.port == Port::Larp && d.paket.as_ref().map_or(false, |p| helix::durum(&p.dir.join("bin")).kurulu)
 }
@@ -291,11 +296,9 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_mfg_3x_hazir((m.kurulu || acik) && hazir);
 }
 
-/// HelixSR FG için kart: 0 RTX 20/30, 1 RTX 40/50 (larp'ın kendi DLSS kare üretimi var), 2 NVIDIA RTX değil.
+/// HelixSR FG için kart: 0 uygun (RTX 20/30, AMD, Intel, GTX), 1 RTX 40/50 (larp'ın kendi DLSS kare üretimi var).
 fn helix_uygun(kart: &str) -> i32 {
-    if mfg_uygun(kart) == 2 {
-        2
-    } else if grafik::kart_turu(kart) == grafik::Kart::RtxYeni {
+    if grafik::kart_turu(kart) == grafik::Kart::RtxYeni {
         1
     } else {
         0
@@ -1551,7 +1554,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
         tum.extend(satirlar.iter().filter(|s| s.grup as usize == gi).map(satir));
     }
     ui.set_grafik_tum(model(tum));
-    let sorun = grafik::tutarlilik(&dosya, kart_turu(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
+    let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(d), dlss_fg_destekli(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
     ui.set_grafik_sorun(sorun.into());
     let res_str = d.ayar.ek.get("ek_cozunurluk").map(|s| s.as_str()).unwrap_or("default");
     let mut vram_uy = grafik::vram_uyari(&dosya, d.ayar.series_x, res_str, &sec.isin, vram(d)).unwrap_or_default();
@@ -1737,7 +1740,7 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
     let p = d.paket.as_ref();
     let dosya = p.map(|p| p.ayar_dosyasi());
     // 1. kare üretimi
-    let sorun = dosya.as_ref().map(|f| grafik::tutarlilik(f, kart_turu(d))).unwrap_or_default();
+    let sorun = dosya.as_ref().map(|f| grafik::tutarlilik_fg(f, kart_turu(d), dlss_fg_destekli(d))).unwrap_or_default();
     let fg = dosya.as_ref().map(|f| grafik::deger(f, "frame_generation")).unwrap_or_default();
     ekle(t!("Kare üretimini açtım, oyunda çalışmıyor", "I turned on frame generation but it doesn't work"),
          t!("Kare üretimi yalnız ölçekleyici (DLSS ya da FSR) açıkken çalışır. DLSS kare üretimi de yalnız RTX 40/50'de; RTX 30 ve öncesinde, AMD'de FSR seçilmeli. Rampa hazır ayarlarda bunları birlikte ayarlar ve oyunu başlatmadan önce uyumsuzluğu kendisi düzeltir.",
@@ -2260,7 +2263,7 @@ fn oyunu_baslat(ui: &AppWindow) {
         // uyumsuz grafik ayarı (kare üretimi açık + ölçekleyici kapalı gibi): yalnız söylenir. Kare üretimi,
         // üretici ve ölçekleyici oyuncunun/larp'ın kendi seçimi; Rampa kendiliğinden değiştirmez (07.12: AMD'de
         // Rampa'nın değiştirdiği ayarlarla kare üretimi yanıp söndü). Düzeltme Grafik'teki "Düzelt" ile.
-        let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+        let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
         if let Some(s) = sorun.first() {
             ui.set_bildirim(t!("Grafik ayarında uyumsuzluk olabilir: {} Değiştirmedim; istersen Grafik → Düzelt.",
                                "There may be a graphics setting mismatch: {} I left it as is; Graphics → Fix if you want.", s.metin).into());
@@ -2693,7 +2696,7 @@ fn grafik_duzelt(ui: &AppWindow) {
     let dd = d.borrow();
     let Some(p) = &dd.paket else { return };
     let dosya = p.ayar_dosyasi();
-    let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+    let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
     if grafik::yaz(&dosya, &duz).is_ok() {
         ui.set_grafik_mesaj(t!("Düzeltildi: ayarlar artık birbiriyle uyumlu.", "Fixed: the settings now work together.").into());
@@ -2876,7 +2879,7 @@ fn optimize(ui: &AppWindow) {
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
                 if grafik::klasik_yaz(&dosya, p.gimzzy_v4()).is_ok() {
-                    let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                    let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
                     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                     if !duz.is_empty() {
                         let _ = grafik::yaz(&dosya, &duz);
@@ -3695,6 +3698,7 @@ fn helix_kur(ui: &AppWindow) {
     }
     let onceki = dd.helix_son.clone();
     let iptal = dd.indir_iptal.clone();
+    let nvidia_rtx = dd.bilgi.as_ref().map_or(true, |b| grafik::kart_turu(&b.kart) != grafik::Kart::Diger);
     drop(dd);
     iptal.store(false, Ordering::Relaxed);
     ui.set_helix_suruyor(true);
@@ -3716,7 +3720,7 @@ fn helix_kur(ui: &AppWindow) {
                 son = Instant::now();
                 ana(&z2, move |ui| ui.set_helix_ilerleme(if top > 0 { al as f32 / top as f32 } else { 0.0 }));
             }, || iptal.load(Ordering::Relaxed))?;
-            let r = helix::kur(&zip, &bin, &s.tag_name);
+            let r = helix::kur(&zip, &bin, &s.tag_name, nvidia_rtx);
             let _ = std::fs::remove_file(&zip);
             r?;
             Ok(s.tag_name)
@@ -3728,7 +3732,7 @@ fn helix_kur(ui: &AppWindow) {
             match sonuc {
                 Ok(tag) => {
                     // kurunca kare üretimini hemen DLSS 3x yap: oyuncunun ayrıca bir şeye basması gerekmesin
-                    let hazir = dd.paket.as_ref().map_or(false, |p| helix_ac(p).is_ok());
+                    let hazir = dd.paket.as_ref().map_or(false, |p| helix_ac(p, !nvidia_rtx).is_ok());
                     ui.set_helix_mesaj(if hazir {
                         t!("HelixSR FG {} kuruldu, kare üretimi DLSS 3x yapıldı. Oyunu aç; F10 → Kare üretimi'nden 2x-4x arası dene.",
                            "HelixSR FG {} installed and frame generation set to DLSS 3x. Start the game; try 2x to 4x in F10 → Frame generation.", tag)
@@ -3749,9 +3753,10 @@ fn helix_kur(ui: &AppWindow) {
     });
 }
 
-/// HelixSR FG için larp ayarı: kare üretici DLSS, 3x (ölçekleyici DLSS; RTX 20/30'da DLSS ölçekleme zaten var).
-fn helix_ac(p: &larp::Paket) -> std::io::Result<()> {
-    let kv = [("picture", "upscaler", "dlss".to_string()), ("picture", "frame_generation", "3x".to_string()),
+/// HelixSR FG için larp ayarı: kare üretici DLSS 3x; ölçekleyici AMD/GTX'te FSR, RTX'te DLSS.
+fn helix_ac(p: &larp::Paket, amd_veya_diger: bool) -> std::io::Result<()> {
+    let olc = if amd_veya_diger { "fsr" } else { "dlss" };
+    let kv = [("picture", "upscaler", olc.to_string()), ("picture", "frame_generation", "3x".to_string()),
               ("picture", "frame_generator", "dlss".to_string())];
     grafik::yaz(&p.ayar_dosyasi(), &kv)
 }
@@ -4629,7 +4634,7 @@ fn main() -> Result<(), slint::PlatformError> {
             Ok(()) => {
                 // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: uyumlu hale getir
                 let dosya = p.ayar_dosyasi();
-                let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
                 let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                 let _ = grafik::yaz(&dosya, &duz);
                 ui.set_mfg_mesaj(if duz.is_empty() {
@@ -4688,7 +4693,7 @@ fn main() -> Result<(), slint::PlatformError> {
             Ok(()) => {
                 // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: kartına uygun hale getir
                 let dosya = p.ayar_dosyasi();
-                let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
+                let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
                 let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                 let _ = grafik::yaz(&dosya, &duz);
                 ui.set_helix_mesaj(if duz.is_empty() {
@@ -4716,7 +4721,8 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         }
         let Some(p) = &dd.paket else { return };
-        if helix_ac(p).is_ok() {
+        let amd_veya_diger = dd.bilgi.as_ref().map_or(false, |b| grafik::kart_turu(&b.kart) == grafik::Kart::Diger);
+        if helix_ac(p, amd_veya_diger).is_ok() {
             ui.set_helix_mesaj(t!("Kare üretimi DLSS 3x oldu. Oyunda F10 → Kare üretimi'nden 2x-4x arası seçebilirsin.",
                                   "Frame generation set to DLSS 3x. In game, pick 2x to 4x in F10 → Frame generation.").into());
             ui.set_helix_mesaj_hata(false);
