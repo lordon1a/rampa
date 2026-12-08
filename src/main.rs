@@ -807,6 +807,25 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             })
         } else {
             zip_res.and_then(|zip_yol| {
+                if t.id == "dlss5" {
+                    let id_d = id.clone();
+                    ana(&z, move |ui| {
+                        let d = durum();
+                        let mut dd = d.borrow_mut();
+                        dd.mod_suruyor.insert(id_d.clone(), 0.55);
+                        dd.mod_mesaj.insert(
+                            id_d,
+                            (
+                                t!(
+                                    "Kurucu indi! Şimdi DLSS 5 modeli (~200 MB) ve OptiScaler indiriliyor (1–3 dk sürebilir, Rampa'yı kapatma)…",
+                                    "Installer ready! Downloading the DLSS 5 model (~200 MB) and OptiScaler (may take 1–3 min, keep Rampa open)…"
+                                ),
+                                false,
+                            ),
+                        );
+                        modlar_yaz(&ui, &dd);
+                    });
+                }
                 let r = modlar::kur(t, &zip_yol, &hedef, &s.tag_name);
                 let _ = std::fs::remove_file(&zip_yol);
                 r
@@ -4294,8 +4313,17 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_bildirim(t!("Windows Grafik Ayarları açıldı: Donanım hızlandırmalı GPU zamanlamasını açıp bilgisayarı yeniden başlat.", "Opened Windows Graphics Settings: turn on Hardware-accelerated GPU scheduling and restart your PC.").into());
             return;
         } else if id == "sanal" {
-            let _ = Command::new("SystemPropertiesPerformance.exe").spawn();
-            ui.set_bildirim(t!("Performans Seçenekleri açıldı: Gelişmiş → Sanal Bellek → Sistem tarafından yönetilen boyut seç.", "Opened Performance Options: Advanced → Virtual Memory → System managed size.").into());
+            // SystemPropertiesPerformance.exe yönetici manifesti ister; düz Command::spawn ERROR_ELEVATION_REQUIRED (740)
+            // ile sessizce düşer. Start-Process -Verb RunAs UAC penceresini açıp Performans Seçenekleri'ni başlatır.
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process 'SystemPropertiesPerformance.exe' -Verb RunAs"])
+                    .creation_flags(larp::CREATE_NO_WINDOW)
+                    .spawn();
+            }
+            ui.set_bildirim(t!("Performans Seçenekleri açılıyor (UAC izni ver): Gelişmiş → Sanal Bellek → Sistem tarafından yönetilen boyut seç.", "Opening Performance Options (allow UAC): Advanced → Virtual Memory → System managed size.").into());
             return;
         } else if id == "guc" {
             if sistem::guc_yukselt() {

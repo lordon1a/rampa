@@ -17,6 +17,11 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.27 (08.12) — "Sanal bellek → Ayarla" UAC düzeltmesi + DLSS 5 "%96 takılma" bilgilendirmesi
+- **`src/main.rs` (`id == "sanal"`)**: `SystemPropertiesPerformance.exe` yönetici manifesti istediği için düz `Command::new(...).spawn()` Windows'ta `740 (ERROR_ELEVATION_REQUIRED)` ile sessizce düşüyordu. Artık gizli PowerShell üzerinden `Start-Process 'SystemPropertiesPerformance.exe' -Verb RunAs` ile UAC penceresi açılıp Performans Seçenekleri başlatılır.
+- **DLSS 5 kurulum aşaması (`src/main.rs`, `src/modlar.rs`)**: `dlss5oneclick.exe` (17 MB) indikten sonra arka planda ~200 MB DLSS 5 modeli + OptiScaler indirirken çubuk `%96`'da donmuş gibi görünüyordu; artık `Stdio::null()` ile başsız çalışır ve `"DLSS 5 modeli (~200 MB) ve OptiScaler indiriliyor (1–3 dk sürebilir, Rampa'yı kapatma)…"` mesajını gösterir.
+- **Doğrulama**: `cargo test --profile hizli` → 129/129 geçti.
+
 ## v0.6.26 (08.12) — DLSS 5 Neural Rendering tam tek tık (`faisalkindi/DLSS5oneclick` CLI)
 - **Modlar Merkezi (`src/modlar.rs`)**: `dlss5` kartı `faisalkindi/DLSS5oneclick` (`dlss5oneclick.exe`, açık kaynak Rust) üzerine geçirildi.
   - Kurulumda başsız CLI (`dlss5oneclick.exe <bin\larp.exe> --engine=opti --api=dx12`) ile OptiScaler + `nvngx_dlssnr.dll` modelini kullanıcıya elle dosya aratmadan tek tıkta kendisi indirip kurar; kaldırmada `--remove-all` ile tertemiz söker.

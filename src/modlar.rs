@@ -1522,7 +1522,10 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
             }
         }
         let mut cmd = std::process::Command::new(arsiv_yol);
-        cmd.arg(&hedef_arg).arg("--engine=opti").arg("--api=dx12");
+        cmd.arg(&hedef_arg)
+            .arg("--engine=opti")
+            .arg("--api=dx12")
+            .stdin(std::process::Stdio::null());
         #[cfg(windows)]
         cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
         let out = cmd.output().map_err(|e| {
