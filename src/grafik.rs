@@ -577,7 +577,6 @@ pub fn tutarlilik_fg(dosya: &Path, kart: Kart, dlss_fg_var: bool) -> Vec<Sorun> 
                       "Frame generation is {} but FSR/DLSS does at most 2x on this card: switched the generator to MVFG.", fg),
             duzeltme: vec![("picture", "frame_generator", "mvfg".into())],
         });
-        return v;
     }
     if matches!(olc.as_str(), "dlss" | "dlss-rr") && kart == Kart::Diger {
         v.push(Sorun {
@@ -938,6 +937,13 @@ frame_generator = fsr
         fs::write(&f, "[picture]\nupscaler = fsr\nframe_generation = 3x\nframe_generator = dlss\n").unwrap();
         assert!(tutarlilik_fg(&f, Kart::Diger, true).is_empty(), "AMD + HelixSR FG 3x uyumlu");
         assert!(!tutarlilik_fg(&f, Kart::Diger, false).is_empty(), "HelixSR yokken AMD'de uyarır");
+        // AMD'de hem 6x DLSS FG hem DLSS upscaler aynı anda tek seferde düzeltilir (erken return yok)
+        fs::write(&f, "[picture]\nupscaler = dlss\nframe_generation = 6x\nframe_generator = dlss\n").unwrap();
+        let coklu = tutarlilik_fg(&f, Kart::Diger, false);
+        assert_eq!(coklu.len(), 2, "hem üretici hem ölçekleyici tek tıkta bulunur");
+        let duz: Vec<_> = coklu.iter().flat_map(|s| s.duzeltme.clone()).collect();
+        yaz(&f, &duz).unwrap();
+        assert!(tutarlilik_fg(&f, Kart::Diger, false).is_empty(), "tek Düzelt sonrası sıfır sorun");
     }
 
     #[test]

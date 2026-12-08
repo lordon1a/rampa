@@ -2553,10 +2553,14 @@ fn klasik_uygula(ui: &AppWindow) {
         return;
     }
     let d = durum();
-    let dd = d.borrow();
-    let Some(p) = &dd.paket else { return };
-    // Klasik = paket kutudan çıktığı gibi (08.12, Yiğit): Gimzzy'nin options.ini'si de stok değerlerine döner
-    // (Gimzzy V4.0.4 paketindeki options.ini; keyboard girişe bağlı, Rampa'nın giriş ayarı yönetir).
+    let mut dd = d.borrow_mut();
+    let Some(p) = dd.paket.as_ref().map(|p| Paket { dir: p.dir.clone() }) else { return };
+    // Klasik = paket kutudan çıktığı gibi (08.12, Yiğit): hem settings.ini hem Rampa'nın ek başlatma seçenekleri
+    // (ek_cozunurluk, ek_ekran, ek_hdr, ek_vram vb.) hem de Gimzzy'nin options.ini'si stok değerlerine döner.
+    if !dd.ayar.ek.is_empty() {
+        dd.ayar.ek.clear();
+        dd.ayar.yaz();
+    }
     if p.gimzzy() {
         for (k, v) in [
             ("frame_rate", "60"),
@@ -2572,12 +2576,13 @@ fn klasik_uygula(ui: &AppWindow) {
     }
     match grafik::klasik_yaz(&p.ayar_dosyasi(), p.gimzzy_v4()) {
         Ok(()) => {
-            let m = t!("Klasik seçildi: oyun paketin kutudan çıktığı ayarlarla açılır. Önceki ayarların settings.ini.klasik-oncesi'nde.",
-                       "Classic selected: the game runs with the package's out-of-the-box settings. Your old settings are in settings.ini.klasik-oncesi.");
+            let m = t!("Klasik seçildi: tüm grafik ve başlatma ayarları paketin kutudan çıktığı haline döndü. Önceki ayarların settings.ini.klasik-oncesi'nde.",
+                       "Classic selected: all graphics and launch settings reset to the package's out-of-the-box defaults. Your old settings are in settings.ini.klasik-oncesi.");
             ui.set_grafik_mesaj(m.clone().into());
             ui.set_grafik_mesaj_hata(false);
             ui.set_bildirim(m.into());
             grafik_yaz(ui, &dd);
+            yardim_yaz(ui, &dd);
         }
         Err(e) => {
             ui.set_grafik_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
@@ -2697,15 +2702,31 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
 }
 
 fn grafik_duzelt(ui: &AppWindow) {
+    if larp_acik() {
+        ui.set_grafik_mesaj(t!("Oyun açıkken yazmıyorum. Kapatınca tekrar bas.", "Not while the game runs. Press again after closing it.").into());
+        ui.set_grafik_mesaj_hata(true);
+        return;
+    }
     let d = durum();
     let dd = d.borrow();
     let Some(p) = &dd.paket else { return };
     let dosya = p.ayar_dosyasi();
     let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
-    if grafik::yaz(&dosya, &duz).is_ok() {
-        ui.set_grafik_mesaj(t!("Düzeltildi: ayarlar artık birbiriyle uyumlu.", "Fixed: the settings now work together.").into());
+    if duz.is_empty() {
+        ui.set_grafik_mesaj(t!("Ayarlar zaten birbiriyle uyumlu.", "Settings already work together.").into());
         ui.set_grafik_mesaj_hata(false);
+    } else {
+        match grafik::yaz(&dosya, &duz) {
+            Ok(()) => {
+                ui.set_grafik_mesaj(t!("Düzeltildi: tüm uyumsuz ayarlar birbiriyle uyumlu hale getirildi.", "Fixed: all mismatched settings now work together.").into());
+                ui.set_grafik_mesaj_hata(false);
+            }
+            Err(e) => {
+                ui.set_grafik_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
+                ui.set_grafik_mesaj_hata(true);
+            }
+        }
     }
     grafik_yaz(ui, &dd);
     yardim_yaz(ui, &dd);

@@ -17,6 +17,11 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.22 (08.12) — Klasik tüm ayarları (ek başlatma seçenekleri dahil) sıfırlar + Düzelt tek tıkta tüm uyumsuzlukları çözer
+- **`klasik_uygula` (`src/main.rs`)**: Klasik artık yalnızca `settings.ini` ve Gimzzy `options.ini`'yi değil, Rampa'nın ek başlatma seçeneklerini (`dd.ayar.ek`: çözünürlük, ekran modu, HDR, akış bütçesi, shader bekleme vb.) de temizleyip kaydeder ve iki ayar bölümünü birden tazeler.
+- **`grafik::tutarlilik_fg` & `grafik_duzelt` (`src/grafik.rs`, `src/main.rs`)**: Çoklu kare üretimi kontrolündeki erken `return v;` kaldırıldı (ör. AMD'de hem `frame_generator` hem `upscaler = dlss` tek tıkta birlikte düzeltilir); oyun açıkken uyarı verir ve yazma hatası olursa sessizce yutmaz.
+- **Doğrulama**: `cargo test --profile hizli` → 126/126 geçti (çoklu uyumsuzluk tek tık testi dahil).
+
 ## v0.6.21 (08.12) — Türkçe Yama + XeMFG / RTX 40-50 / OptiScaler sıfır çakışma (`bin\mods\gta6-tr-yama.dll`)
 - **Türkçe Yama artık resmi `larp` / `larp-amd` / `SAS-CNF`'de `bin\mods\gta6-tr-yama.dll` + `bin\mods\tr_yama\` olarak kurulur (`src/yama.rs`, `src/main.rs`, `src/modlar.rs`)**:
   - `emretascii/gta6-tr-yama` kaynağı (`src/lib.rs`, `src/hook.rs`) doğrulandı: `DllMain` ad olarak `winmm.dll` istemez, `LdrRegisterDllNotification` ile bağlanır ve `tr_yama\`'yı kendi DLL klasöründe (`GetModuleFileNameW`) arar.
