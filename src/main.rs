@@ -1073,7 +1073,7 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
     match &d.paket {
         Some(p) => {
             let sv = p.surum();
-            ui.set_surum(if sv.starts_with("Gimzzy") || sv.starts_with("SAS-CNF") { sv.clone() } else { format!("larp {sv}") }.into());
+            ui.set_surum(if sv.starts_with("Gimzzy") || sv.starts_with("SAS-CNF") || sv.starts_with("larp-dilih") { sv.clone() } else { format!("larp {sv}") }.into());
             ui.set_larp_surum_kisa(p.surum().into());
             ui.set_larp_klasoru(kisalt(&p.dir).into());
             ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| t!("seçilmedi", "not chosen")).into());
@@ -2168,7 +2168,7 @@ fn aday_kur(ui: &AppWindow, a: bul::Aday) {
             }
             let dr = durum();
             let dd = dr.borrow();
-            let ad = dd.paket.as_ref().map(|p| p.surum()).map(|s| if s.starts_with("Gimzzy") || s.starts_with("SAS-CNF") { s } else { format!("larp {s}") }).unwrap_or_default();
+            let ad = dd.paket.as_ref().map(|p| p.surum()).map(|s| if s.starts_with("Gimzzy") || s.starts_with("SAS-CNF") || s.starts_with("larp-dilih") { s } else { format!("larp {s}") }).unwrap_or_default();
             let sabitli = larp_sabit_mi(&dd);
             let m = match (eksik_adim(&dd), acilan) {
                 (0, Some(z)) => t!("{} açıldı, {} hazır. Oyun da bulundu: Oyna'ya bas.", "Unpacked {}, {} is ready. Found the game too: press Play.",
@@ -3307,7 +3307,125 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         sas_paket_indir(ui);
         return;
     }
+    if fork == 4 {
+        dilih_paket_indir(ui);
+        return;
+    }
     larp_paket_indir(ui, fork == 1, None);
+}
+
+/// larp-dilih (`RicerBoy/DropItLikeItsHot`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
+fn dilih_paket_indir(ui: &AppWindow) {
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
+    let ust = larp_indir::otomatik_ust();
+    if ui.get_kurulum() == 0 {
+        ui.set_kurulum_fork(4);
+        kurulum_ac(ui, 1);
+    }
+    let d = durum();
+    let eski_oyun = d.borrow().paket.as_ref().and_then(|p| p.oyun_dir());
+    let eski_dir = d.borrow().paket.as_ref().map(|p| p.dir.clone());
+    let adaylar = d.borrow().adaylar.clone();
+    let iptal = d.borrow().indir_iptal.clone();
+    iptal.store(false, Ordering::Relaxed);
+    d.borrow_mut().indiriyor = true;
+    ui.set_kurulum_indiriyor(true);
+    ui.set_kurulum_ilerleme(0.0);
+    ui.set_kurulum_hata(false);
+    ui.set_kurulum_bilgi("".into());
+    ui.set_kurulum_ilerleme_metin(t!("larp-dilih sürümü kontrol ediliyor…", "Checking larp-dilih release…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        let sonuc = (|| -> Result<(PathBuf, String, Option<bul::Aday>), String> {
+            let v = indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME")?;
+            let (tag, varlik) = larp_indir::dilih_sec(&v)
+                .ok_or_else(|| t!("larp-dilih sürümünde zip paketi bulunamadı.", "No zip package in larp-dilih release."))?;
+            if let Some(i) = larp_indir::dilih_hazir_aday(&adaylar, &tag) {
+                if let Some(a) = adaylar.get(i).cloned() {
+                    return Ok((a.yol.clone(), tag, Some(a)));
+                }
+            }
+            let mut son = Instant::now();
+            let zip = indir::indir(&varlik, &indir::indirme_dir(), |al, top| {
+                if son.elapsed() < Duration::from_millis(120) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                let tag = tag.clone();
+                ana(&z2, move |ui| {
+                    let o = if top > 0 { al as f32 / top as f32 } else { 0.0 };
+                    ui.set_kurulum_ilerleme(o);
+                    ui.set_kurulum_ilerleme_metin(t!(
+                        "larp-dilih {tag} indiriliyor · {} / {} · %{:.0}",
+                        "Downloading larp-dilih {tag} · {} / {} · {:.0}%",
+                        sistem::gb(al), sistem::gb(top), o * 100.0
+                    ).into());
+                });
+            }, || iptal.load(Ordering::Relaxed))?;
+            ana(&z2, |ui| ui.set_kurulum_ilerleme_metin(t!("Doğrulandı, açılıyor…", "Verified, unpacking…").into()));
+            let kok = format!("larp-dilih-{tag}");
+            let mut hedef = larp_indir::yeni_klasor_ad(&ust, &kok);
+            if std::fs::create_dir_all(&hedef).is_err() {
+                hedef = larp_indir::yeni_klasor_ad(&larp_indir::yedek_ust(), &kok);
+            }
+            let r = larp_indir::dilih_ac(&zip, &hedef, &tag);
+            let _ = std::fs::remove_file(&zip);
+            r?;
+            Ok((hedef, tag, None))
+        })();
+        ana(&z, move |ui| {
+            let d = durum();
+            d.borrow_mut().indiriyor = false;
+            ui.set_kurulum_indiriyor(false);
+            match sonuc {
+                Ok((dir, tag, Some(hazir_aday))) => {
+                    ui.set_kurulum(0);
+                    if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) == Some(dir) && !hazir_aday.zip {
+                        ui.set_bildirim(t!("larp-dilih {tag} zaten kurulu ve seçili.", "larp-dilih {tag} is already installed and selected.").into());
+                    } else {
+                        aday_kur(&ui, hazir_aday);
+                    }
+                }
+                Ok((dir, tag, None)) => {
+                    let yeni_p = Paket::ac(&dir);
+                    if let (Some(np), Some(oyun)) = (&yeni_p, &eski_oyun) {
+                        if !np.oyun_var() {
+                            let _ = np.oyun_yaz(oyun);
+                        }
+                    }
+                    if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
+                        let _ = larp::ayar_tasi(&ed, np);
+                        let _ = larp::eklenti_tasi(&ed, np, true);
+                    }
+                    let mut dd = d.borrow_mut();
+                    dd.ayar.larp = Some(dir.clone());
+                    dd.ayar.larp_sabit = None;
+                    dd.ayar.yaz();
+                    dd.paket = yeni_p;
+                    dd.tus = tus::oku(&dir);
+                    paket_yaz(&ui, &dd);
+                    ui.set_larp_yeni("".into());
+                    let sonraki = eksik_adim(&dd);
+                    drop(dd);
+                    kurulum_ac(&ui, if sonraki == 0 { 3 } else { sonraki });
+                    ui.set_kurulum_bilgi(t!("larp-dilih {tag} kuruldu: {}", "larp-dilih {tag} installed: {}", kisalt(&dir)).into());
+                    ui.set_bildirim(t!(
+                        "larp-dilih {tag} hazır (DualSense, DLSS/bellek ve klavye/fare iyileştirmeleri dahil).",
+                        "larp-dilih {tag} ready (includes DualSense, DLSS/memory and KBM fixes)."
+                    ).into());
+                    kontrol_baslat(&ui);
+                }
+                Err(e) => {
+                    ui.set_kurulum_hata(true);
+                    ui.set_kurulum_bilgi(e.into());
+                }
+            }
+        });
+    });
 }
 
 /// SAS-CNF (`SASKOMANDO/SAS-CNF-LARP-LAUNCHER`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
@@ -4387,7 +4505,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     // ---------- Kayıtlar
-    bagla!(on_kayit_ac, |ui| { kayit_pencere_ac(&ui); });
+    bagla!(on_kayit_ac, |ui| {
+        ui.set_kayit_mesaj("".into());
+        ui.set_kayit_mesaj_hata(false);
+        kayit_pencere_ac(&ui);
+    });
     bagla!(on_kayit_al, |ui, i| {
         let yol = durum().borrow().kayit_yollar.get(i as usize).cloned();
         if let Some(y) = yol {
@@ -4432,7 +4554,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let d = durum();
         let dd = d.borrow();
         if dd.oyun_bizde || larp_acik() {
-            ui.set_bildirim(t!("Oyun açıkken yedek alınmaz; oyunu kapat.", "Close the game before taking a manual backup.").into());
+            let msg = t!("Oyun açıkken yedek alınmaz; oyunu kapatıp tekrar dene.", "Close the game before taking a manual backup.");
+            ui.set_kayit_mesaj(msg.clone().into());
+            ui.set_kayit_mesaj_hata(true);
+            ui.set_bildirim(msg.into());
             return;
         }
         let Some(p) = dd.paket.as_ref() else { return };
@@ -4440,11 +4565,18 @@ fn main() -> Result<(), slint::PlatformError> {
         drop(dd);
         match kayit::elle_yedekle(&saves, not.as_str()) {
             Ok(_) => {
+                let msg = t!("Kayıt yedeği alındı.", "Save backup created.");
                 ui.set_kayit_not("".into());
-                ui.set_bildirim(t!("Kayıt yedeği alındı.", "Save backup created.").into());
+                ui.set_kayit_mesaj(msg.clone().into());
+                ui.set_kayit_mesaj_hata(false);
+                ui.set_bildirim(msg.into());
                 kayit_pencere_ac(&ui);
             }
-            Err(e) => ui.set_bildirim(e.into()),
+            Err(e) => {
+                ui.set_kayit_mesaj(e.clone().into());
+                ui.set_kayit_mesaj_hata(true);
+                ui.set_bildirim(e.into());
+            }
         }
     });
     bagla!(on_sayfa_acildi, |ui, n| {

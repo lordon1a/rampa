@@ -135,6 +135,13 @@ fn zip_surumu(zip: &Path) -> String {
                 None => "SAS-CNF".into(),
             });
         }
+        if adlar.iter().any(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("larp-launcher.exe")) {
+            let ad = zip.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            return Some(match crate::larp::sas_ad_surum(ad) {
+                Some(v) => format!("larp-dilih {v}"),
+                None => "larp-dilih".into(),
+            });
+        }
         crate::larp::build_surumu(&ilk_satir(&mut z, "build.txt")?)
     };
     oku().unwrap_or_else(|| "?".into())

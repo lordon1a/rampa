@@ -50,6 +50,26 @@ impl Paket {
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
     pub fn surum(&self) -> String {
+        if self.dilih() {
+            if let Ok(m) = fs::read_to_string(self.dir.join(".rampa-dilih-surum")) {
+                let s = m.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim();
+                if !s.is_empty() {
+                    let v = if s.starts_with('v') || s.starts_with('V') { s.to_string() } else { format!("v{s}") };
+                    return format!("larp-dilih {v}");
+                }
+            }
+            if let Some(ad) = self.dir.file_name().and_then(|n| n.to_str()) {
+                if let Some(v) = sas_ad_surum(ad) {
+                    return format!("larp-dilih {v}");
+                }
+            }
+            if let Ok(b) = fs::read_to_string(self.dir.join("BUILD.txt")) {
+                if let Some(v) = build_surumu(b.lines().next().unwrap_or("")) {
+                    return format!("larp-dilih {v}");
+                }
+            }
+            return "larp-dilih".into();
+        }
         if self.sas_cnf() {
             if let Ok(m) = fs::read_to_string(self.dir.join(".rampa-sas-surum")) {
                 let s = m.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim();
@@ -118,6 +138,16 @@ impl Paket {
     /// SAS-CNF paketi (`SASKOMANDO/SAS-CNF-LARP-LAUNCHER`, `larp-amd` tabanlı + telefon web uygulamaları).
     pub fn sas_cnf(&self) -> bool {
         self.dir.join("sas-launcher.exe").is_file()
+    }
+
+    /// larp-dilih paketi (`RicerBoy/DropItLikeItsHot`, CNF tabanlı + DualSense, DLSS/bellek fix'leri).
+    pub fn dilih(&self) -> bool {
+        self.dir.join(".rampa-dilih-surum").is_file()
+            || self.dir.join("larp-launcher.exe").is_file()
+            || fs::read_to_string(self.dir.join("BUILD.txt"))
+                .ok()
+                .and_then(|b| b.lines().next().map(|l| l.to_ascii_lowercase().contains("larp-dilih")))
+                .unwrap_or(false)
     }
 
     /// Gimzzy'nin exe'si ve launch.ps1'i: COPYRIGHT-GIMZZY.txt'li paket ya da CHANGES.txt'i "GIMZZY" diye başlayan

@@ -17,6 +17,13 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.28 (08.12) — larp-dilih tek tık kurulum + NVIDIA Streamline SDK (FG Fix) + Kayıtlar içi uyarı + eziogg AMD uyarısı
+- **`larp-dilih` (`RicerBoy/DropItLikeItsHot`) tek tık kurulum (`src/larp.rs`, `src/larp_indir.rs`, `src/bul.rs`, `src/main.rs`, `ui/app.slint`)**: Kurulum ve Paket değiştir pencerelerine 5. fork kartı olarak eklendi; SHA-256 doğrulamalı indirir, tek kök klasörü soyarak açar, oyun/ayar/eklenti taşır ve `larp-dilih vX.Y.Z` olarak tanır.
+- **`NVIDIA Streamline SDK (FG Fix)` tek tık mod kartı (`src/modlar.rs`, `src/baslat.rs`)**: `larp`'ta DLSS Frame Generation açılınca görüntünün saf FPS'te kalmasını çözmek için `NVIDIA-RTX/Streamline` resmi sürümünden 5 DLL'i `bin\streamline\` içine tek tıkla kurar, aç/kapa/kaldır destekler ve kuruluysa `LARP_FG_BACKEND=streamline` geçirir.
+- **`XeMFG + OptiScaler (eziogg)` kart uyarısı**: AMD kartlarda shader sonrası çökme yaşanabildiği için NVIDIA RTX 20/30/40/50 uyarısı eklendi (AMD için standart OptiScaler / HelixSR FG yönlendirmesi).
+- **Kayıtlar penceresi içi durum satırı (`ui/app.slint`, `src/main.rs`)**: Oyun açıkken `Şimdi yedekle` tıklandığında arka planda gizli kalan uyarı artık doğrudan Kayıtlar penceresinin içinde görünür.
+- **Doğrulama**: `cargo test` → 131/131 geçti.
+
 ## v0.6.27 (08.12) — "Sanal bellek → Ayarla" UAC düzeltmesi + DLSS 5 "%96 takılma" bilgilendirmesi
 - **`src/main.rs` (`id == "sanal"`)**: `SystemPropertiesPerformance.exe` yönetici manifesti istediği için düz `Command::new(...).spawn()` Windows'ta `740 (ERROR_ELEVATION_REQUIRED)` ile sessizce düşüyordu. Artık gizli PowerShell üzerinden `Start-Process 'SystemPropertiesPerformance.exe' -Verb RunAs` ile UAC penceresi açılıp Performans Seçenekleri başlatılır.
 - **DLSS 5 kurulum aşaması (`src/main.rs`, `src/modlar.rs`)**: `dlss5oneclick.exe` (17 MB) indikten sonra arka planda ~200 MB DLSS 5 modeli + OptiScaler indirirken çubuk `%96`'da donmuş gibi görünüyordu; artık `Stdio::null()` ile başsız çalışır ve `"DLSS 5 modeli (~200 MB) ve OptiScaler indiriliyor (1–3 dk sürebilir, Rampa'yı kapatma)…"` mesajını gösterir.

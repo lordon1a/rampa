@@ -221,9 +221,7 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.push(("LARP_FG_BACKEND".into(), if sl_hazir { "streamline" } else { "ngx" }.into()));
     } else if yeni && (crate::mfg::yerlesik(&bin) || crate::mfg::durum(&bin).kurulu) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
-        if !sl_hazir {
-            v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
-        }
+        v.push(("LARP_FG_BACKEND".into(), if sl_hazir { "streamline" } else { "ngx" }.into()));
     } else if !yeni && crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
@@ -231,6 +229,9 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     } else if crate::helix::durum(&bin).kurulu || !sl_hazir {
         // HelixSR FG veya Streamline DLL'i yokken: NGX yolu zorlanır
         v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
+    } else if crate::mfg::streamline_var(&bin) {
+        // NVIDIA Streamline SDK (bin\streamline\) kurulu: FG'nin saf FPS'te kalmaması için Streamline arka ucu
+        v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
     }
     v
 }

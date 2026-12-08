@@ -14,6 +14,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const REPO: &str = "larpcity/larp";
 pub const SAS_REPO: &str = "SASKOMANDO/SAS-CNF-LARP-LAUNCHER";
+pub const DILIH_REPO: &str = "RicerBoy/DropItLikeItsHot";
 
 /// Kurulu paket AMD sürümü mü (BUILD.txt: "larp v1.1.6 [Windows NVIDIA / Stable] …").
 pub fn amd_mi(paket_dir: &Path) -> Option<bool> {
@@ -195,6 +196,58 @@ pub fn sas_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String> 
     }
     if !tag.is_empty() {
         let _ = fs::write(hedef.join(".rampa-sas-surum"), format!("{tag}\r\n"));
+    }
+    Ok(n)
+}
+
+/// larp-dilih (`RicerBoy/DropItLikeItsHot`) en yeni sürüm zip varlığını seçer.
+pub fn dilih_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
+    let mut adaylar: Vec<(&Surum, &Varlik)> = surumler
+        .iter()
+        .filter(|s| !s.draft)
+        .filter_map(|s| {
+            s.assets
+                .iter()
+                .find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && (n.contains("dilih") || n.contains("larp"))
+                })
+                .map(|v| (s, v))
+        })
+        .collect();
+    adaylar.sort_by(|a, b| {
+        let ka = (
+            crate::indir::surum_sayi(&a.0.tag_name),
+            !a.0.prerelease,
+            crate::indir::surum_oncelik(&a.0.tag_name),
+        );
+        let kb = (
+            crate::indir::surum_sayi(&b.0.tag_name),
+            !b.0.prerelease,
+            crate::indir::surum_oncelik(&b.0.tag_name),
+        );
+        kb.cmp(&ka)
+    });
+    adaylar.into_iter().next().map(|(s, v)| (s.tag_name.clone(), v.clone()))
+}
+
+/// Bilgisayarda zaten en yeni (veya daha yeni) larp-dilih paketi varsa indirmeden ona geç.
+pub fn dilih_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
+    let uygun = |a: &crate::bul::Aday| {
+        a.surum.starts_with("larp-dilih") && !crate::indir::yeni_mi(son, &a.surum)
+    };
+    adaylar
+        .iter()
+        .position(|a| !a.zip && uygun(a))
+        .or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
+}
+
+/// larp-dilih zip'ini `hedef`e açar (tek ortak kök klasörü soyar) ve `.rampa-dilih-surum` etiketini yazar.
+pub fn dilih_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String> {
+    let n = sas_ac(zip_yol, hedef, "")?;
+    let _ = fs::remove_file(hedef.join(".rampa-sas-surum"));
+    if !tag.is_empty() {
+        let _ = fs::write(hedef.join(".rampa-dilih-surum"), format!("{tag}\r\n"));
     }
     Ok(n)
 }
@@ -558,6 +611,43 @@ mod test {
         let p = crate::larp::Paket::ac(&hedef).unwrap();
         assert!(p.sas_cnf());
         assert_eq!(p.surum(), "SAS-CNF v1.4.2");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dilih_sec_ve_ac() {
+        let s = vec![
+            Surum { tag_name: "v1.2.4.1".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("Larp-dilih-1.2.4.1.zip")] },
+            Surum { tag_name: "v1.2.4.2".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("Larp-dilih-1.2.4.2.zip")] },
+        ];
+        let (t, v) = dilih_sec(&s).unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.4.2", "Larp-dilih-1.2.4.2.zip"));
+
+        let d = std::env::temp_dir().join(format!("rampa-dilihzip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let zy = d.join("Larp-dilih-1.2.4.2.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zy).unwrap());
+            let o: zip::write::SimpleFileOptions = Default::default();
+            for (ad, veri) in [
+                ("Larp-dilih-1.2.4.2/larp-launcher.exe", &b"MZ_DILIH"[..]),
+                ("Larp-dilih-1.2.4.2/options.ini", b"frame_rate = 60\r\n"),
+                ("Larp-dilih-1.2.4.2/bin/larp.exe", b"MZ_LARP"),
+                ("Larp-dilih-1.2.4.2/bin/launch.ps1", b"#"),
+            ] {
+                z.start_file(ad, o).unwrap();
+                z.write_all(veri).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let hedef = d.join("larp-dilih-v1.2.4.2");
+        assert_eq!(dilih_ac(&zy, &hedef, "v1.2.4.2").unwrap(), 4);
+        let p = crate::larp::Paket::ac(&hedef).unwrap();
+        assert!(p.dilih());
+        assert_eq!(p.surum(), "larp-dilih v1.2.4.2");
         let _ = fs::remove_dir_all(&d);
     }
 }

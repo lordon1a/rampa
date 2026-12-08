@@ -266,8 +266,24 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "OptiScaler + XeSS 3 çoklu kare üretimi (2x–6x, 120 FPS odaklı) tek pakette hazır ayarlı. Insert OptiScaler, F8 MFG Unlocker menüsünü açar.",
         aciklama_en: "Pre-tuned OptiScaler + XeSS 3 multi-frame generation (2x–6x, 120 FPS tuned) bundle. Insert opens OptiScaler, F8 opens MFG Unlocker.",
-        uyari_tr: "Oyunda kendi FG'ni kapat, Reflex Boost aç. Türkçe Yama ile uyumludur; OptiScaler, XeSS MFG Unlocker, HelixSR FG veya Menyoo DX12 ile aynı anda kurulmaz.",
-        uyari_en: "Turn in-game FG off and Reflex Boost on. Compatible with the Turkish Patch; cannot be installed alongside OptiScaler, XeSS MFG Unlocker, HelixSR FG or Menyoo DX12.",
+        uyari_tr: "NVIDIA RTX 20/30/40/50 kartlar içindir (AMD kartlarda çökme yapabilir; AMD için standart OptiScaler veya HelixSR FG kullan). Oyunda kendi FG'ni kapat, Reflex Boost aç. Türkçe Yama ile uyumludur.",
+        uyari_en: "For NVIDIA RTX 20/30/40/50 GPUs (may crash on AMD; use standard OptiScaler or HelixSR FG on AMD). Turn in-game FG off and Reflex Boost on. Compatible with the Turkish Patch.",
+    },
+    ModTanim {
+        id: "streamline",
+        ad: "NVIDIA Streamline SDK (FG Fix)",
+        yazar: "NVIDIA",
+        repo: "NVIDIA-RTX/Streamline",
+        besleme_env: "RAMPA_SL_BESLEME",
+        lisans: "MIT",
+        tus: "Otomatik",
+        kategori: 3,
+        renk_hex: "#76b900",
+        yer: Yer::BinDir,
+        aciklama_tr: "larp'ta DLSS Frame Generation açıkken görüntü saf FPS'te kalıyorsa gerekli NVIDIA Streamline DLL'lerini (5 dosya) bin\\streamline\\ içine tek tıkla kurar.",
+        aciklama_en: "Installs the 5 official NVIDIA Streamline DLLs into bin\\streamline\\ in one click — fixes DLSS Frame Generation staying stuck at base FPS in larp.",
+        uyari_tr: "NVIDIA RTX 20/30/40/50 içindir (yaklaşık 270 MB indirir, içinden 5 resmi DLL alır). Türkçe Yama, TrueKeys ve MFG Unlocker ile uyumludur.",
+        uyari_en: "For NVIDIA RTX 20/30/40/50 (~270 MB download, extracts 5 official DLLs). Compatible with the Turkish Patch, TrueKeys and MFG Unlocker.",
     },
     ModTanim {
         id: "dlss5",
@@ -553,6 +569,34 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         }
         return ModDurum::default();
     }
+    if t.id == "streamline" {
+        let iz = iz_yolu(t, h);
+        let kapali_dir = h.bin_dir.join("streamline.kapali");
+        if let Ok(m) = fs::read_to_string(&iz) {
+            if let Ok(k) = serde_json::from_str::<Iz>(&m) {
+                let kurulu = crate::mfg::streamline_var(&h.bin_dir) || kapali_dir.is_dir();
+                if kurulu {
+                    return ModDurum {
+                        kurulu: true,
+                        pasif: k.pasif || (!crate::mfg::streamline_var(&h.bin_dir) && kapali_dir.is_dir()),
+                        surum: k.surum,
+                        cakisma: String::new(),
+                        ayar_dosyasi: None,
+                    };
+                }
+            }
+        }
+        if crate::mfg::streamline_var(&h.bin_dir) {
+            return ModDurum {
+                kurulu: true,
+                pasif: false,
+                surum: t!("kurulu", "installed"),
+                cakisma: String::new(),
+                ayar_dosyasi: None,
+            };
+        }
+        return ModDurum::default();
+    }
     let iz = iz_yolu(t, h);
     if let Ok(m) = fs::read_to_string(&iz) {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
@@ -694,6 +738,19 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
         .map_err(|_| t!("Mod kurulu görünmüyor.", "Mod does not appear to be installed."))?;
     let mut iz: Iz = serde_json::from_str(&m).map_err(|e| e.to_string())?;
     let kok = hedef_kok(t, h);
+    if t.id == "streamline" {
+        let sl = h.bin_dir.join("streamline");
+        let kapali = h.bin_dir.join("streamline.kapali");
+        if acik && !sl.exists() && kapali.is_dir() {
+            fs::rename(&kapali, &sl).map_err(|e| t!("Etkinleştirilemedi (oyun açık olabilir): {e}", "Could not enable (game may be running): {e}"))?;
+        } else if !acik && sl.is_dir() {
+            let _ = fs::remove_dir_all(&kapali);
+            fs::rename(&sl, &kapali).map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
+        }
+        iz.pasif = !acik;
+        let _ = fs::write(&iz_p, serde_json::to_string_pretty(&iz).unwrap_or_default());
+        return Ok(());
+    }
     if t.id == "delusionfix" {
         let yedek = delusionfix_yedek_dir(&kok);
         let pasif = delusionfix_pasif_dir(&kok);
@@ -978,6 +1035,7 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".exe") && n.contains("dlss5oneclick")
         }),
+        "streamline" => crate::mfg::sl_varlik(s),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
 }
@@ -1509,6 +1567,18 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         return Err(d.cakisma);
     }
 
+    if t.id == "streamline" {
+        let _ = fs::remove_dir_all(h.bin_dir.join("streamline.kapali"));
+        crate::mfg::sl_kur(arsiv_yol, &h.bin_dir, surum)?;
+        let iz = Iz {
+            surum: surum.to_string(),
+            dosyalar: crate::mfg::SL_DOSYALAR.iter().map(|d| format!("streamline/{d}")).collect(),
+            pasif: false,
+        };
+        let _ = fs::write(iz_yolu(t, h), serde_json::to_string_pretty(&iz).unwrap_or_default());
+        return Ok(());
+    }
+
     if t.id == "dlss5" {
         let bin = &h.bin_dir;
         let larp_exe = bin.join("larp.exe");
@@ -1812,6 +1882,19 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    if t.id == "streamline" {
+        let sl = h.bin_dir.join("streamline");
+        let kapali = h.bin_dir.join("streamline.kapali");
+        if sl.is_dir() && sl.join("rampa.txt").is_file() {
+            fs::remove_dir_all(&sl).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (game may be running): {e}"))?;
+        }
+        if kapali.is_dir() {
+            let _ = fs::remove_dir_all(&kapali);
+        }
+        let _ = fs::remove_file(iz_yolu(t, h));
+        return Ok(());
+    }
+
     if t.id == "dlss5" {
         let bin = &h.bin_dir;
         for ad in ["dxgi.dll", "nvngx_dlssnr.dll"] {
@@ -2594,6 +2677,52 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         let hg = ModHedef { port_ad: "Gimzzy".into(), ..h.clone() };
         xemfg_kur(&mz, &xz, &hg, "v1.7.3").unwrap();
         assert_eq!(mfg_ui_tus(&fs::read_to_string(&ui).unwrap()), Some(118));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn streamline_kur_ac_kapa_ve_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-slmod-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: false,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let st = bul("streamline").unwrap();
+        let surum = Surum {
+            tag_name: "v2.14.16".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![Varlik { name: "streamline-sdk-v2.14.16.zip".into(), browser_download_url: "https://x/sl.zip".into(), size: 100, digest: None }],
+        };
+        assert_eq!(varlik(st, &surum).unwrap().name, "streamline-sdk-v2.14.16.zip");
+        let zp = d.join("streamline-sdk-v2.14.16.zip");
+        sahte_zip(
+            &zp,
+            &[
+                ("bin/x64/sl.interposer.dll", b"MZ_SL"),
+                ("bin/x64/sl.common.dll", b"MZ_SL"),
+                ("bin/x64/sl.dlss_g.dll", b"MZ_SL"),
+                ("bin/x64/sl.reflex.dll", b"MZ_SL"),
+                ("bin/x64/sl.pcl.dll", b"MZ_SL"),
+            ],
+        );
+        kur(st, &zp, &h, "v2.14.16").unwrap();
+        assert!(crate::mfg::streamline_var(&h.bin_dir));
+        let du = durum(st, &h);
+        assert!(du.kurulu && !du.pasif && du.surum == "v2.14.16");
+        ac_kapa(st, &h, false).unwrap();
+        assert!(!crate::mfg::streamline_var(&h.bin_dir));
+        assert!(durum(st, &h).pasif);
+        ac_kapa(st, &h, true).unwrap();
+        assert!(crate::mfg::streamline_var(&h.bin_dir));
+        kaldir(st, &h).unwrap();
+        assert!(!durum(st, &h).kurulu && !crate::mfg::streamline_var(&h.bin_dir));
         let _ = fs::remove_dir_all(&d);
     }
 }

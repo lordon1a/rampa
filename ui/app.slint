@@ -115,6 +115,8 @@ export component AppWindow inherits Window {
     in property <bool> kayit-araniyor;
     in property <[KayitSatir]> kayit-satirlar;
     in-out property <string> kayit-not;
+    in property <string> kayit-mesaj;
+    in property <bool> kayit-mesaj-hata;
     callback kayit-ac();
     callback kayit-al(int);
     callback kayit-simdi-yedekle(string);
@@ -1075,7 +1077,7 @@ export component AppWindow inherits Window {
     }
     kur := Rectangle {
         property <length> boy: kurulum == 1
-            ? (kurulum-bilgi != "" || kurulum-indiriyor ? 440px : 384px)
+            ? (kurulum-bilgi != "" || kurulum-indiriyor ? 500px : 444px)
             : (kurulum-bilgi != "" ? 300px : 244px);
         animate boy { duration: 380ms; easing: T.yay; }
         width: 560px; height: boy;
@@ -1139,21 +1141,22 @@ export component AppWindow inherits Window {
                 : @tr("larp ve oyun bulundu, sistem kontrolü yenilendi. İstersen şimdi başlat.");
             color: #cdbfe2; font-size: 14px;
         }
-        // fork seçici (2x2 ızgara: larp NVIDIA / larp-amd AMD / Gimzzy / SAS-CNF)
+        // fork seçici (2+2+1 ızgara: larp NVIDIA / larp-amd AMD / Gimzzy / SAS-CNF / larp-dilih)
         if kurulum == 1: Rectangle {
-            x: 32px; y: 164px; width: parent.width - 64px; height: 112px;
+            x: 32px; y: 164px; width: parent.width - 64px; height: 172px;
             for fk[i] in [
                 { ad: "larp (NVIDIA)", alt: @tr("Resmi · RTX/GTX"), renk: T.pembe-acik },
                 { ad: "larp-amd (AMD)", alt: @tr("Resmi · AMD Radeon"), renk: T.amber },
                 { ad: "Gimzzy (NVIDIA)", alt: @tr("NVIDIA · .zip seç"), renk: #9fd4ff },
                 { ad: "SAS-CNF (AMD/NV)", alt: @tr("Tek tık · Telefon YT/TikTok"), renk: #52f2b8 },
+                { ad: "larp-dilih (NVIDIA)", alt: @tr("Tek tık · DualSense + DLSS/bellek fix"), renk: #b88cff },
             ]: Rectangle {
                 property <bool> secili: kurulum-fork == i;
                 property <int> sutun: Math.mod(i, 2);
                 property <int> satir: Math.floor(i / 2);
-                x: sutun * ((parent.width - 8px) / 2 + 8px);
+                x: i == 4 ? 0px : sutun * ((parent.width - 8px) / 2 + 8px);
                 y: satir * 60px;
-                width: (parent.width - 8px) / 2;
+                width: i == 4 ? parent.width : (parent.width - 8px) / 2;
                 height: 52px;
                 border-radius: 12px;
                 background: secili ? fk.renk.with-alpha(0.18) : fta.has-hover ? #ffffff10 : #ffffff06;
@@ -1166,7 +1169,7 @@ export component AppWindow inherits Window {
         }
         // larp indiriliyor
         if kurulum-indiriyor: Rectangle {
-            x: 32px; y: kurulum == 1 ? 288px : 160px; width: parent.width - 64px; height: 44px;
+            x: 32px; y: kurulum == 1 ? 346px : 160px; width: parent.width - 64px; height: 44px;
             Rectangle { y: 8px; height: 8px; border-radius: 4px; background: #ffffff12; }
             Rectangle { y: 8px; height: 8px; border-radius: 4px; width: parent.width * max(0.02, kurulum-ilerleme);
                 background: @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%); animate width { duration: 200ms; } }
@@ -1174,7 +1177,7 @@ export component AppWindow inherits Window {
         }
         // bulunan yol / hata
         if kurulum-bilgi != "" && !kurulum-indiriyor: Rectangle {
-            x: 32px; y: kurulum == 1 ? 288px : 160px; width: parent.width - 64px; height: 44px; border-radius: 12px;
+            x: 32px; y: kurulum == 1 ? 346px : 160px; width: parent.width - 64px; height: 44px; border-radius: 12px;
             background: kurulum-hata ? #ffb84d14 : #7dffb00f;
             border-width: 1px; border-color: kurulum-hata ? #ffb84d40 : #7dffb030;
             Text { x: 14px; width: parent.width - 28px; text: kurulum-bilgi; overflow: elide; vertical-alignment: center;
@@ -1191,7 +1194,7 @@ export component AppWindow inherits Window {
                 drop-shadow-blur: kta2.has-hover ? 26px : 16px; drop-shadow-offset-y: 8px; drop-shadow-color: #ff2d7590;
                 animate drop-shadow-blur { duration: 200ms; }
                 bt := Text { text: kurulum == 3 ? @tr("OYNA")
-                        : kurulum == 1 ? (kurulum-fork == 3 ? @tr("SAS-CNF indir") : kurulum-fork == 2 ? @tr("Gimzzy .zip seç") : kurulum-fork == 1 ? @tr("larp-amd indir") : @tr("larp'ı indir"))
+                        : kurulum == 1 ? (kurulum-fork == 4 ? @tr("larp-dilih indir") : kurulum-fork == 3 ? @tr("SAS-CNF indir") : kurulum-fork == 2 ? @tr("Gimzzy .zip seç") : kurulum-fork == 1 ? @tr("larp-amd indir") : @tr("larp'ı indir"))
                         : @tr("Klasörü seç"); color: white; font-size: kurulum == 3 ? 17px : 15px;
                     font-weight: 700; letter-spacing: kurulum == 3 ? 2.5px : 0.3px; font-family: kurulum == 3 ? T.sayi : "Segoe UI"; }
                 opacity: kurulum-indiriyor ? 0.4 : 1;
@@ -1298,7 +1301,7 @@ export component AppWindow inherits Window {
     }
     Rectangle {
         property <int> n: min(4, paket-adaylar.length);
-        width: 640px; height: 286px + max(1, n) * 64px; x: (parent.width - self.width) / 2;
+        width: 640px; height: 350px + max(1, n) * 64px; x: (parent.width - self.width) / 2;
         y: paket-secici ? (parent.height - self.height) / 2 - 10px : (parent.height - self.height) / 2 + 26px;
         opacity: paket-secici ? 1 : 0; visible: self.opacity > 0.01;
         animate y { duration: 460ms; easing: T.yay; } animate opacity { duration: 220ms; }
@@ -1308,20 +1311,21 @@ export component AppWindow inherits Window {
         Text { x: 32px; y: 24px; text: @tr("HANGİ LARP İLE OYNAYACAKSIN?"); color: #ff8ab4; font-size: 11.5px; font-weight: 700; letter-spacing: 2.4px; }
         Text { x: 32px; y: 44px; width: parent.width - 64px; text: @tr("İstediğin sürümü tek tıkla indir ya da bilgisayarındaki kurulu paketler arasında geç (kayıtların taşınır).");
             wrap: word-wrap; color: #cdbfe2; font-size: 12.5px; }
-        // yeni fork indirme kartları (2x2 ızgara: larp NVIDIA / larp-amd AMD / Gimzzy / SAS-CNF)
+        // yeni fork indirme kartları (2+2+1 ızgara: larp NVIDIA / larp-amd AMD / Gimzzy / SAS-CNF / larp-dilih)
         Rectangle {
-            x: 24px; y: 84px; width: parent.width - 48px; height: 120px;
+            x: 24px; y: 84px; width: parent.width - 48px; height: 184px;
             for fk[i] in [
                 { ad: "larp (NVIDIA)", alt: @tr("Tek tık · son sürüm iner"), renk: T.pembe-acik },
                 { ad: "larp-amd (AMD)", alt: @tr("Tek tık · AMD Radeon"), renk: T.amber },
                 { ad: "Gimzzy (NVIDIA)", alt: @tr("NVIDIA · .zip seç"), renk: #9fd4ff },
                 { ad: "SAS-CNF (AMD/NV)", alt: @tr("Tek tık · Telefon YT/TikTok"), renk: #52f2b8 },
+                { ad: "larp-dilih (NVIDIA)", alt: @tr("Tek tık · DualSense + DLSS/bellek fix"), renk: #b88cff },
             ]: Rectangle {
                 property <int> sutun: Math.mod(i, 2);
                 property <int> satir: Math.floor(i / 2);
-                x: sutun * ((parent.width - 8px) / 2 + 8px);
+                x: i == 4 ? 0px : sutun * ((parent.width - 8px) / 2 + 8px);
                 y: satir * 64px;
-                width: (parent.width - 8px) / 2;
+                width: i == 4 ? parent.width : (parent.width - 8px) / 2;
                 height: 56px;
                 border-radius: 14px;
                 background: fka.has-hover ? fk.renk.with-alpha(0.20) : fk.renk.with-alpha(0.08);
@@ -1333,12 +1337,12 @@ export component AppWindow inherits Window {
             }
         }
         if paket-adaylar.length == 0: Text {
-            x: 32px; y: 234px; width: parent.width - 64px; color: T.sonuk; font-size: 13px;
+            x: 32px; y: 298px; width: parent.width - 64px; color: T.sonuk; font-size: 13px;
             text: @tr("Bilgisayarda başka kurulu paket bulunamadı. Yukarıdan indir ya da başka klasör seç.");
         }
         for a[i] in paket-adaylar: Rectangle {
             visible: i < 4;
-            x: 24px; y: 220px + i * 64px; width: parent.width - 48px; height: 56px; border-radius: 14px;
+            x: 24px; y: 284px + i * 64px; width: parent.width - 48px; height: 56px; border-radius: 14px;
             background: a.secili ? @linear-gradient(160deg, #ff3d7826 0%, #ff804010 100%) : psa.has-hover ? #ffffff10 : #ffffff06;
             border-width: 1px; border-color: a.secili ? #ff6a9acc : psa.has-hover ? #ffffff30 : #ffffff12;
             animate background, border-color { duration: 160ms; }
@@ -1472,7 +1476,8 @@ export component AppWindow inherits Window {
         property <length> hazir-ust: hazir-durum != "" ? 40px : 0px;
         // uzun açıklama (İngilizcede 3 satır) "bu paketteki kayıt" satırının üstüne binmesin
         property <length> ust-y: max(98px, aciklama.y + aciklama.preferred-height + 10px);
-        property <length> liste-y: ust-y + 52px;
+        property <length> mesaj-h: kayit-mesaj != "" ? 38px : 0px;
+        property <length> liste-y: ust-y + 52px + mesaj-h;
         // onay ilk tıktan 0,7 sn sonra açılır: çift tık kaydı tek hareketle değiştirmesin
         property <bool> onay-hazir;
         onay-sayac := Timer { interval: 700ms; running: false; triggered => { onay-hazir = true; self.running = false; } }
@@ -1532,6 +1537,13 @@ export component AppWindow inherits Window {
                 renk: T.yesil; dolu: kayit-dolu;
                 tik => { if kayit-dolu { kayit-simdi-yedekle(kayit-not); } }
             }
+        }
+        if kayit-mesaj != "": Rectangle {
+            x: 24px; y: parent.ust-y + 44px; width: parent.width - 48px; height: 32px; border-radius: 10px;
+            background: kayit-mesaj-hata ? #ffb84d1a : #7dffb014;
+            border-width: 1px; border-color: kayit-mesaj-hata ? #ffb84d55 : #7dffb044;
+            Text { x: 14px; width: parent.width - 28px; height: parent.height; vertical-alignment: center; overflow: elide;
+                text: kayit-mesaj; color: kayit-mesaj-hata ? #ffcf8a : #bff5d6; font-size: 12px; }
         }
         if !kayit-hazir && (kayit-araniyor || kayit-satirlar.length == 0): Text {
             x: 32px; y: parent.liste-y + 14px; width: parent.width - 64px; color: kayit-araniyor ? T.sonuk : T.amber; font-size: 13px; wrap: word-wrap;
