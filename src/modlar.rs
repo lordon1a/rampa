@@ -1880,6 +1880,19 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
     Ok(())
 }
 
+/// DLSS5oneclick `--remove-all` sonucunu kullanıcıya anlatır. Başarısızsa Err döner ve çağıran kurucuyu/izi silmez.
+fn dlss5_kaldirma_sonucu(basarili: bool, cikti: &str, hata: &str) -> Result<(), String> {
+    if basarili {
+        return Ok(());
+    }
+    let son = |m: &str| m.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(240).collect::<String>();
+    let detay = [son(hata), son(cikti)].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+    Err(t!(
+        "DLSS 5 kaldırılamadı (oyun ya da başka bir program dosyayı açık tutuyor olabilir). Oyunu kapatıp tekrar Kaldır'a bas; mod yerinde duruyor. Ayrıntı: {detay}",
+        "Could not remove DLSS 5 (the game or another program may be holding a file open). Close the game and press Remove again; the mod is still installed. Detail: {detay}"
+    ))
+}
+
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
     if t.id == "streamline" {
@@ -1913,13 +1926,32 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
             cmd.arg(&hedef_arg).arg("--remove-all");
             #[cfg(windows)]
             cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
-            let _ = cmd.output();
+            // Sonuca bak: oyun dosyayı açık tutuyorsa DLSS5oneclick hata verip kendi kaydını saklar (README "Remove").
+            // Eskiden çıktı yok sayılıp "kaldırıldı" deniyor, kurucu ve iz siliniyordu: mod yerinde kalıyor, tekrar
+            // denemek de imkânsız oluyordu. Hata varsa kurucu ve iz korunur, oyuncu oyunu kapatıp yeniden dener.
+            let (basarili, cikti, hata) = match cmd.output() {
+                Ok(o) => (
+                    o.status.success(),
+                    String::from_utf8_lossy(&o.stdout).into_owned(),
+                    String::from_utf8_lossy(&o.stderr).into_owned(),
+                ),
+                Err(e) => (false, String::new(), e.to_string()),
+            };
+            dlss5_kaldirma_sonucu(basarili, &cikti, &hata)?;
             let _ = fs::remove_file(&kurucu);
         } else {
             let _ = fs::remove_file(bin.join("dxgi.dll"));
             let _ = fs::remove_file(bin.join("nvngx_dlssnr.dll"));
         }
         let _ = fs::remove_file(iz_yolu(t, h));
+        // DLSS 5 gitti ama OptiScaler'ın DLL'i hâlâ bin'de duruyorsa (Modlar'daki OptiScaler kartı ya da elle kurulum)
+        // oyun onu yüklemeye devam eder: Insert paneli açılır, kare süresi yüksek kalır. Sessizce "kaldırıldı" deme.
+        if optiscaler_aktif(bin) {
+            return Err(t!(
+                "DLSS 5 kaldırıldı ama bin klasöründe OptiScaler hâlâ yüklü, oyun onu yüklemeye devam eder (Insert paneli açılıyorsa budur). Kaldırmak için Modlar'daki OptiScaler kartından Kaldır'a bas.",
+                "DLSS 5 was removed but OptiScaler is still in the bin folder and the game keeps loading it (if the Insert panel opens, this is why). To remove it, press Remove on the OptiScaler card in Mods."
+            ));
+        }
         return Ok(());
     }
 
@@ -2501,6 +2533,37 @@ mod test {
         // Başka dxgi.dll varsa çakışma verir
         fs::write(h.bin_dir.join("dxgi.dll"), b"MZ_OTHER").unwrap();
         assert!(!durum(dt, &h).cakisma.is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dlss5_kaldirma_hatayi_gizlemez_ve_optiscaler_kalintisini_soyler() {
+        // Discord 08.12 (Türkmenn): DLSS 5 "kaldırıldı" ama OptiScaler paneli hâlâ açılıyor, fps düşük kalıyor
+        assert!(dlss5_kaldirma_sonucu(true, "removed dxgi.dll\n", "").is_ok());
+        let e = dlss5_kaldirma_sonucu(false, "removed x\n", "error: dxgi.dll is in use\n\n").unwrap_err();
+        assert!(e.contains("dxgi.dll is in use") && e.contains("tekrar"), "{e}");
+        let e = dlss5_kaldirma_sonucu(false, "", "").unwrap_err();
+        assert!(e.contains("kaldırılamadı"), "{e}");
+
+        let d = std::env::temp_dir().join(format!("rampa-dlss5-kaldir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let dt = bul("dlss5").unwrap();
+        // OptiScaler başka bir adla (winmm.dll) duruyor: DLSS 5 gitse de oyun onu yükler -> açıkça söylenir
+        fs::write(h.bin_dir.join("OptiScaler.ini"), b"[Menu]\r\n").unwrap();
+        fs::write(h.bin_dir.join("winmm.dll"), b"MZ OptiScaler").unwrap();
+        let e = kaldir(dt, &h).unwrap_err();
+        assert!(e.contains("OptiScaler"), "{e}");
+        // OptiScaler.ini tek başına (DLL yok) kalıntı sayılmaz
+        fs::remove_file(h.bin_dir.join("winmm.dll")).unwrap();
+        assert!(kaldir(dt, &h).is_ok());
         let _ = fs::remove_dir_all(&d);
     }
 
