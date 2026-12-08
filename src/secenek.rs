@@ -254,10 +254,10 @@ pub fn kart_uygula(a: &Ayar, larp_exe: &Path) {
 }
 
 /// Hazır ayarın Gimzzy seçenekleri: (ışın izleme, grafik düzeyi). Sıra grafik::ONAYAR ile aynı.
+/// Not: `off` zorunlu RT aydınlatmasını kapatıp shader titremesi yapabildiği için Patates'te en fazla `reduced`.
 pub fn gimzzy_onayar(i: usize, toplam: usize) -> (&'static str, &'static str) {
     match i {
-        0 => ("off", "default"),
-        1 => ("reduced", "default"),
+        0 | 1 => ("reduced", "default"),
         _ if i + 1 == toplam => ("full", "ultra"),
         _ => ("full", "default"),
     }

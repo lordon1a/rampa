@@ -13,12 +13,16 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 /// Modların kurulacağı hedef klasörler (larp, Gimzzy, Darner, VIctory veya özel port).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModHedef {
     pub bin_dir: PathBuf,
     pub mods_dir: PathBuf,
+    /// Oyun klasörü (`game_scarlett_master.exe` klasörü — TrueKeys gibi doğrudan oyun klasörüne kurulan modlar için).
+    pub oyun_dir: Option<PathBuf>,
     pub port_ad: String,
     /// true: Rampa'nın `bin\xinput1_4.dll` yükleyicisi kullanılır; false: port kendi `mods\` klasörünü okur.
     pub rampa_yukleyici: bool,
@@ -30,12 +34,20 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
         return Some(ModHedef {
             bin_dir: p.dir.join("bin"),
             mods_dir: p.dir.join("mods"),
-            port_ad: if p.gimzzy() { "Gimzzy".into() } else { "larp".into() },
+            oyun_dir: p.oyun_dir(),
+            port_ad: if p.gimzzy() {
+                "Gimzzy".into()
+            } else if p.sas_cnf() {
+                "SAS-CNF".into()
+            } else {
+                "larp".into()
+            },
             rampa_yukleyici: true,
         });
     }
     let exe = ayar.ozel_exe.as_ref()?;
     let bin_dir = exe.parent()?.to_path_buf();
+    let oyun_dir = paket.and_then(|p| p.oyun_dir());
     let yol_lc = exe.to_string_lossy().to_ascii_lowercase();
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -44,6 +56,7 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
         Some(ModHedef {
             bin_dir,
             mods_dir: local.join("darner").join("mods"),
+            oyun_dir,
             port_ad: "Darner".into(),
             rampa_yukleyici: false,
         })
@@ -51,6 +64,7 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
         Some(ModHedef {
             bin_dir,
             mods_dir: local.join("victory").join("mods"),
+            oyun_dir,
             port_ad: "VIctory".into(),
             rampa_yukleyici: false,
         })
@@ -58,6 +72,7 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
         Some(ModHedef {
             mods_dir: bin_dir.join("mods"),
             bin_dir,
+            oyun_dir,
             port_ad: exe
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -72,6 +87,7 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
 pub enum Yer {
     ModsDir,
     BinDir,
+    OyunDir,
 }
 
 pub struct ModTanim {
@@ -205,6 +221,22 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "F8 ile açılır (kolda RB + D-pad sol). mods klasöründen yüklenir; Türkçe Yama ve diğer modlarla çakışmaz. Ayarların ve kayıtlı yerlerin bütün başlatıcılarda ortak.",
         uyari_en: "Opens with F8 (pad: RB + D-pad left). Loaded from the mods folder; no conflict with the Turkish Patch or other mods. Your settings and saved places are shared by every launcher.",
     },
+    ModTanim {
+        id: "truekeys",
+        ad: "TrueKeys (Doğal Klavye/Fare)",
+        yazar: "FiveNine / Night6767",
+        repo: "FiveNine/truekeys",
+        besleme_env: "RAMPA_MOD_TRUEKEYS_BESLEME",
+        lisans: "MIT",
+        tus: "Shift+F10",
+        kategori: 1,
+        renk_hex: "#45e6ff",
+        yer: Yer::OyunDir,
+        aciklama_tr: "Sahte kol öykünmesi olmadan gerçek doğal klavye ve fare: 1:1 fare kamerası, araç/uçak, harita, silah çarkı, mini oyunlar ve tuş ataması.",
+        aciklama_en: "Native keyboard and mouse straight into the game's controls (no fake controller): mouse camera, driving, planes, map, weapon wheel, minigames and key rebinding.",
+        uyari_tr: "Oyun klasörüne kurulur (Shift+F10 ile oyun içi aç/kapa). Rampa çift tuş simgesi çakışmasını otomatik önler; Türkçe Yama ve tüm portlarla uyumludur.",
+        uyari_en: "Installs into the game folder (Shift+F10 toggles in game). Rampa automatically prevents double key prompts; compatible with Turkish Patch and all ports.",
+    },
 ];
 
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
@@ -220,11 +252,7 @@ struct Iz {
 }
 
 fn iz_yolu(t: &ModTanim, h: &ModHedef) -> PathBuf {
-    let kok = match t.yer {
-        Yer::ModsDir => &h.mods_dir,
-        Yer::BinDir => &h.bin_dir,
-    };
-    kok.join(format!(".rampa-mod-{}.json", t.id))
+    hedef_kok(t, h).join(format!(".rampa-mod-{}.json", t.id))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -240,7 +268,25 @@ fn hedef_kok(t: &ModTanim, h: &ModHedef) -> PathBuf {
     match t.yer {
         Yer::ModsDir => h.mods_dir.clone(),
         Yer::BinDir => h.bin_dir.clone(),
+        Yer::OyunDir => h.oyun_dir.clone().unwrap_or_else(|| h.bin_dir.clone()),
     }
+}
+
+/// Oyun klasöründe TrueKeys kurulu ve aktif mi (çift simge koruması için `baslat.rs` okur).
+pub fn truekeys_aktif(oyun_dir: &Path) -> bool {
+    let orig = oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll");
+    let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
+    let kapali = pasif_yol(&dll);
+    if !orig.is_file() || !dll.is_file() || kapali.is_file() {
+        return false;
+    }
+    let iz_p = oyun_dir.join(".rampa-mod-truekeys.json");
+    if let Ok(m) = fs::read_to_string(&iz_p) {
+        if let Ok(iz) = serde_json::from_str::<Iz>(&m) {
+            return !iz.pasif;
+        }
+    }
+    oyun_dir.join("input_icons_truekeys.gfx").is_file() || oyun_dir.join("truekeys.ini").is_file()
 }
 
 fn pasif_yol(yol: &Path) -> PathBuf {
@@ -263,6 +309,7 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "protagonist_swap" => &["protagonist-swap.ini"],
         "kerosene" => &["Kerosene/config.json", "Kerosene/settings.ini", "Kerosene/kerosene.ini"],
         "optiscaler" => &["OptiScaler.ini", "fakenvapi.ini"],
+        "truekeys" => &["truekeys.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -289,6 +336,46 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
 }
 
 pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
+    if t.id == "truekeys" {
+        let Some(oyun_dir) = h.oyun_dir.as_ref().filter(|d| d.join("game_scarlett_master.exe").is_file()) else {
+            return ModDurum {
+                kurulu: false,
+                pasif: false,
+                surum: String::new(),
+                cakisma: t!(
+                    "Oyun klasörü seçilmemiş: Oyna sayfasından game_scarlett_master.exe klasörünü seç.",
+                    "Game folder is not set: pick the game_scarlett_master.exe folder on the Play page."
+                ),
+                ayar_dosyasi: None,
+            };
+        };
+        let iz = iz_yolu(t, h);
+        if let Ok(m) = fs::read_to_string(&iz) {
+            if let Ok(k) = serde_json::from_str::<Iz>(&m) {
+                return ModDurum {
+                    kurulu: true,
+                    pasif: k.pasif,
+                    surum: k.surum,
+                    cakisma: String::new(),
+                    ayar_dosyasi: ayar_dosyasi(t, h),
+                };
+            }
+        }
+        // Rampa dışında elle kurulmuş TrueKeys de tanınır
+        if oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll").is_file()
+            && (oyun_dir.join("input_icons_truekeys.gfx").is_file() || oyun_dir.join("truekeys.ini").is_file())
+        {
+            let pasif = pasif_yol(&oyun_dir.join("amd_fidelityfx_loader_xbox.dll")).is_file();
+            return ModDurum {
+                kurulu: true,
+                pasif,
+                surum: t!("elle", "manual"),
+                cakisma: String::new(),
+                ayar_dosyasi: ayar_dosyasi(t, h),
+            };
+        }
+        return ModDurum::default();
+    }
     let iz = iz_yolu(t, h);
     if let Ok(m) = fs::read_to_string(&iz) {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
@@ -314,10 +401,24 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                 "HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first."
             );
         } else if h.bin_dir.join("dxgi.dll").exists() {
-            cakisma = t!(
-                "bin klasöründe başka bir modun dxgi.dll'i var (Menyoo / OptiScaler / ReShade). Önce onu kaldır.",
-                "Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first."
-            );
+            cakisma = if h.port_ad == "SAS-CNF" && h.bin_dir.join("menyooStuff").is_dir() {
+                if t.id == "menyoo" {
+                    t!(
+                        "SAS-CNF paketi Menyoo DX12 (bin\\dxgi.dll) ile yerleşik gelir; ayrıca kurmana gerek yok.",
+                        "SAS-CNF already includes Menyoo DX12 (bin\\dxgi.dll); no need to install it again."
+                    )
+                } else {
+                    t!(
+                        "SAS-CNF yerleşik Menyoo DX12 (bin\\dxgi.dll) içerir. OptiScaler için önce SAS-CNF'ten Menyoo'yu kapat.",
+                        "SAS-CNF bundles Menyoo DX12 (bin\\dxgi.dll). Disable Menyoo in SAS-CNF before installing OptiScaler."
+                    )
+                }
+            } else {
+                t!(
+                    "bin klasöründe başka bir modun dxgi.dll'i var (Menyoo / OptiScaler / ReShade). Önce onu kaldır.",
+                    "Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first."
+                )
+            };
         }
     }
     ModDurum {
@@ -355,6 +456,43 @@ fn delusionfix_pasif_dir(bin: &Path) -> PathBuf {
 /// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`, DelusionFix'te `larp.exe` yedek/pasif takası).
 pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     let iz_p = iz_yolu(t, h);
+    if t.id == "truekeys" {
+        let Some(oyun_dir) = h.oyun_dir.as_ref() else {
+            return Err(t!("Oyun klasörü seçilmemiş.", "Game folder is not set."));
+        };
+        let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
+        let orig = oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll");
+        let kapali = pasif_yol(&dll);
+        let mut iz = fs::read_to_string(&iz_p)
+            .ok()
+            .and_then(|m| serde_json::from_str::<Iz>(&m).ok())
+            .unwrap_or_else(|| Iz {
+                surum: t!("elle", "manual"),
+                dosyalar: vec!["amd_fidelityfx_loader_xbox.dll".into(), "input_icons_truekeys.gfx".into()],
+                pasif: kapali.is_file(),
+            });
+        if acik && (iz.pasif || kapali.is_file()) {
+            if !kapali.is_file() {
+                return Err(t!("TrueKeys pasif kopyası bulunamadı; kaldırıp yeniden kur.", "Disabled TrueKeys copy missing; remove and reinstall."));
+            }
+            let _ = fs::remove_file(&dll);
+            fs::rename(&kapali, &dll)
+                .map_err(|e| t!("Etkinleştirilemedi (oyun açık olabilir): {e}", "Could not enable (game may be running): {e}"))?;
+        } else if !acik && !iz.pasif {
+            if !orig.is_file() {
+                return Err(t!("Orijinal amd_fidelityfx_loader_xbox_original.dll bulunamadı.", "Original amd_fidelityfx_loader_xbox_original.dll not found."));
+            }
+            let _ = fs::remove_file(&kapali);
+            fs::rename(&dll, &kapali)
+                .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
+            fs::copy(&orig, &dll)
+                .map_err(|e| t!("Orijinal DLL geri yazılamadı: {e}", "Could not restore original DLL: {e}"))?;
+        }
+        iz.pasif = !acik;
+        let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+        fs::write(&iz_p, json).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     let m = fs::read_to_string(&iz_p)
         .map_err(|_| t!("Mod kurulu görünmüyor.", "Mod does not appear to be installed."))?;
     let mut iz: Iz = serde_json::from_str(&m).map_err(|e| e.to_string())?;
@@ -599,6 +737,10 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
                     n.ends_with(".zip") && n.contains("delusionfix")
                 })
             }),
+        "truekeys" => s.assets.iter().find(|v| {
+            let n = v.name.to_ascii_lowercase();
+            n.ends_with(".exe") && n.contains("truekeys")
+        }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
 }
@@ -812,10 +954,50 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         return Err(d.cakisma);
     }
 
-    let hedef_kok = match t.yer {
-        Yer::ModsDir => &h.mods_dir,
-        Yer::BinDir => &h.bin_dir,
-    };
+    if t.id == "truekeys" {
+        let Some(oyun_dir) = h.oyun_dir.as_ref().filter(|p| p.join("game_scarlett_master.exe").is_file()) else {
+            return Err(t!(
+                "Oyun klasörü seçilmemiş: Oyna sayfasından game_scarlett_master.exe klasörünü seç.",
+                "Game folder is not set: pick the game_scarlett_master.exe folder on the Play page."
+            ));
+        };
+        let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
+        let kapali = pasif_yol(&dll);
+        if kapali.is_file() {
+            let _ = fs::remove_file(&dll);
+            let _ = fs::rename(&kapali, &dll);
+        }
+        let mut cmd = std::process::Command::new(arsiv_yol);
+        cmd.arg("--install").arg(oyun_dir);
+        #[cfg(windows)]
+        cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
+        let out = cmd.output().map_err(|e| {
+            t!("TrueKeys kurucusu çalıştırılamadı: {e}", "Could not run TrueKeys installer: {e}")
+        })?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let detay = if !stderr.is_empty() { stderr } else { stdout };
+            return Err(t!("TrueKeys kurulamadı: {detay}", "TrueKeys installation failed: {detay}"));
+        }
+        if !oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll").is_file() || !dll.is_file() {
+            return Err(t!(
+                "TrueKeys kurucusu beklenen DLL dosyalarını oluşturmadı.",
+                "TrueKeys installer did not create the expected DLL files."
+            ));
+        }
+        let iz = Iz {
+            surum: surum.to_string(),
+            dosyalar: vec!["amd_fidelityfx_loader_xbox.dll".into(), "input_icons_truekeys.gfx".into()],
+            pasif: false,
+        };
+        let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+        fs::write(iz_yolu(t, h), json).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    let hedef_kok = hedef_kok(t, h);
+    let hedef_kok = &hedef_kok;
     fs::create_dir_all(hedef_kok)
         .map_err(|e| t!("Klasör oluşturulamadı: {e}", "Could not create folder: {e}"))?;
 
@@ -973,10 +1155,8 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
         let _ = fs::remove_file(&iz_p);
         return Ok(());
     };
-    let hedef_kok = match t.yer {
-        Yer::ModsDir => &h.mods_dir,
-        Yer::BinDir => &h.bin_dir,
-    };
+    let hedef_kok = hedef_kok(t, h);
+    let hedef_kok = &hedef_kok;
     let mut klasorler: Vec<PathBuf> = Vec::new();
     for rel in &iz.dosyalar {
         if rel.contains("..") || (ayarlari_koru && kullanici_ayari_mi(rel)) {
@@ -1018,6 +1198,24 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    if t.id == "truekeys" {
+        let Some(oyun_dir) = h.oyun_dir.as_ref() else {
+            return Err(t!("Oyun klasörü seçilmemiş.", "Game folder is not set."));
+        };
+        let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
+        let orig = oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll");
+        let kapali = pasif_yol(&dll);
+        if orig.is_file() {
+            let _ = fs::remove_file(&dll);
+            fs::rename(&orig, &dll)
+                .or_else(|_| fs::copy(&orig, &dll).map(|_| ()).and_then(|_| fs::remove_file(&orig)))
+                .map_err(|e| t!("Orijinal DLL geri yüklenemedi (oyun açık olabilir): {e}", "Could not restore original DLL (game may be running): {e}"))?;
+        }
+        let _ = fs::remove_file(&kapali);
+        let _ = fs::remove_file(oyun_dir.join("input_icons_truekeys.gfx"));
+        let _ = fs::remove_file(iz_yolu(t, h));
+        return Ok(());
+    }
     if t.id == "delusionfix" {
         let kok = &h.bin_dir;
         let yedek = delusionfix_yedek_dir(kok);
@@ -1064,7 +1262,7 @@ mod test {
     fn worldsmith_zipten_ve_tek_dllden_kurulur() {
         let d = std::env::temp_dir().join(format!("rampa-worldsmith-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), port_ad: "larp".into(), rampa_yukleyici: true };
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };
         fs::create_dir_all(&h.bin_dir).unwrap();
         let t = bul("worldsmith").unwrap();
         // yeni sürüm: zip'ten yalnız DLL alınır (Install.cmd ve CNF yükleyicisi mods'a gitmez)
@@ -1097,6 +1295,7 @@ mod test {
         let h = ModHedef {
             bin_dir: d.join("bin"),
             mods_dir: d.join("mods"),
+            oyun_dir: None,
             port_ad: "larp".into(),
             rampa_yukleyici: true,
         };
@@ -1211,6 +1410,7 @@ mod test {
         let h = ModHedef {
             bin_dir: d.join("bin"),
             mods_dir: d.join("mods"),
+            oyun_dir: None,
             port_ad: "Gimzzy".into(),
             rampa_yukleyici: true,
         };
@@ -1258,6 +1458,7 @@ mod test {
         let h = ModHedef {
             bin_dir: d.join("bin"),
             mods_dir: d.join("mods"),
+            oyun_dir: None,
             port_ad: "larp".into(),
             rampa_yukleyici: true,
         };
@@ -1308,6 +1509,7 @@ mod test {
         let h = ModHedef {
             bin_dir: d.join("bin"),
             mods_dir: d.join("mods"),
+            oyun_dir: None,
             port_ad: "larp".into(),
             rampa_yukleyici: true,
         };
@@ -1337,6 +1539,7 @@ mod test {
         let h = ModHedef {
             bin_dir: d.join("bin"),
             mods_dir: d.join("mods"),
+            oyun_dir: None,
             port_ad: "larp".into(),
             rampa_yukleyici: true,
         };
@@ -1386,6 +1589,48 @@ mod test {
         assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_ORIG_LARP");
         assert!(h.bin_dir.join("shader-replace").join("orig.dxil").is_file());
         assert!(!delusionfix_yedek_dir(&h.bin_dir).exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn truekeys_durum_ac_kapa_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-truekeys-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let oyun = d.join("Game");
+        fs::create_dir_all(&oyun).unwrap();
+        let tt = bul("truekeys").unwrap();
+        let h_bos = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };
+        assert!(!durum(tt, &h_bos).cakisma.is_empty());
+
+        fs::write(oyun.join("game_scarlett_master.exe"), b"MZ_GAME").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox.dll"), b"MZ_TRUEKEYS_PROXY").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox_original.dll"), b"MZ_ORIG_XBOX").unwrap();
+        fs::write(oyun.join("input_icons_truekeys.gfx"), b"GFX").unwrap();
+        fs::write(oyun.join("truekeys.ini"), b"[keys]\nforward=W\n").unwrap();
+
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: Some(oyun.clone()), port_ad: "larp".into(), rampa_yukleyici: true };
+        assert!(truekeys_aktif(&oyun));
+        let md = durum(tt, &h);
+        assert!(md.kurulu && !md.pasif && md.ayar_dosyasi.is_some());
+
+        ac_kapa(tt, &h, false).unwrap();
+        assert!(!truekeys_aktif(&oyun));
+        assert!(durum(tt, &h).pasif);
+        assert_eq!(fs::read(oyun.join("amd_fidelityfx_loader_xbox.dll")).unwrap(), b"MZ_ORIG_XBOX");
+        assert_eq!(fs::read(oyun.join("amd_fidelityfx_loader_xbox.dll.kapali")).unwrap(), b"MZ_TRUEKEYS_PROXY");
+
+        ac_kapa(tt, &h, true).unwrap();
+        assert!(truekeys_aktif(&oyun));
+        assert!(!durum(tt, &h).pasif);
+        assert_eq!(fs::read(oyun.join("amd_fidelityfx_loader_xbox.dll")).unwrap(), b"MZ_TRUEKEYS_PROXY");
+
+        kaldir(tt, &h).unwrap();
+        assert!(!truekeys_aktif(&oyun));
+        assert!(!durum(tt, &h).kurulu);
+        assert_eq!(fs::read(oyun.join("amd_fidelityfx_loader_xbox.dll")).unwrap(), b"MZ_ORIG_XBOX");
+        assert!(!oyun.join("amd_fidelityfx_loader_xbox_original.dll").exists());
+        assert!(!oyun.join("input_icons_truekeys.gfx").exists());
+        assert!(oyun.join("truekeys.ini").is_file());
         let _ = fs::remove_dir_all(&d);
     }
 }

@@ -13,6 +13,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 pub const REPO: &str = "larpcity/larp";
+pub const SAS_REPO: &str = "SASKOMANDO/SAS-CNF-LARP-LAUNCHER";
 
 /// Kurulu paket AMD sürümü mü (BUILD.txt: "larp v1.1.6 [Windows NVIDIA / Stable] …").
 pub fn amd_mi(paket_dir: &Path) -> Option<bool> {
@@ -96,6 +97,106 @@ pub fn hazir_aday(adaylar: &[crate::bul::Aday], amd: bool, son: &str) -> Option<
         .iter()
         .position(|a| !a.zip && uygun(a))
         .or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
+}
+
+/// SAS-CNF (`SASKOMANDO/SAS-CNF-LARP-LAUNCHER`) en yeni sürüm zip varlığını seçer.
+pub fn sas_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
+    let mut adaylar: Vec<(&Surum, &Varlik)> = surumler
+        .iter()
+        .filter(|s| !s.draft)
+        .filter_map(|s| {
+            s.assets
+                .iter()
+                .find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && n.contains("sas-cnf")
+                })
+                .map(|v| (s, v))
+        })
+        .collect();
+    adaylar.sort_by(|a, b| {
+        let ka = (
+            crate::indir::surum_sayi(&a.0.tag_name),
+            !a.0.prerelease,
+            crate::indir::surum_oncelik(&a.0.tag_name),
+        );
+        let kb = (
+            crate::indir::surum_sayi(&b.0.tag_name),
+            !b.0.prerelease,
+            crate::indir::surum_oncelik(&b.0.tag_name),
+        );
+        kb.cmp(&ka)
+    });
+    adaylar.into_iter().next().map(|(s, v)| (s.tag_name.clone(), v.clone()))
+}
+
+/// Bilgisayarda zaten en yeni (veya daha yeni) SAS-CNF paketi varsa indirmeden ona geç.
+pub fn sas_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
+    let uygun = |a: &crate::bul::Aday| {
+        a.surum.starts_with("SAS-CNF") && !crate::indir::yeni_mi(son, &a.surum)
+    };
+    adaylar
+        .iter()
+        .position(|a| !a.zip && uygun(a))
+        .or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
+}
+
+/// SAS-CNF zip'ini `hedef`e açar; tek ortak kök klasör önekini (ör. `SAS-CNF-LARP-LAUNCHER-1.4.2/`) soyar
+/// ve `.rampa-sas-surum` etiketini yazar.
+pub fn sas_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String> {
+    let f = fs::File::open(zip_yol).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
+    // Tüm girdiler aynı tek kök klasör altında mı?
+    let mut ortak_kok: Option<String> = None;
+    let mut ortak_var = true;
+    for i in 0..z.len() {
+        let Ok(g) = z.by_index(i) else { continue };
+        let Some(yol) = guvenli(&g.name().replace('\\', "/")) else { continue };
+        let mut comps = yol.components();
+        let Some(ilk) = comps.next().map(|c| c.as_os_str().to_string_lossy().into_owned()) else { continue };
+        if comps.next().is_none() && !g.is_dir() {
+            ortak_var = false;
+            break;
+        }
+        match &ortak_kok {
+            None => ortak_kok = Some(ilk),
+            Some(k) if !k.eq_ignore_ascii_case(&ilk) => {
+                ortak_var = false;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let soy = if ortak_var { ortak_kok } else { None };
+    let mut n = 0;
+    for i in 0..z.len() {
+        let mut g = z.by_index(i).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        if g.is_dir() {
+            continue;
+        }
+        let Some(yol) = guvenli(&g.name().replace('\\', "/")) else { continue };
+        let mut parca: Vec<String> = yol.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        if let Some(k) = &soy {
+            if parca.first().is_some_and(|p| p.eq_ignore_ascii_case(k)) {
+                parca.remove(0);
+            }
+        }
+        if parca.is_empty() {
+            continue;
+        }
+        let hedef_dosya: PathBuf = std::iter::once(hedef.to_path_buf()).chain(parca.iter().map(PathBuf::from)).collect();
+        if let Some(d) = hedef_dosya.parent() {
+            fs::create_dir_all(d).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
+        }
+        let mut veri = Vec::with_capacity(g.size() as usize);
+        g.read_to_end(&mut veri).map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+        fs::write(&hedef_dosya, veri).map_err(|e| t!("{} yazılamadı: {e}", "Could not write {}: {e}", hedef_dosya.display()))?;
+        n += 1;
+    }
+    if !tag.is_empty() {
+        let _ = fs::write(hedef.join(".rampa-sas-surum"), format!("{tag}\r\n"));
+    }
+    Ok(n)
 }
 
 /// Tek tık indirmenin yeri: kullanıcının İndirilenler klasörü (larp paketlerini elle de oraya açıyorlar);
@@ -421,5 +522,42 @@ mod test {
         assert_eq!(amd_mi(&paket), Some(false));
         assert_eq!(yeni_klasor(&d), d.join("Larp-2"));
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn sas_cnf_sec_ve_ac() {
+        let s = vec![
+            Surum { tag_name: "v1.4.1".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("SAS-CNF-LARP-LAUNCHER-1.4.1.zip")] },
+            Surum { tag_name: "v1.4.2".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("SAS-CNF-LARP-LAUNCHER-1.4.2.zip")] },
+        ];
+        let (t, v) = sas_sec(&s).unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.4.2", "SAS-CNF-LARP-LAUNCHER-1.4.2.zip"));
+
+        let d = std::env::temp_dir().join(format!("rampa-saszip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let zy = d.join("SAS-CNF-LARP-LAUNCHER-1.4.2.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zy).unwrap());
+            let o: zip::write::SimpleFileOptions = Default::default();
+            for (ad, veri) in [
+                ("SAS-CNF-LARP-LAUNCHER-1.4.2/sas-launcher.exe", &b"MZ_SAS"[..]),
+                ("SAS-CNF-LARP-LAUNCHER-1.4.2/options.ini", b"phone_apps = on\r\n"),
+                ("SAS-CNF-LARP-LAUNCHER-1.4.2/bin/larp.exe", b"MZ_LARP"),
+                ("SAS-CNF-LARP-LAUNCHER-1.4.2/bin/launch.ps1", b"#"),
+            ] {
+                z.start_file(ad, o).unwrap();
+                z.write_all(veri).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let hedef = d.join("SAS-CNF-v1.4.2");
+        assert_eq!(sas_ac(&zy, &hedef, "v1.4.2").unwrap(), 4);
+        let p = crate::larp::Paket::ac(&hedef).unwrap();
+        assert!(p.sas_cnf());
+        assert_eq!(p.surum(), "SAS-CNF v1.4.2");
+        let _ = fs::remove_dir_all(&d);
     }
 }

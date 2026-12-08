@@ -46,6 +46,8 @@ pub struct Ayar {
     pub yetiskin: bool,
     /// Discord Rich Presence ("Oynuyor: Grand Theft Auto VI")
     pub discord_rpc: bool,
+    /// Resmi larp paketini yeni sürüm çıkınca arka planda kendiliğinden güncelle
+    pub oto_larp_gunc: bool,
     /// Elle seçilen eski larp sürümü (ör. v1.2.3): bu sürümdeki paket seçiliyken larp otomatik güncellenmez
     pub larp_sabit: Option<String>,
 }
@@ -71,6 +73,7 @@ impl Default for Ayar {
             tema: "oto".into(),
             yetiskin: false,
             discord_rpc: true,
+            oto_larp_gunc: true,
             larp_sabit: None,
         }
     }
@@ -123,6 +126,7 @@ impl Ayar {
                 }
                 "yetiskin" => self.yetiskin = evet(v),
                 "discord_rpc" => self.discord_rpc = evet(v),
+                "oto_larp_gunc" => self.oto_larp_gunc = evet(v),
                 "larp_sabit" if !v.is_empty() => self.larp_sabit = Some(v.into()),
                 "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
@@ -163,6 +167,7 @@ impl Ayar {
             m += "yetiskin = 1\n";
         }
         m += &format!("discord_rpc = {}\n", if self.discord_rpc { "1" } else { "0" });
+        m += &format!("oto_larp_gunc = {}\n", if self.oto_larp_gunc { "1" } else { "0" });
         if let Some(s) = &self.larp_sabit {
             m += &format!("larp_sabit = {s}\n");
         }
@@ -199,12 +204,13 @@ mod test {
         a.ozel_arg = "--x 1".into();
         a.kucul = false;
         a.discord_rpc = false;
+        a.oto_larp_gunc = false;
         a.oto_kapat = Some(true);
         a.larp_sabit = Some("v1.2.3".into());
         let mut b = Ayar::default();
         b.ayristir(&a.metin());
         assert_eq!(b.larp, a.larp);
-        assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul && !b.discord_rpc);
+        assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul && !b.discord_rpc && !b.oto_larp_gunc);
         assert_eq!(b.ingilizce, Some(true));
         assert_eq!(b.istem, "playstation");
         assert_eq!(b.port, Port::Ozel);
@@ -219,6 +225,6 @@ mod test {
         // ilk sürümün yazdığı dosya: yeni anahtarlar yok → bizim klavye/fare düzenimiz varsayılan
         let mut a = Ayar::default();
         a.ayristir("larp = \nkonsol = s\n");
-        assert!(!a.kol && a.fare_1e1 && a.istem == "keys" && a.port == Port::Larp && a.kucul && a.discord_rpc);
+        assert!(!a.kol && a.fare_1e1 && a.istem == "keys" && a.port == Port::Larp && a.kucul && a.discord_rpc && a.oto_larp_gunc);
     }
 }

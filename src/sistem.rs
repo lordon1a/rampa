@@ -577,6 +577,9 @@ pub fn amd_kart_mi(kart: &str, nvidia: bool) -> bool {
 /// - AMD kart + NVIDIA larp: → tek tık `AMD'ye geç`
 /// - NVIDIA kart + AMD larp: → tek tık `NVIDIA'ya geç`
 pub fn amd_paket_kontrol(p: &Paket, kart: &str, nvidia: bool) -> Option<Madde> {
+    if p.sas_cnf() {
+        return None;
+    }
     if amd_kart_mi(kart, nvidia) {
         if p.gimzzy_tabani() {
             if p.gimzzy_v4() {

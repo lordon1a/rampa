@@ -33,6 +33,7 @@ export component SistemSayfa inherits Rectangle {
     in property <int> eski-sayi;
     in property <string> eski-boyut;
     in property <bool> discord-rpc: true;
+    in property <bool> oto-larp-gunc: true;
     in property <string> tema-etiket;
     in property <[Bilgi]> ram-yiyenler;
     in property <[string]> ram-eylem;
@@ -49,6 +50,7 @@ export component SistemSayfa inherits Rectangle {
     callback onbellek-aktar();
     callback eski-temizlik-ac();
     callback discord-rpc-degistir();
+    callback oto-larp-gunc-degistir();
     callback tema-degistir();
 
     // ---------- sol (x: 48..596, sağ kartla 44px temiz boşluk) ----------
@@ -201,9 +203,9 @@ export component SistemSayfa inherits Rectangle {
             Text { y: 10px; text: gunc-metin; color: T.soluk; font-size: 11px; }
         }
         Rectangle { x: 20px; y: 126px; width: parent.width - 40px; height: 1px; background: #ffffff0c; visible: !gunc-suruyor; }
-        // Bakım araçları (Vertex: önbellek aktarımı + eski kurulum temizleyici)
+        // Bakım araçları (önbellek aktarımı, eski kurulum temizleyici, Discord RPC, oto larp güncelleme)
         if !gunc-suruyor: HorizontalLayout {
-            x: 20px; y: 138px; height: 32px; spacing: 10px; alignment: start;
+            x: 20px; y: 138px; height: 32px; spacing: 8px; alignment: start;
             Tus {
                 height: 32px;
                 metin: @tr("Önbellek aktar");
@@ -213,7 +215,7 @@ export component SistemSayfa inherits Rectangle {
             }
             Tus {
                 height: 32px;
-                metin: eski-sayi > 0 ? @tr("Eski kurulumlar ({} · {})", eski-sayi, eski-boyut) : @tr("Eski kurulum temizle");
+                metin: eski-sayi > 0 ? @tr("Eski ({} · {})", eski-sayi, eski-boyut) : @tr("Eski temizle");
                 simge: "M5 7 L19 7 M9 7 L9 5 L15 5 L15 7 M7 7 L8 20 L16 20 L17 7";
                 renk: eski-sayi > 0 ? T.amber : #b9a9d4;
                 dolu: eski-sayi > 0;
@@ -226,6 +228,14 @@ export component SistemSayfa inherits Rectangle {
                 renk: discord-rpc ? #8ea1e1 : #8d80a6;
                 dolu: discord-rpc;
                 tik => { discord-rpc-degistir(); }
+            }
+            Tus {
+                height: 32px;
+                metin: oto-larp-gunc ? @tr("Oto larp: Açık") : @tr("Oto larp: Kapalı");
+                simge: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
+                renk: oto-larp-gunc ? T.yesil : T.amber;
+                dolu: oto-larp-gunc;
+                tik => { oto-larp-gunc-degistir(); }
             }
         }
         if !gunc-suruyor: Text { x: 20px; y: 180px; width: parent.width - 40px; color: T.sonuk; font-size: 11px; wrap: word-wrap;

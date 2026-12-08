@@ -1165,3 +1165,21 @@ msgstr "Install this ›"
 
 msgid "İndirilen her paket GitHub özetiyle doğrulanır"
 msgstr "Every download is checked against GitHub's digest"
+
+msgid "Eski ({} · {})"
+msgstr "Old ({} · {})"
+
+msgid "Eski temizle"
+msgstr "Clean old"
+
+msgid "Oto larp: Açık"
+msgstr "Auto larp: On"
+
+msgid "Oto larp: Kapalı"
+msgstr "Auto larp: Off"
+
+msgid "Tek tık · Telefon YT/TikTok"
+msgstr "One click · Phone YT/TikTok"
+
+msgid "SAS-CNF indir"
+msgstr "Download SAS-CNF"

@@ -30,6 +30,17 @@ pub fn build_surumu(ilk: &str) -> Option<String> {
         .map(|t| format!("v{}", t[1..].trim_end_matches(|c: char| !c.is_ascii_alphanumeric())))
 }
 
+/// SAS-CNF klasör/zip adından veya başlık satırından sürüm çıkarır ("SAS-CNF-LARP-LAUNCHER-1.4.2" -> "v1.4.2").
+pub fn sas_ad_surum(metin: &str) -> Option<String> {
+    for parca in metin.split(|c: char| c.is_whitespace() || c == '-' || c == '_') {
+        let p = parca.trim_start_matches(['v', 'V']).trim_end_matches(|c: char| !c.is_ascii_digit());
+        if p.contains('.') && p.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return Some(format!("v{p}"));
+        }
+    }
+    None
+}
+
 impl Paket {
     /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı.
     pub fn ac(dir: &Path) -> Option<Paket> {
@@ -39,6 +50,28 @@ impl Paket {
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
     pub fn surum(&self) -> String {
+        if self.sas_cnf() {
+            if let Ok(m) = fs::read_to_string(self.dir.join(".rampa-sas-surum")) {
+                let s = m.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim();
+                if !s.is_empty() {
+                    let v = if s.starts_with('v') || s.starts_with('V') { s.to_string() } else { format!("v{s}") };
+                    return format!("SAS-CNF {v}");
+                }
+            }
+            if let Some(ad) = self.dir.file_name().and_then(|n| n.to_str()) {
+                if let Some(v) = sas_ad_surum(ad) {
+                    return format!("SAS-CNF {v}");
+                }
+            }
+            if let Ok(r) = fs::read_to_string(self.dir.join("README.txt")) {
+                for l in r.lines().take(6) {
+                    if let Some(v) = sas_ad_surum(l) {
+                        return format!("SAS-CNF {v}");
+                    }
+                }
+            }
+            return "SAS-CNF".into();
+        }
         // Gimzzy: CHANGES.txt ilk satırı "GIMZZY larp 2.0.0 - CHANGES (…)" -> "Gimzzy 2.0.0". COPYRIGHT-GIMZZY.txt'siz
         // yeniden derlemeler (KeyboardFix+Stability) de bu satırla Gimzzy görünür; BUILD.txt onlarda tabanın
         // ("LARP v1.2.3") sürümünü söyler
@@ -80,6 +113,11 @@ impl Paket {
     /// yeri oradaki cache-dir.txt'de, options.ini'de fazladan seçenekler, tuşlar bin\bindings.ini'de.
     pub fn gimzzy(&self) -> bool {
         self.dir.join("COPYRIGHT-GIMZZY.txt").is_file()
+    }
+
+    /// SAS-CNF paketi (`SASKOMANDO/SAS-CNF-LARP-LAUNCHER`, `larp-amd` tabanlı + telefon web uygulamaları).
+    pub fn sas_cnf(&self) -> bool {
+        self.dir.join("sas-launcher.exe").is_file()
     }
 
     /// Gimzzy'nin exe'si ve launch.ps1'i: COPYRIGHT-GIMZZY.txt'li paket ya da CHANGES.txt'i "GIMZZY" diye başlayan

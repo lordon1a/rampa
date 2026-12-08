@@ -128,6 +128,13 @@ fn zip_surumu(zip: &Path) -> String {
             let i = l.find("larp ")? + 5;
             return l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"));
         }
+        if adlar.iter().any(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("sas-launcher.exe")) {
+            let ad = zip.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            return Some(match crate::larp::sas_ad_surum(ad) {
+                Some(v) => format!("SAS-CNF {v}"),
+                None => "SAS-CNF".into(),
+            });
+        }
         crate::larp::build_surumu(&ilk_satir(&mut z, "build.txt")?)
     };
     oku().unwrap_or_else(|| "?".into())

@@ -21,6 +21,8 @@ pub struct Secenekler {
     pub akis_butcesi: String,
     /// larp v1.2.3-amd.2+: options.ini `fsr_fg_version = 3.1` → `LARP_FSR_FG_VERSION`
     pub fsr_fg_surum: String,
+    /// SAS-CNF: options.ini `phone_apps = on|off` (off → `SAS_PHONE_APPS=0`)
+    pub telefon_uyg: String,
     // Gimzzy paketinin fazladan seçenekleri (resmi larp'ta yok, okunmaz da yazılmaz da)
     pub kayit_is: String,
     pub klavye: String,
@@ -35,6 +37,7 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
         kare_hizi: "60".into(),
         akis_butcesi: "default".into(),
         fsr_fg_surum: "default".into(),
+        telefon_uyg: "on".into(),
         kayit_is: "default".into(),
         klavye: "on".into(),
         shader_bekle: "full".into(),
@@ -60,6 +63,7 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
                     s.fsr_fg_surum = v;
                 }
                 "recording_threads" if ["default", "5", "6", "7", "8"].contains(&v.as_str()) => s.kayit_is = v,
+                "phone_apps" if ["on", "off"].contains(&v.as_str()) => s.telefon_uyg = v,
                 "keyboard" if ["on", "off"].contains(&v.as_str()) => s.klavye = v,
                 "shader_wait" if ["full", "skip"].contains(&v.as_str()) => s.shader_bekle = v,
                 "ray_tracing" if ["full", "reduced", "off"].contains(&v.as_str()) => s.isin = v,
@@ -160,6 +164,8 @@ fn gimzzy_simge_degeri(oz: &ExeOzellik, a: &Ayar) -> Option<&'static str> {
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     let yol = |q: PathBuf| q.display().to_string();
+    // TrueKeys aktifse host kendi klavye simgelerini çizmez (çift simge olmasın); TrueKeys Xbox yuvalarına çizer.
+    let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let mut v = vec![
         ("LARP_CACHE_DIR".to_string(), yol(p.cache_dir())),
         ("LARP_DATA_DIR".into(), yol(p.data_dir())),
@@ -167,9 +173,12 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         ("LARP_FSR_PATH".into(), yol(bin.join("fsr"))),
         ("LARP_DS_TRIGGERS".into(), "1".into()),
         ("LARP_TRAINER".into(), "1".into()),
-        // oyunda hangi tuş simgeleri görünsün: kullanıcının seçimi (keys / xbox / playstation / auto)
-        ("LARP_PROMPTS".into(), a.istem.clone()),
+        // oyunda hangi tuş simgeleri görünsün: kullanıcının seçimi (TrueKeys aktifken xbox verilir)
+        ("LARP_PROMPTS".into(), if truekeys { "xbox".into() } else { a.istem.clone() }),
     ];
+    if p.sas_cnf() && s.telefon_uyg == "off" {
+        v.push(("SAS_PHONE_APPS".into(), "0".into()));
+    }
     v.extend(crate::secenek::ortam(a));
     // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz
     if p.gimzzy_tabani() && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
@@ -232,14 +241,18 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
         v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
     }
     // Rampa standardı: V4'te keyboard / playstation / off; V2-V3'te on / off.
+    // TrueKeys aktifken Gimzzy'nin kendi simge yaması ve MNK öykünmesi kapatılır (çift simge / giriş çakışması olmasın).
+    let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let simge_env = if oz.key_icons { "LARP_KEY_ICONS" } else { "LARP_KEY_PROMPTS" };
-    if let Some(val) = gimzzy_simge_degeri(&oz, a) {
+    if truekeys {
+        v.push((simge_env.into(), "off".into()));
+    } else if let Some(val) = gimzzy_simge_degeri(&oz, a) {
         v.push((simge_env.into(), val.into()));
     }
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
     }
-    if !a.kol && s.klavye == "on" {
+    if !a.kol && !truekeys && s.klavye == "on" {
         v.push(("LARP_MNK_BINDINGS".into(), bin.join("bindings.ini").display().to_string()));
     }
     if s.shader_bekle == "skip" {
@@ -360,7 +373,8 @@ fn xinput_dll_yerlestir_veya_sil(bin: &Path, gerekli: bool) {
 pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
     let bin = p.dir.join("bin");
     let mods = p.dir.join("mods");
-    let tus_gerekli = klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
+    let truekeys = p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
+    let tus_gerekli = !truekeys && klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
     let mod_gerekli = crate::modlar::xinput_yukleyici_gerekli(&bin, &mods);
     xinput_dll_yerlestir_veya_sil(&bin, tus_gerekli || mod_gerekli);
     tus_gerekli && !TUSLAR_DLL.is_empty()
@@ -377,7 +391,8 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, _s: &Secenekler) {
         return;
     }
     let oz = exe_ozellik(&p.dir.join("bin").join("larp.exe"));
-    let Some(istenen) = gimzzy_simge_degeri(&oz, a) else { return };
+    let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
+    let Some(istenen) = (if truekeys { Some("off") } else { gimzzy_simge_degeri(&oz, a) }) else { return };
     let dosya = p.ayar_dosyasi();
     let anahtar = if oz.key_icons { "key_icons" } else { "keyboard_prompts" };
     if crate::grafik::deger(&dosya, anahtar) != istenen && dosya.is_file() {
@@ -815,13 +830,14 @@ pub fn derleme_durumu(log_dir: &Path) -> Option<Derleme> {
 /// Kart belleği sınırı → larp'ın akış bütçesi (MB). Bütçe, oyunun akan doku ve modeller için ayırdığı
 /// bellek; kartın geri kalanını görüntü tamponları, gölgeler ve ışın izleme kullanır (~2,5 GB). Oyunun kendi
 /// bütçesi Series X'te 6236, Series S'te 3977 MB: üstündeki bir sayı hiçbir şeyi değiştirmez.
-pub const VRAM_SINIR: [(u32, &str); 7] =
-    [(0, "default"), (4, "1500"), (6, "2500"), (8, "3500"), (10, "4500"), (12, "5500"), (16, "7000")];
+pub const VRAM_SINIR: [(u32, &str); 8] =
+    [(0, "default"), (4, "1500"), (6, "2500"), (8, "3500"), (3800, "3800"), (10, "4500"), (12, "5500"), (16, "7000")];
 
-/// Akış bütçesinin ekrandaki adı: "Sınırsız", "8 GB", elle yazılmışsa "2000 MB".
+/// Akış bütçesinin ekrandaki adı: "Sınırsız", "8 GB", "3800 MB (doku/gömlek)", elle yazılmışsa "2000 MB".
 pub fn vram_adi(butce: &str) -> String {
     match VRAM_SINIR.iter().find(|(_, b)| *b == butce) {
         Some((0, _)) => t!("Sınırsız", "No limit"),
+        Some((3800, _)) => t!("3800 MB (gömlek/yol)", "3800 MB (clothes/roads)"),
         Some((g, _)) => format!("{g} GB"),
         None => format!("{butce} MB"),
     }
@@ -1230,6 +1246,38 @@ Scale=1
         }
 
         std::env::remove_var("RAMPA_GIMZZY_EV");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn truekeys_cift_simge_korumasi() {
+        let _kilit = GIMZZY_EV_KILIT.lock().unwrap_or_else(|e| e.into_inner());
+        let (d, p) = paket("truekeys-guard");
+        let oyun = d.join("oyun");
+        fs::create_dir_all(&oyun).unwrap();
+        fs::write(oyun.join("game_scarlett_master.exe"), b"MZ_GAME").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox.dll"), b"MZ_TK").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox_original.dll"), b"MZ_ORIG").unwrap();
+        fs::write(oyun.join("input_icons_truekeys.gfx"), b"GFX").unwrap();
+        p.oyun_yaz(&oyun).unwrap();
+
+        let a = Ayar::default(); // kol = false, istem = "keys"
+        let s = secenekler(&d);
+        let o = larp_ortam(&p, &a, &s);
+        fn bul<'a>(v: &'a [(String, String)], k: &str) -> Option<&'a str> {
+            v.iter().find(|(x, _)| x == k).map(|(_, d)| d.as_str())
+        }
+        // Resmi larp: TrueKeys aktifken LARP_PROMPTS=xbox ve LARP_CONTROLS=pad yok
+        assert_eq!(bul(&o, "LARP_PROMPTS"), Some("xbox"));
+        assert!(bul(&o, "LARP_CONTROLS").is_none());
+
+        // Gimzzy: TrueKeys aktifken LARP_KEY_ICONS/PROMPTS=off ve LARP_MNK_BINDINGS yok
+        fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
+        fs::write(d.join("bin").join("larp.exe"), b"MZ...LARP_KEY_ICONS...").unwrap();
+        let og = larp_ortam(&p, &a, &s);
+        assert_eq!(bul(&og, "LARP_KEY_ICONS"), Some("off"));
+        assert!(bul(&og, "LARP_MNK_BINDINGS").is_none());
+
         let _ = fs::remove_dir_all(d);
     }
 }

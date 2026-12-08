@@ -190,6 +190,8 @@ struct Durum {
     yetiskin_hal: std::collections::HashMap<&'static str, Option<yetiskin::Hal>>,
     /// bu oyunda sıradaki en yüksek shader sayısı (ilk açılışta toplam yerine)
     derleme_tepe: u32,
+    /// bu oyun oturumunda "Shader hazırlığı bitti" balonu gönderildi mi (oturum başına en fazla 1 kez)
+    derleme_bildirildi: bool,
     /// paket seçme penceresindeki adaylar
     adaylar: Vec<bul::Aday>,
     /// Kayıtlar penceresindeki satırların kayıt klasörleri
@@ -347,6 +349,8 @@ fn mod_simge(id: &str) -> &'static str {
         "delusionfix" => "M13 2 L4 14 L11 14 L10 22 L20 10 L13 10 Z",
         // World Smith Trainer: dünya / küre
         "worldsmith" => "M12 3 A9 9 0 1 0 12.01 3 M3 12 L21 12 M12 3 C8.5 7 8.5 17 12 21 M12 3 C15.5 7 15.5 17 12 21",
+        // TrueKeys: klavye
+        "truekeys" => "M3 7 L21 7 L21 17 L3 17 Z M7 11 L7.01 11 M11 11 L11.01 11 M15 11 L15.01 11 M18 11 L18.01 11 M8 14 L16 14",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -420,6 +424,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "optiscaler" => 4,
                 "delusionfix" => 5,
                 "worldsmith" => 8,
+                "truekeys" => 9,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -735,6 +740,14 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                             t.ad,
                             s.tag_name
                         )
+                    } else if t.id == "truekeys" {
+                        t!(
+                            "{} {} oyun klasörüne kuruldu. Oyunda {} ile aç/kapa; çift tuş simgesi koruması otomatik açık.",
+                            "{} {} installed into the game folder. Toggle in game with {}; double-prompt guard is active automatically.",
+                            t.ad,
+                            s.tag_name,
+                            t.tus
+                        )
                     } else {
                         t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
                     };
@@ -946,7 +959,7 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
     match &d.paket {
         Some(p) => {
             let sv = p.surum();
-            ui.set_surum(if sv.starts_with("Gimzzy") { sv.clone() } else { format!("larp {sv}") }.into());
+            ui.set_surum(if sv.starts_with("Gimzzy") || sv.starts_with("SAS-CNF") { sv.clone() } else { format!("larp {sv}") }.into());
             ui.set_larp_surum_kisa(p.surum().into());
             ui.set_larp_klasoru(kisalt(&p.dir).into());
             ui.set_oyun_klasoru(p.oyun_dir().map(|o| kisalt(&o)).unwrap_or_else(|| t!("seçilmedi", "not chosen")).into());
@@ -1414,9 +1427,9 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let kare = kare_hizi(p);
     let vram_satir = GrafikSatir {
         anahtar: "rampa_vram".into(),
-        ad: t!("Kart belleği sınırı", "Graphics memory limit").into(),
-        aciklama: t!("Kartın dolup oyun takılıyorsa kartının boyutunu seç.",
-                     "If your card fills up and the game stutters, pick its size.").into(),
+        ad: t!("Akış bütçesi (stream_budget)", "Stream budget (stream_budget)").into(),
+        aciklama: t!("Doku/gömlek shader bellek sınırı (options.ini). Yol veya kıyafet bulanıksa 3800 MB, kart dolup takılıyorsa VRAM boyutunu seç.",
+                     "Memory cap for textures and clothing shaders (options.ini). Pick 3800 MB if roads/clothes stay blurry, or your GPU VRAM if stuttering.").into(),
         deger: baslat::vram_adi(&sec.akis_butcesi).into(),
         farkli: sec.akis_butcesi != "default",
         baslik: false,
@@ -1474,7 +1487,21 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let sorun = grafik::tutarlilik(&dosya, kart_turu(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
     ui.set_grafik_sorun(sorun.into());
     let res_str = d.ayar.ek.get("ek_cozunurluk").map(|s| s.as_str()).unwrap_or("default");
-    let vram_uy = grafik::vram_uyari(&dosya, d.ayar.series_x, res_str, &sec.isin, vram(d)).unwrap_or_default();
+    let mut vram_uy = grafik::vram_uyari(&dosya, d.ayar.series_x, res_str, &sec.isin, vram(d)).unwrap_or_default();
+    if p.gimzzy_v4() {
+        let aktif_res = if res_str != "default" { res_str.to_string() } else { grafik::deger(&dosya, "resolution") };
+        let yuk = aktif_res.split_once('x').and_then(|(_, h)| h.parse::<u32>().ok());
+        if yuk.is_some_and(|h| h > 0 && h < 900) {
+            let f10_not = t!(
+                "Gimzzy V4'te 720p (< 900p) çözünürlükte F10 menüsü ekrana sığmadığı için görünmez. F10 için 1600×900 veya 1920×1080 (+ DLSS/FSR Performans) seç.",
+                "On Gimzzy V4, the F10 menu does not fit below 900p and won't render. Pick 1600×900 or 1920×1080 (+ DLSS/FSR Performance) to see F10."
+            );
+            if !vram_uy.is_empty() {
+                vram_uy.push(' ');
+            }
+            vram_uy.push_str(&f10_not);
+        }
+    }
     ui.set_grafik_vram_uyari(vram_uy.into());
 }
 
@@ -1846,6 +1873,30 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     dd.ayar.yaz();
     let eski = dd.paket.take();
     dd.paket = Paket::ac(dir);
+    // Eski resmi larp sürümüne geçildiğinde otomatik güncelleme onu hemen geri ezmesin: otomatik sabitle.
+    if let Some(y) = dd.paket.as_ref() {
+        if !y.gimzzy_tabani() && !y.sas_cnf() {
+            let y_sv = y.surum();
+            let amd = larp_indir::amd_mi(&y.dir).unwrap_or(false);
+            let en_yeniden_eski = dd
+                .larp_surumler
+                .as_ref()
+                .and_then(|v| larp_indir::sec(v, amd, "UPDATE"))
+                .is_some_and(|(son, _)| indir::yeni_mi(&son, &y_sv));
+            let eskisinden_eski = eski
+                .as_ref()
+                .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf())
+                .is_some_and(|e| indir::yeni_mi(&e.surum(), &y_sv));
+            if en_yeniden_eski || eskisinden_eski {
+                dd.ayar.larp_sabit = Some(y_sv);
+                dd.oto_larp = false;
+                dd.ayar.yaz();
+            } else if dd.ayar.larp_sabit.as_deref().is_some_and(|s| !larp_indir::ayni_surum(&y_sv, s)) {
+                dd.ayar.larp_sabit = None;
+                dd.ayar.yaz();
+            }
+        }
+    }
     // yeni build'e geçince F10 ayarları ve kayıtlar eskisinden gelir (oyun açıkken dosyaya dokunulmaz)
     if let (Some(e), Some(y)) = (eski.as_ref(), dd.paket.as_ref()) {
         if !larp_acik() {
@@ -2003,10 +2054,12 @@ fn aday_kur(ui: &AppWindow, a: bul::Aday) {
             }
             let dr = durum();
             let dd = dr.borrow();
-            let ad = dd.paket.as_ref().map(|p| p.surum()).map(|s| if s.starts_with("Gimzzy") { s } else { format!("larp {s}") }).unwrap_or_default();
+            let ad = dd.paket.as_ref().map(|p| p.surum()).map(|s| if s.starts_with("Gimzzy") || s.starts_with("SAS-CNF") { s } else { format!("larp {s}") }).unwrap_or_default();
+            let sabitli = larp_sabit_mi(&dd);
             let m = match (eksik_adim(&dd), acilan) {
                 (0, Some(z)) => t!("{} açıldı, {} hazır. Oyun da bulundu: Oyna'ya bas.", "Unpacked {}, {} is ready. Found the game too: press Play.",
                                    z.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), ad),
+                (0, None) if sabitli => t!("{} seçildi ve sabitlendi (oto güncelleme bu sürümü ezmez). Oyna'ya bas.", "{} selected and pinned (auto-update won't overwrite it). Press Play.", ad),
                 (0, None) => t!("{} ve oyun hazır ({}). Oyna'ya bas.", "{} and the game are ready ({}). Press Play.", ad, kisalt(&l)),
                 _ => t!("{} hazır ({}). Oyunu bulamadım: Oyna'ya basınca oyun klasörünü göster.",
                         "{} is ready ({}). Couldn't find the game: press Play and show its folder.", ad, kisalt(&l)),
@@ -2275,6 +2328,8 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
         });
         return;
     }
+    dd.derleme_tepe = 0;
+    dd.derleme_bildirildi = false;
     dd.son_oturum = (usize::MAX, 0);
     oturum_yaz(ui, &mut dd);
     grafik_yaz(ui, &dd);
@@ -2312,21 +2367,24 @@ fn ornek_al(ui: &AppWindow) {
     }
     if let Some(p) = &dd.paket {
         let onceki_tepe = dd.derleme_tepe;
-        let mut dg = baslat::derleme_durumu(&p.log_dir()).filter(|g| g.kalan > 0);
-        let tepe = match dg.as_mut() {
-            Some(g) => {
-                let t = dd.derleme_tepe.max(g.kalan);
-                g.toplam = g.toplam.max(t);
-                t
+        let ham = baslat::derleme_durumu(&p.log_dir());
+        let acikca_bitti = ham.as_ref().is_some_and(|g| g.kalan == 0);
+        let mut dg = ham.filter(|g| g.kalan > 0);
+        if let Some(g) = dg.as_mut() {
+            let t = dd.derleme_tepe.max(g.kalan);
+            g.toplam = g.toplam.max(t);
+            dd.derleme_tepe = t;
+        } else if acikca_bitti {
+            dd.derleme_tepe = 0;
+            // Sadece larp loga gerçekten 0 kaldığını yazdıysa, büyük bir açılış derlemesiyse ve bu oturumda
+            // henüz gönderilmediyse bildir (log penceresi kayıp None dönünce sahte bildirim spami olmaz).
+            if onceki_tepe >= 500 && !dd.derleme_bildirildi {
+                dd.derleme_bildirildi = true;
+                bakim::bildirim_gonder(
+                    &t!("Rampa · Shader hazırlığı bitti", "Rampa · Shaders ready"),
+                    &t!("Shader derlemesi tamamlandı, oyuna dönebilirsin.", "Shader compilation finished, you can jump back in."),
+                );
             }
-            None => 0,
-        };
-        dd.derleme_tepe = tepe;
-        if onceki_tepe >= 50 && tepe == 0 {
-            bakim::bildirim_gonder(
-                &t!("Rampa · Shader hazırlığı bitti", "Rampa · Shaders ready"),
-                &t!("Shader derlemesi tamamlandı, oyuna dönebilirsin.", "Shader compilation finished, you can jump back in."),
-            );
         }
         let n = dg.as_ref().map_or(0, |g| g.kalan) as i32;
         if ui.get_derleniyor() != n {
@@ -2784,6 +2842,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         return;
     }
     ui.set_gunc_durum(t!("bakıyorum…", "checking…").into());
+    let sas_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.sas_cnf());
     let z = ui.as_weak();
     std::thread::spawn(move || {
         if taze {
@@ -2791,6 +2850,11 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         }
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
+        let sas_l = if sas_kurulu {
+            indir::surumler(larp_indir::SAS_REPO, "RAMPA_SAS_BESLEME").ok()
+        } else {
+            None
+        };
         let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
         let h = indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME").ok();
         if taze {
@@ -2809,27 +2873,39 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 Err(e) if e.contains("404") => {}
                 Err(e) => hata = e,
             }
+            let mevcut = dd.paket.as_ref().map(|p| p.surum()).unwrap_or_default();
+            let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy()) || mevcut.starts_with("Gimzzy");
+            let sas = dd.paket.as_ref().map_or(false, |p| p.sas_cnf()) || mevcut.starts_with("SAS-CNF");
             match l {
                 Ok(v) => {
                     let paket_amd = dd.paket.as_ref().and_then(|p| larp_indir::amd_mi(&p.dir));
                     let gpu_amd = dd.bilgi.as_ref().map_or(false, |b| sistem::amd_kart_mi(&b.kart, b.nvidia));
                     let amd = paket_amd.unwrap_or(false) || gpu_amd;
-                    let mevcut = dd.paket.as_ref().map(|p| p.surum()).unwrap_or_default();
-                    // Gimzzy kendi larp'ı: resmi larp sürümü onun üstüne yazılmaz, önerilmez
-                    let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy()) || mevcut.starts_with("Gimzzy");
                     // AMD ekran kartında yanlışlıkla NVIDIA larp kuruluysa doğrudan larp-amd'ye geçiş önerilir
                     let yanlis_tur = gpu_amd && paket_amd == Some(false);
-                    let yeni = larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t)
-                        .filter(|t| !gimzzy && !mevcut.is_empty() && (yanlis_tur || indir::yeni_mi(t, &mevcut)));
+                    let yeni = if sas {
+                        sas_l
+                            .as_ref()
+                            .and_then(|sv| larp_indir::sas_sec(sv))
+                            .map(|(t, _)| t)
+                            .filter(|t| indir::yeni_mi(t, &mevcut))
+                    } else {
+                        larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t)
+                            .filter(|t| !gimzzy && !mevcut.is_empty() && (yanlis_tur || indir::yeni_mi(t, &mevcut)))
+                    };
                     ui.set_larp_yeni(yeni.unwrap_or_default().into());
                     dd.larp_surumler = Some(v);
                 }
                 Err(e) => hata = e,
             }
-            // eski sürüm elle seçildiyse: yenisi var ama kendiliğinden kurulmaz (Güncelle'ye basınca kurulur)
-            if hata.is_empty() && larp_sabit_mi(&dd) && !ui.get_larp_yeni().is_empty() {
-                hata = t!("larp {} sabit", "larp pinned to {}",
-                          dd.ayar.larp_sabit.clone().unwrap_or_default());
+            // eski sürüm elle seçildiyse ya da oto güncelleme kapalıysa: yenisi var ama kendiliğinden kurulmaz
+            if hata.is_empty() && !ui.get_larp_yeni().is_empty() {
+                if larp_sabit_mi(&dd) {
+                    hata = t!("larp {} sabit", "larp pinned to {}",
+                              dd.ayar.larp_sabit.clone().unwrap_or_default());
+                } else if !dd.ayar.oto_larp_gunc && !sas {
+                    hata = t!("oto güncelleme kapalı", "auto-update off");
+                }
             }
             ui.set_gunc_durum(hata.into());
             dd.mfg_son = m;
@@ -2842,7 +2918,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
             if rampa_var && !ui.get_rampa_hazir() {
                 dd.oto_rampa = true;
-            } else if !rampa_var && !ui.get_larp_yeni().is_empty() && !larp_sabit_mi(&dd) {
+            } else if !rampa_var && !sas && !gimzzy && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
                 dd.oto_larp = true;
             }
             drop(dd);
@@ -2997,6 +3073,11 @@ fn larp_guncelle(ui: &AppWindow) {
         dd.ayar.yaz();
     }
     let dd = d.borrow();
+    if dd.paket.as_ref().is_some_and(|p| p.sas_cnf()) {
+        drop(dd);
+        sas_paket_indir(ui);
+        return;
+    }
     let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
     if p.gimzzy() {
         ui.set_gunc_durum(t!("Gimzzy paketi kendi sürümüyle güncellenir", "the Gimzzy package updates with its own release").into());
@@ -3074,7 +3155,125 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         gimzzy_zip_kur(ui);
         return;
     }
+    if fork == 3 {
+        sas_paket_indir(ui);
+        return;
+    }
     larp_paket_indir(ui, fork == 1, None);
+}
+
+/// SAS-CNF (`SASKOMANDO/SAS-CNF-LARP-LAUNCHER`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
+fn sas_paket_indir(ui: &AppWindow) {
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
+    let ust = larp_indir::otomatik_ust();
+    if ui.get_kurulum() == 0 {
+        ui.set_kurulum_fork(3);
+        kurulum_ac(ui, 1);
+    }
+    let d = durum();
+    let eski_oyun = d.borrow().paket.as_ref().and_then(|p| p.oyun_dir());
+    let eski_dir = d.borrow().paket.as_ref().map(|p| p.dir.clone());
+    let adaylar = d.borrow().adaylar.clone();
+    let iptal = d.borrow().indir_iptal.clone();
+    iptal.store(false, Ordering::Relaxed);
+    d.borrow_mut().indiriyor = true;
+    ui.set_kurulum_indiriyor(true);
+    ui.set_kurulum_ilerleme(0.0);
+    ui.set_kurulum_hata(false);
+    ui.set_kurulum_bilgi("".into());
+    ui.set_kurulum_ilerleme_metin(t!("SAS-CNF sürümü kontrol ediliyor…", "Checking SAS-CNF release…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        let sonuc = (|| -> Result<(PathBuf, String, Option<bul::Aday>), String> {
+            let v = indir::surumler(larp_indir::SAS_REPO, "RAMPA_SAS_BESLEME")?;
+            let (tag, varlik) = larp_indir::sas_sec(&v)
+                .ok_or_else(|| t!("SAS-CNF sürümünde zip paketi bulunamadı.", "No zip package in SAS-CNF release."))?;
+            if let Some(i) = larp_indir::sas_hazir_aday(&adaylar, &tag) {
+                if let Some(a) = adaylar.get(i).cloned() {
+                    return Ok((a.yol.clone(), tag, Some(a)));
+                }
+            }
+            let mut son = Instant::now();
+            let zip = indir::indir(&varlik, &indir::indirme_dir(), |al, top| {
+                if son.elapsed() < Duration::from_millis(120) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                let tag = tag.clone();
+                ana(&z2, move |ui| {
+                    let o = if top > 0 { al as f32 / top as f32 } else { 0.0 };
+                    ui.set_kurulum_ilerleme(o);
+                    ui.set_kurulum_ilerleme_metin(t!(
+                        "SAS-CNF {tag} indiriliyor · {} / {} · %{:.0}",
+                        "Downloading SAS-CNF {tag} · {} / {} · {:.0}%",
+                        sistem::gb(al), sistem::gb(top), o * 100.0
+                    ).into());
+                });
+            }, || iptal.load(Ordering::Relaxed))?;
+            ana(&z2, |ui| ui.set_kurulum_ilerleme_metin(t!("Doğrulandı, açılıyor…", "Verified, unpacking…").into()));
+            let kok = format!("SAS-CNF-{tag}");
+            let mut hedef = larp_indir::yeni_klasor_ad(&ust, &kok);
+            if std::fs::create_dir_all(&hedef).is_err() {
+                hedef = larp_indir::yeni_klasor_ad(&larp_indir::yedek_ust(), &kok);
+            }
+            let r = larp_indir::sas_ac(&zip, &hedef, &tag);
+            let _ = std::fs::remove_file(&zip);
+            r?;
+            Ok((hedef, tag, None))
+        })();
+        ana(&z, move |ui| {
+            let d = durum();
+            d.borrow_mut().indiriyor = false;
+            ui.set_kurulum_indiriyor(false);
+            match sonuc {
+                Ok((dir, tag, Some(hazir_aday))) => {
+                    ui.set_kurulum(0);
+                    if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) == Some(dir) && !hazir_aday.zip {
+                        ui.set_bildirim(t!("SAS-CNF {tag} zaten kurulu ve seçili.", "SAS-CNF {tag} is already installed and selected.").into());
+                    } else {
+                        aday_kur(&ui, hazir_aday);
+                    }
+                }
+                Ok((dir, tag, None)) => {
+                    let yeni_p = Paket::ac(&dir);
+                    if let (Some(np), Some(oyun)) = (&yeni_p, &eski_oyun) {
+                        if !np.oyun_var() {
+                            let _ = np.oyun_yaz(oyun);
+                        }
+                    }
+                    if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
+                        let _ = larp::ayar_tasi(&ed, np);
+                        let _ = larp::eklenti_tasi(&ed, np, true);
+                    }
+                    let mut dd = d.borrow_mut();
+                    dd.ayar.larp = Some(dir.clone());
+                    dd.ayar.larp_sabit = None;
+                    dd.ayar.yaz();
+                    dd.paket = yeni_p;
+                    dd.tus = tus::oku(&dir);
+                    paket_yaz(&ui, &dd);
+                    ui.set_larp_yeni("".into());
+                    let sonraki = eksik_adim(&dd);
+                    drop(dd);
+                    kurulum_ac(&ui, if sonraki == 0 { 3 } else { sonraki });
+                    ui.set_kurulum_bilgi(t!("SAS-CNF {tag} kuruldu: {}", "SAS-CNF {tag} installed: {}", kisalt(&dir)).into());
+                    ui.set_bildirim(t!(
+                        "SAS-CNF {tag} hazır (telefon YouTube/TikTok/DuckDuckGo + hava durumu yaması dahil).",
+                        "SAS-CNF {tag} ready (includes in-game phone YouTube/TikTok/DuckDuckGo + weather fix)."
+                    ).into());
+                    kontrol_baslat(&ui);
+                }
+                Err(e) => {
+                    ui.set_kurulum_hata(true);
+                    ui.set_kurulum_bilgi(e.into());
+                }
+            }
+        });
+    });
 }
 
 /// Resmi larp / larp-amd paketini indirip geçer. `secim` yoksa en yeni sürüm (sabit sürüm kalkar); varsa elle
@@ -3783,6 +3982,7 @@ fn main() -> Result<(), slint::PlatformError> {
         yeni,
         yetiskin_hal: std::collections::HashMap::new(),
         derleme_tepe: 0,
+        derleme_bildirildi: false,
         adaylar: Vec::new(),
         kayit_yollar: Vec::new(),
         hazir_liste: Vec::new(),
@@ -3807,7 +4007,9 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let acik_bas = larp_acik();
     let rpc_bas = d.borrow().ayar.discord_rpc;
+    let oto_larp_bas = d.borrow().ayar.oto_larp_gunc;
     ui.set_discord_rpc(rpc_bas);
+    ui.set_oto_larp_gunc(oto_larp_bas);
     ui.set_oyun_acik(acik_bas);
     discord_rpc::guncelle(acik_bas, rpc_bas);
     ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
@@ -4625,7 +4827,9 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.ingilizce = Some(en);
         dd.ayar.yaz();
         // Rust'tan gelen metinleri yeni dilde yeniden yaz
-        dd.son_oturum = (usize::MAX, 0);
+        dd.derleme_tepe = 0;
+    dd.derleme_bildirildi = false;
+    dd.son_oturum = (usize::MAX, 0);
         paket_yaz(&ui, &dd);
         oturum_yaz(&ui, &mut dd);
         yama_yenile(&ui, &dd);
@@ -4652,6 +4856,24 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         ui.set_discord_rpc(yeni);
         discord_rpc::guncelle(acik, yeni);
+    });
+    bagla!(on_oto_larp_gunc_degistir, |ui| {
+        let d = durum();
+        let yeni = {
+            let mut dd = d.borrow_mut();
+            dd.ayar.oto_larp_gunc = !dd.ayar.oto_larp_gunc;
+            if !dd.ayar.oto_larp_gunc {
+                dd.oto_larp = false;
+            }
+            dd.ayar.yaz();
+            dd.ayar.oto_larp_gunc
+        };
+        ui.set_oto_larp_gunc(yeni);
+        ui.set_bildirim(if yeni {
+            t!("Otomatik larp güncellemesi açıldı.", "Automatic larp updates turned on.")
+        } else {
+            t!("Otomatik larp güncellemesi kapatıldı. İstediğinde Sistem → Güncelle ile kendin geçersin.", "Automatic larp updates turned off. Update anytime from System → Update.")
+        }.into());
     });
     bagla!(on_tema_degistir, |ui| {
         let d = durum();

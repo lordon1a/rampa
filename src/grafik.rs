@@ -49,15 +49,15 @@ pub struct Onayar {
 }
 
 pub const ONAYAR: [Onayar; 5] = [
-    Onayar { ad: "Patates", ad_en: "Potato", ozet: "En düşük her şey. Zayıf kart, 4 GB kart belleği ya da 12 GB RAM için.",
-             ozet_en: "Everything lowest. For weak cards, 4 GB of graphics memory or 12 GB of RAM.",
-             kalite: "low", mod_: "ultra performance", doku: "2 levels down", agirlik: 1.0 },
-    Onayar { ad: "Performans", ad_en: "Performance", ozet: "Akıcılık önce. 6-8 GB kart ya da 16 GB RAM için doğru seçim.",
-             ozet_en: "Smoothness first. The right pick for 6-8 GB cards or 16 GB of RAM.",
+    Onayar { ad: "Patates", ad_en: "Potato", ozet: "En yüksek FPS, titreşmesiz. Zayıf kart, 4-6 GB VRAM ya da 12-16 GB RAM için.",
+             ozet_en: "Maximum FPS without flicker. For weak GPUs, 4-6 GB VRAM or 12-16 GB RAM.",
+             kalite: "low", mod_: "ultra performance", doku: "1 level down", agirlik: 1.0 },
+    Onayar { ad: "Performans", ad_en: "Performance", ozet: "Akıcılık önce, shader ve dokular net. 6-8 GB kart ya da 16 GB RAM için doğru seçim.",
+             ozet_en: "Smoothness first, sharp textures & no shader flicker. Ideal for 6-8 GB GPUs or 16 GB RAM.",
              kalite: "low", mod_: "performance", doku: "1 level down", agirlik: 0.9 },
-    Onayar { ad: "Dengeli", ad_en: "Balanced", ozet: "Görüntü ve akıcılık arası. 10 GB kart ve 32 GB RAM.",
-             ozet_en: "Between looks and smoothness. 10 GB cards and 32 GB of RAM.",
-             kalite: "medium", mod_: "balanced", doku: "1 level down", agirlik: 0.78 },
+    Onayar { ad: "Dengeli", ad_en: "Balanced", ozet: "Görüntü ve akıcılık arası. 8-10 GB kart ve 16-32 GB RAM.",
+             ozet_en: "Between looks and smoothness. 8-10 GB GPUs and 16-32 GB RAM.",
+             kalite: "medium", mod_: "balanced", doku: "full", agirlik: 0.78 },
     Onayar { ad: "Kalite", ad_en: "Quality", ozet: "Daha net, daha uzak görüş. 12 GB güçlü kart ve 32 GB RAM.",
              ozet_en: "Sharper, farther view. A strong 12 GB card and 32 GB of RAM.",
              kalite: "high", mod_: "quality", doku: "full", agirlik: 0.64 },
@@ -66,22 +66,29 @@ pub const ONAYAR: [Onayar; 5] = [
              kalite: "ultra", mod_: "quality", doku: "full", agirlik: 0.5 },
 ];
 
-/// "low … ultra" alan kalite anahtarları ([untested] bölümü; larp etkilerini "denenmemiş" diye işaretler).
-const KALITE_ANAHTARLARI: &[&str] = &[
-    "directional_shadow_quality", "global_illumination_quality", "lighting_quality", "local_shadow_quality",
-    "mirror_quality", "particle_quality", "reflection_quality", "subsurface_scatter_quality", "tessellation",
-    "texture_quality", "volumetrics_quality", "water_quality", "alpha_transmission", "bvh_quality", "decal_quality",
-    "deepsurface_quality", "fur_display_quality", "hair_gpu_memory_budget", "hair_simulation_quality",
-    "texture_streaming_quality", "ped_max_texture_quality", "ped_prop_max_texture_quality", "pom_quality",
-    "rt_directional_shadows", "rt_local_shadows", "shadow_alpha_shadow_quality", "shadow_grass_shadows",
-    "shadow_soft_shadows", "tree_quality", "imposter_quality", "vehicle_max_texture_quality",
+/// Güvenli FPS anahtarları: low/medium'a alınınca shader titremesi ya da yol/kıyafet bulanıklığı yapmaz.
+const KALITE_GUVENLI: &[&str] = &[
+    "directional_shadow_quality", "local_shadow_quality", "mirror_quality", "particle_quality",
+    "tessellation", "volumetrics_quality", "water_quality", "decal_quality", "fur_display_quality",
+    "hair_gpu_memory_budget", "hair_simulation_quality", "shadow_alpha_shadow_quality",
+    "shadow_grass_shadows", "shadow_soft_shadows", "tree_quality", "imposter_quality",
     "volumetrics_lighting_quality", "water_lighting_quality", "water_simulation_quality",
-    "water_surface_wave_sim_quality", "water_tessellation_quality", "weapon_max_texture_quality", "timecycle_quality",
+    "water_surface_wave_sim_quality", "water_tessellation_quality",
+];
+
+/// Hassas RT/GI/BVH, kumaş/yüzey shader ve doku akışı anahtarları: `low` yapılınca gölge/gömlek
+/// titremesi (flickering) ve sürüşte yol dokusu bulanıklığı yapar (Gimzzy V4 `rt_directional_shadows = low`'u
+/// reddeder). Patates/Performans/Dengeli'de oyunun kendi titremesiz varsayılanında (`default`) tutulur.
+const KALITE_HASSAS: &[&str] = &[
+    "rt_directional_shadows", "rt_local_shadows", "bvh_quality", "global_illumination_quality",
+    "lighting_quality", "reflection_quality", "alpha_transmission", "subsurface_scatter_quality",
+    "deepsurface_quality", "pom_quality", "timecycle_quality", "texture_quality",
+    "texture_streaming_quality", "ped_max_texture_quality", "ped_prop_max_texture_quality",
+    "vehicle_max_texture_quality", "weapon_max_texture_quality",
 ];
 
 /// Hazır ayarın yazdığı tüm anahtarlar: (bölüm, anahtar, değer). Karta ve kartın belleğine göre uyarlanır:
-/// ölçekleyici/kare üretici kart türüne göre; bellek 6 GB'tan azsa dokular iki, 8 GB'tan azsa en az bir
-/// seviye düşük (kart belleği dolunca oyun takılır). `vram_gb` 0 = bilinmiyor.
+/// bellek 5.5 GB'tan azsa dokular iki, 7.5 GB'tan azsa en az bir seviye düşük. `vram_gb` 0 = bilinmiyor.
 pub fn onayar_degerleri(i: usize, _kart: Kart, vram_gb: f32) -> Vec<(&'static str, &'static str, String)> {
     let o = &ONAYAR[i];
     let doku = match vram_gb {
@@ -89,9 +96,13 @@ pub fn onayar_degerleri(i: usize, _kart: Kart, vram_gb: f32) -> Vec<(&'static st
         g if g > 0.0 && g < 7.5 && o.doku == "full" => "1 level down",
         _ => o.doku,
     };
+    let hassas = if i < 3 { "default" } else { o.kalite };
     let mut v: Vec<(&str, &str, String)> = vec![("picture", "upscaler_mode", o.mod_.into()), ("picture", "texture_detail", doku.into())];
-    for k in KALITE_ANAHTARLARI {
+    for k in KALITE_GUVENLI {
         v.push(("untested", k, o.kalite.into()));
+    }
+    for k in KALITE_HASSAS {
+        v.push(("untested", k, hassas.into()));
     }
     for k in ESKI_ELLE {
         v.push(("untested", k, "default".into()));
@@ -721,6 +732,28 @@ mod test {
         assert!(klasik_mi(&f));
         assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none(), "Klasik hiçbir hazır ayara benzemez");
         assert_eq!(deger(&f, "frame_generation"), "default");
+    }
+
+    #[test]
+    fn patates_titreme_yapan_ayarlari_low_yapmaz() {
+        let f = gecici("titreme");
+        // Eski bozuk Patates presetinden gelen low değerler temizlenir
+        fs::write(&f, "[untested]\r\nrt_directional_shadows = low\r\nbvh_quality = low\r\ntexture_streaming_quality = low\r\n").unwrap();
+        onayar_yaz(&f, 0, Kart::Diger, 8.0).unwrap();
+        assert_eq!(deger(&f, "rt_directional_shadows"), "default");
+        assert_eq!(deger(&f, "bvh_quality"), "default");
+        assert_eq!(deger(&f, "global_illumination_quality"), "default");
+        assert_eq!(deger(&f, "alpha_transmission"), "default");
+        assert_eq!(deger(&f, "texture_streaming_quality"), "default");
+        assert_eq!(deger(&f, "ped_max_texture_quality"), "default");
+        // Güvenli FPS anahtarları low olur
+        assert_eq!(deger(&f, "volumetrics_quality"), "low");
+        assert_eq!(deger(&f, "water_simulation_quality"), "low");
+        assert_eq!(deger(&f, "tree_quality"), "low");
+        // Kalite/Ultra hassas anahtarları da yükseltebilir
+        onayar_yaz(&f, 3, Kart::RtxYeni, 12.0).unwrap();
+        assert_eq!(deger(&f, "rt_directional_shadows"), "high");
+        let _ = fs::remove_dir_all(f.parent().unwrap());
     }
 
     #[test]
