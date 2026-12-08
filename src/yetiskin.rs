@@ -332,14 +332,160 @@ pub fn arsiv(oyun: &Path) -> Option<PathBuf> {
     fs::read_dir(oyun).ok()?.flatten().map(|e| e.path().join("packs.rpf")).find(|p| p.is_file())
 }
 
-fn yaz_ac(arsiv: &Path) -> Result<fs::File, String> {
-    fs::OpenOptions::new().read(true).write(true).open(arsiv).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32) {
-            t!("packs.rpf kullanımda: oyunu kapatıp tekrar dene.", "packs.rpf is in use: close the game and try again.")
-        } else {
-            e.to_string()
+/// Windows Restart Manager (`rstrtmgr.dll`) ile dosyayı kilitli tutan programların adlarını bulur.
+#[cfg(windows)]
+fn kilitleyen_programlar(yol: &Path) -> Vec<String> {
+    use core::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct RmUniqueProcess {
+        pid: u32,
+        start_lo: u32,
+        start_hi: u32,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct RmProcessInfo {
+        process: RmUniqueProcess,
+        app_name: [u16; 256],
+        service_short_name: [u16; 64],
+        app_type: u32,
+        app_status: u32,
+        ts_session_id: u32,
+        restartable: i32,
+    }
+    impl Default for RmProcessInfo {
+        fn default() -> Self {
+            Self {
+                process: RmUniqueProcess::default(),
+                app_name: [0; 256],
+                service_short_name: [0; 64],
+                app_type: 0,
+                app_status: 0,
+                ts_session_id: 0,
+                restartable: 0,
+            }
         }
-    })
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryA(ad: *const u8) -> isize;
+        fn GetProcAddress(m: isize, ad: *const u8) -> *const c_void;
+    }
+
+    type FnStart = extern "system" fn(*mut u32, u32, *mut u16) -> u32;
+    type FnReg = extern "system" fn(u32, u32, *const *const u16, u32, *const c_void, u32, *const *const u16) -> u32;
+    type FnList = extern "system" fn(u32, *mut u32, *mut u32, *mut RmProcessInfo, *mut u32) -> u32;
+    type FnEnd = extern "system" fn(u32) -> u32;
+
+    let (start, reg, list, end) = unsafe {
+        let m = LoadLibraryA(b"rstrtmgr.dll\0".as_ptr());
+        if m == 0 {
+            return Vec::new();
+        }
+        let s = GetProcAddress(m, b"RmStartSession\0".as_ptr());
+        let r = GetProcAddress(m, b"RmRegisterResources\0".as_ptr());
+        let l = GetProcAddress(m, b"RmGetList\0".as_ptr());
+        let e = GetProcAddress(m, b"RmEndSession\0".as_ptr());
+        if s.is_null() || r.is_null() || l.is_null() || e.is_null() {
+            return Vec::new();
+        }
+        (
+            std::mem::transmute::<*const c_void, FnStart>(s),
+            std::mem::transmute::<*const c_void, FnReg>(r),
+            std::mem::transmute::<*const c_void, FnList>(l),
+            std::mem::transmute::<*const c_void, FnEnd>(e),
+        )
+    };
+
+    let mut oturum = 0u32;
+    let mut anahtar = [0u16; 33];
+    if start(&mut oturum, 0, anahtar.as_mut_ptr()) != 0 {
+        return Vec::new();
+    }
+
+    let mut sonuc = Vec::new();
+    let yol_w: Vec<u16> = yol.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let ptr = yol_w.as_ptr();
+    if reg(oturum, 1, &ptr, 0, std::ptr::null(), 0, std::ptr::null()) == 0 {
+        let mut gereken = 0u32;
+        let mut sayi = 0u32;
+        let mut sebep = 0u32;
+        let kod = list(oturum, &mut gereken, &mut sayi, std::ptr::null_mut(), &mut sebep);
+        if kod == 234 && gereken > 0 {
+            let mut bilgi = vec![RmProcessInfo::default(); gereken as usize];
+            sayi = gereken;
+            if list(oturum, &mut gereken, &mut sayi, bilgi.as_mut_ptr(), &mut sebep) == 0 {
+                for b in &bilgi[..sayi as usize] {
+                    let len = b.app_name.iter().position(|&c| c == 0).unwrap_or(b.app_name.len());
+                    let ad = String::from_utf16_lossy(&b.app_name[..len]).trim().to_string();
+                    if !ad.is_empty() && !sonuc.contains(&ad) {
+                        sonuc.push(ad);
+                    }
+                }
+            }
+        }
+    }
+    end(oturum);
+    sonuc
+}
+
+#[cfg(not(windows))]
+fn kilitleyen_programlar(_yol: &Path) -> Vec<String> {
+    Vec::new()
+}
+
+fn yaz_ac(arsiv: &Path) -> Result<fs::File, String> {
+    // Torrent / Xbox dump dosyaları sık sık salt okunur (Read-Only) gelir: yazmadan önce temizle.
+    if let Ok(md) = fs::metadata(arsiv) {
+        let mut p = md.permissions();
+        if p.readonly() {
+            p.set_readonly(false);
+            let _ = fs::set_permissions(arsiv, p);
+        }
+    }
+    // Kısa antivirüs / dizinleyici kilitlerini aşmak için birkaç kez dene
+    let mut son_hata = None;
+    for deneme in 0..4 {
+        match fs::OpenOptions::new().read(true).write(true).open(arsiv) {
+            Ok(f) => return Ok(f),
+            Err(e) => {
+                let kilitli = matches!(e.raw_os_error(), Some(32) | Some(33));
+                son_hata = Some(e);
+                if kilitli && deneme < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    let e = son_hata.expect("en az bir deneme");
+    if matches!(e.raw_os_error(), Some(32) | Some(33)) {
+        let tutan = kilitleyen_programlar(arsiv);
+        if !tutan.is_empty() {
+            let liste = tutan.join(", ");
+            return Err(t!(
+                "packs.rpf şu program tarafından kullanılıyor ({}): kapatıp tekrar dene.",
+                "packs.rpf is locked by ({}): close it and try again.",
+                liste
+            ));
+        }
+        return Err(t!(
+            "packs.rpf başka bir program tarafından kilitli (oyun, torrent istemcisi veya antivirüs). Kapatıp tekrar dene.",
+            "packs.rpf is locked by another app (the game, a torrent client, or antivirus). Close it and try again."
+        ));
+    }
+    if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(5) {
+        return Err(t!(
+            "packs.rpf yazma izni reddedildi: dosya salt okunur ya da klasör yönetici izni istiyor. Rampa'yı yönetici olarak çalıştırıp tekrar dene.",
+            "Write permission denied on packs.rpf: the file is read-only or the folder requires Administrator rights. Run Rampa as Administrator and try again."
+        ));
+    }
+    Err(e.to_string())
 }
 
 pub fn hal(y: Yama, arsiv: &Path) -> Hal {
@@ -574,5 +720,35 @@ mod test {
             eprintln!("{y:?} kaldır: {:?}", kaldir(y, &kopya));
             assert_eq!(hal(y, &kopya), Hal::Stok, "{y:?} aslına döndü");
         }
+    }
+
+    #[test]
+    fn yaz_ac_salt_okunur_ve_kilit_tani() {
+        let d = std::env::temp_dir().join(format!("rampa-yetiskin-lock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("packs.rpf");
+        fs::write(&p, b"TEST_RPF").unwrap();
+
+        // 1. Salt okunur (Read-Only) bayrağı varsa yaz_ac otomatik kaldırıp açar
+        let mut perm = fs::metadata(&p).unwrap().permissions();
+        perm.set_readonly(true);
+        fs::set_permissions(&p, perm).unwrap();
+        assert!(fs::OpenOptions::new().read(true).write(true).open(&p).is_err());
+        let f = yaz_ac(&p).expect("salt okunur packs.rpf otomatik acilmali");
+        drop(f);
+        assert!(!fs::metadata(&p).unwrap().permissions().readonly());
+
+        // 2. Gerçek dosya kilidinde (os error 32) anlamlı hata döner
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _kilit = fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+            let err = yaz_ac(&p).expect_err("kilitli dosya reddedilmeli");
+            assert!(err.contains("packs.rpf"), "hata mesaji: {err}");
+            assert!(!err.contains("yönetici"), "kilit hatasi izin hatasiyla karismaz: {err}");
+        }
+
+        let _ = fs::remove_dir_all(&d);
     }
 }

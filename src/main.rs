@@ -554,7 +554,9 @@ fn yetiskin_kartlar(d: &Durum) -> Vec<ToplulukMod> {
 fn yetiskin_isle(ui: &AppWindow, y: yetiskin::Yama, kur: bool) {
     let d = durum();
     let mut dd = d.borrow_mut();
-    if dd.mod_suruyor.contains_key(y.id()) {
+    if dd.mod_suruyor.contains_key(y.id())
+        || yetiskin::HEPSI.iter().any(|o| dd.mod_suruyor.contains_key(o.id()))
+    {
         return;
     }
     let hata = if larp_acik() {

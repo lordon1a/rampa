@@ -1,5 +1,15 @@
 # Rampa — STATUS
 
+## v0.6.12 (08.12) — +18 yamaları (`packs.rpf`) salt okunur & kilit düzeltmesi (Discord `ALFA` bildirimi)
+- **`packs.rpf` yanlış "kullanımda" hatası düzeltildi (`src/yetiskin.rs`, `src/main.rs`)**:
+  - Kök sebep: `yaz_ac()` hem `PermissionDenied` (`os 5` — salt okunur dosya/izin) hem de `os 32` (dosya kilidi) hatalarının tümünü `"packs.rpf kullanımda: oyunu kapatıp tekrar dene."` diye gösteriyordu. Torrent / Xbox dump'larından çıkan `packs.rpf` sık sık **salt okunur (`Read-Only`)** geldiği için oyun kapalı olsa bile Mandy/Lucia kurulumu sürekli bu hatada takılıyordu.
+  - Düzeltme:
+    1. `yaz_ac()` yazmadan önce `packs.rpf` üzerindeki salt okunur bayrağını otomatik kaldırır.
+    2. Geçici antivirüs/dizinleyici kilitleri için kısa yeniden deneme (4×250 ms) yapar.
+    3. Dosyayı gerçekten başka bir uygulama kilitliyorsa (`os 32`/`33`), Windows Restart Manager (`rstrtmgr.dll`) ile kilitleyen programın adını (ör. `qBittorrent`, `larp.exe`) doğrudan bildirir; gerçek yazma izni hatasında (`os 5`) yönetici/klasör izni uyarısı verir.
+    4. `yetiskin_isle` aynı anda hem Mandy hem Lucia'nın `packs.rpf`'e paralel yazmaya çalışmasını engeller.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 113/113 geçti (`yaz_ac_salt_okunur_ve_kilit_tani` dahil); yayında `lordon1a/rampa-surumler` `v0.6.12`, imzalı, sha256 `64efa77a…` indirilenle birebir aynı.
+
 ## v0.6.11 (08.12) — İşlemci/RAM/GPU donanım puanlama düzeltmesi (Discord `Birlo` bildirimi)
 - **Doğru işlemci puanlaması (`src/tahmin.rs`)**:
   - Kök sebep: eski `islemci_carpani` yalnızca iş parçacığı sayısına bakıyordu (`(n/20)^0.45 * 1.15`). BIOS'ta X3D Turbo / SMT kapalı bir `Ryzen 7 7800X3D` (8T) `ORTA` çıkıyordu; 16T'de bile `7800X3D`/`9800X3D` yalnız `İYİ` olup 2018 model `Ryzen 7 2700X` ile aynı puanı alıyordu; 3 haneli Intel `Core Ultra` (`285K`, `155H`) modelleri hiç tanınmıyordu.
