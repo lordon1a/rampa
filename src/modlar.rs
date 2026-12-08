@@ -253,6 +253,22 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Menüsü End ile açılır (Gimzzy paketinde Gimzzy'nin seçtiği F7). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken End → XeMFG standalone → 2x–6x. Türkçe Yama ile uyumludur; OptiScaler veya HelixSR FG ile aynı anda çalışmaz.",
         uyari_en: "Its menu opens with End (F7 on Gimzzy, Gimzzy's own pick). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then End → XeMFG standalone → 2x–6x. Compatible with the Turkish Patch; does not work alongside OptiScaler or HelixSR FG.",
     },
+    ModTanim {
+        id: "eziogg_xemfg",
+        ad: "XeMFG + OptiScaler (eziogg)",
+        yazar: "eziogg (OptiScaler + XeSS 3)",
+        repo: "eziogg/XeMFG-on-larp",
+        besleme_env: "RAMPA_MOD_EZIOGG_BESLEME",
+        lisans: "Topluluk",
+        tus: "Insert / F8",
+        kategori: 3,
+        renk_hex: "#7c5cff",
+        yer: Yer::BinDir,
+        aciklama_tr: "OptiScaler + XeSS 3 çoklu kare üretimi (2x–6x, 120 FPS odaklı) tek pakette hazır ayarlı. Insert OptiScaler, F8 MFG Unlocker menüsünü açar.",
+        aciklama_en: "Pre-tuned OptiScaler + XeSS 3 multi-frame generation (2x–6x, 120 FPS tuned) bundle. Insert opens OptiScaler, F8 opens MFG Unlocker.",
+        uyari_tr: "Oyunda kendi FG'ni kapat, Reflex Boost aç. Türkçe Yama ile uyumludur; OptiScaler, XeSS MFG Unlocker, HelixSR FG veya Menyoo DX12 ile aynı anda kurulmaz.",
+        uyari_en: "Turn in-game FG off and Reflex Boost on. Compatible with the Turkish Patch; cannot be installed alongside OptiScaler, XeSS MFG Unlocker, HelixSR FG or Menyoo DX12.",
+    },
 ];
 
 pub const XESS_REPO: &str = "intel/xess";
@@ -453,6 +469,7 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "optiscaler" => &["OptiScaler.ini", "fakenvapi.ini"],
         "truekeys" => &["truekeys.ini"],
         "xemfg" => &["RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
+        "eziogg_xemfg" => &["OptiScaler.ini", "RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -552,12 +569,12 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         );
     } else if t.id == "xemfg" && optiscaler_aktif(&h.bin_dir) {
         cakisma = xemfg_optiscaler_uyarisi();
-    } else if t.id == "optiscaler" && xemfg_aktif(&h.bin_dir) {
+    } else if matches!(t.id, "optiscaler" | "eziogg_xemfg") && xemfg_aktif(&h.bin_dir) {
         cakisma = t!(
-            "XeSS MFG Unlocker kurulu: OptiScaler varken XeMFG standalone çalışmaz ve menüsü açılmaz. OptiScaler için önce XeSS MFG Unlocker'ı kapat ya da kaldır.",
-            "XeSS MFG Unlocker is installed: with OptiScaler present, XeMFG standalone does not run and its menu does not open. Turn XeSS MFG Unlocker off or remove it before installing OptiScaler."
+            "XeSS MFG Unlocker kurulu: ikisi aynı anda çalışmaz. Önce XeSS MFG Unlocker'ı kapat ya da kaldır.",
+            "XeSS MFG Unlocker is installed: the two cannot run together. Turn XeSS MFG Unlocker off or remove it first."
         );
-    } else if matches!(t.id, "menyoo" | "optiscaler") {
+    } else if matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg") {
         if crate::helix::durum(&h.bin_dir).kurulu {
             cakisma = t!(
                 "HelixSR FG kurulu (aynı dxgi.dll slotunu kullanır). Önce HelixSR FG'yi kaldır.",
@@ -703,7 +720,7 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
         fs::write(&iz_p, json).map_err(|e| e.to_string())?;
         return Ok(());
     }
-    if acik && matches!(t.id, "menyoo" | "optiscaler") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
+    if acik && matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
         return Err(t!(
             "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG, Menyoo veya OptiScaler) var. Önce onu kaldır.",
             "Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first."
@@ -936,6 +953,10 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.starts_with("mfgunlocker") && n.ends_with(".zip")
         }),
+        "eziogg_xemfg" => s.assets.iter().find(|v| {
+            let n = v.name.to_ascii_lowercase();
+            n.ends_with(".7z") || n.ends_with(".zip")
+        }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
 }
@@ -1056,6 +1077,10 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
             } else {
                 None
             }
+        }
+        "eziogg_xemfg" => {
+            let rel = norm.strip_prefix("bin/")?;
+            guvenli_yol(rel)
         }
         _ => None,
     }
@@ -2193,6 +2218,55 @@ mod test {
         assert!(!oto_guncellenir_mi(tk, &pasif, "v0.1.6"), "pasif mod kendiliğinden açılmaz");
         let cakisan = ModDurum { cakisma: "çakışma".into(), ..baz };
         assert!(!oto_guncellenir_mi(tk, &cakisan, "v0.1.6"), "çakışan mod güncellenmez");
+    }
+
+    #[test]
+    fn eziogg_xemfg_kur_ac_kapa_cakisma_ve_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-eziogg-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let et = bul("eziogg_xemfg").unwrap();
+        let surum = Surum {
+            tag_name: "XeMFG".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![Varlik { name: "bin.7z".into(), browser_download_url: "https://x/bin.7z".into(), size: 100, digest: None }],
+        };
+        assert_eq!(varlik(et, &surum).unwrap().name, "bin.7z");
+
+        let zp = d.join("bin.zip");
+        sahte_zip(
+            &zp,
+            &[
+                ("bin/dxgi.dll", b"MZ_OPTI"),
+                ("bin/winmm.dll", b"MZ_MFG"),
+                ("bin/OptiScaler.ini", b"[FrameGen]\r\nFGOutput = XeFG\r\n"),
+                ("bin/RTXMFG-Universal.json", b"{\"reflexFrameLimitFps\":120}"),
+                ("bin/RTXMFG-XeSS/libxess_fg.dll", b"MZ_XESS"),
+            ],
+        );
+        kur(et, &zp, &h, "XeMFG").unwrap();
+        assert!(durum(et, &h).kurulu && !durum(et, &h).pasif);
+        assert!(h.bin_dir.join("dxgi.dll").is_file() && h.bin_dir.join("winmm.dll").is_file());
+        assert!(h.bin_dir.join("RTXMFG-XeSS").join("libxess_fg.dll").is_file());
+        ac_kapa(et, &h, false).unwrap();
+        assert!(durum(et, &h).pasif && !h.bin_dir.join("dxgi.dll").exists());
+        ac_kapa(et, &h, true).unwrap();
+        assert!(!durum(et, &h).pasif && h.bin_dir.join("dxgi.dll").is_file());
+        kaldir(et, &h).unwrap();
+        assert!(!durum(et, &h).kurulu && !h.bin_dir.join("dxgi.dll").exists() && !h.bin_dir.join("winmm.dll").exists());
+        // Başka dxgi.dll varsa çakışma verir
+        fs::write(h.bin_dir.join("dxgi.dll"), b"MZ_OTHER").unwrap();
+        assert!(!durum(et, &h).cakisma.is_empty());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

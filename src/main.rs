@@ -354,8 +354,8 @@ fn mod_simge(id: &str) -> &'static str {
         "worldsmith" => "M12 3 A9 9 0 1 0 12.01 3 M3 12 L21 12 M12 3 C8.5 7 8.5 17 12 21 M12 3 C15.5 7 15.5 17 12 21",
         // TrueKeys: klavye
         "truekeys" => "M3 7 L21 7 L21 17 L3 17 Z M7 11 L7.01 11 M11 11 L11.01 11 M15 11 L15.01 11 M18 11 L18.01 11 M8 14 L16 14",
-        // XeSS MFG Unlocker: çoklu kare katmanları
-        "xemfg" => "M4 8 L14 8 L14 18 L4 18 Z M8 5 L18 5 L18 15 M12 2 L22 2 L22 12",
+        // XeSS MFG Unlocker & eziogg paketi: çoklu kare katmanları
+        "xemfg" | "eziogg_xemfg" => "M4 8 L14 8 L14 18 L4 18 Z M8 5 L18 5 L18 15 M12 2 L22 2 L22 12",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -434,7 +434,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "delusionfix" => 5,
                 "worldsmith" => 8,
                 "truekeys" => 9,
-                "xemfg" => 10,
+                "xemfg" | "eziogg_xemfg" => 10,
                 _ => 0,
             },
             ad: t.ad.into(),

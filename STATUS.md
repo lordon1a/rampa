@@ -17,6 +17,12 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.24 (08.12) — `XeMFG + OptiScaler (eziogg)` ayrı mod kartı (120 FPS hazır ayarlı XeFG)
+- **Modlar Merkezi → Kare Üretimi (`src/modlar.rs`, `src/main.rs`)**:
+  - `eziogg/XeMFG-on-larp` (`bin.7z`, SHA-256 doğrulamalı) ayrı tek tık mod olarak eklendi (`Insert` OptiScaler, `F8` MFG Unlocker; `FGInput=Upscaler`, `FGOutput=XeFG`, `InterpolationCount=5`, `reflexFrameLimitFps=120`).
+  - `v0.6.21` ile Türkçe yama `bin\mods\gta6-tr-yama.dll` altında olduğu için `eziogg`'un `bin\winmm.dll`'i Türkçe yamayla çakışmaz; OptiScaler / XeSS MFG Unlocker / Menyoo DX12 / HelixSR FG ile çakışma koruması var.
+- **Doğrulama**: `cargo test --profile hizli` → 128/128 geçti (`eziogg_xemfg_kur_ac_kapa_cakisma_ve_kaldir` dahil).
+
 ## v0.6.23 (08.12) — Otomatik mod güncelleme (`oto_mod_gunc`) + "Tümünü güncelle" düğmesi
 - **Otomatik mod güncelleme (`src/ayar.rs`, `src/modlar.rs`, `src/main.rs`, `ui/modlar.slint`, `ui/app.slint`)**:
   - `rampa.ini` içine `oto_mod_gunc = 1|0` (varsayılan açık) ve Modlar Merkezi üst çubuğuna **`Oto güncelle: Açık / Kapalı`** anahtarı ile **`Tümünü güncelle (N)`** düğmesi eklendi.
