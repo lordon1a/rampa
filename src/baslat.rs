@@ -101,7 +101,7 @@ pub fn secenek_yaz(paket_dir: &Path, anahtar: &str, deger: &str) -> std::io::Res
         }
         out.push_str(&format!("{anahtar} = {deger}\r\n"));
     }
-    fs::write(yol, out)
+    crate::grafik::guvenli_yaz(&yol, out)
 }
 
 /// Rampa'nın larp'a verdiği ortam değişkenleri (ekranda da gösterilir; testli).

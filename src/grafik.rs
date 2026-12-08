@@ -251,6 +251,50 @@ fn deger_bul(m: &str, anahtar: &str) -> Option<String> {
     })
 }
 
+/// Ayar dosyasını yazar. Torrent / zip'ten çıkan `settings.ini` ve `options.ini` sık sık salt okunur (Read-Only)
+/// gelir; Windows bunu "Erişim engellendi (os error 5)" diye bildirir. Önce salt okunur bayrağı kaldırılır,
+/// antivirüs/dizinleyici kilitleri için kısa yeniden deneme yapılır; yine olmazsa ne yapılacağı söylenir.
+pub fn guvenli_yaz(dosya: &Path, icerik: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let icerik = icerik.as_ref();
+    let mut son = None;
+    for deneme in 0..4 {
+        match fs::write(dosya, icerik) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let engel = e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32) | Some(33));
+                if !engel {
+                    return Err(e);
+                }
+                if let Ok(md) = fs::metadata(dosya) {
+                    let mut p = md.permissions();
+                    if p.readonly() {
+                        p.set_readonly(false);
+                        let _ = fs::set_permissions(dosya, p);
+                    }
+                }
+                son = Some(e);
+                if deneme < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            }
+        }
+    }
+    let e = son.expect("en az bir deneme");
+    let ad = dosya.file_name().map_or_else(String::new, |a| a.to_string_lossy().into_owned());
+    let ne = if matches!(e.raw_os_error(), Some(32) | Some(33)) {
+        t!(
+            "{ad} başka bir program tarafından kullanılıyor (oyun açık mı?). Oyunu kapatıp tekrar dene.",
+            "{ad} is in use by another program (is the game running?). Close the game and try again."
+        )
+    } else {
+        t!(
+            "{ad} yazılamadı: Windows izin vermiyor. Oyun klasörü korumalı olabilir (Windows Güvenliği → Kontrollü klasör erişimi: Rampa'ya izin ver) ya da klasör başka bir kullanıcıya ait; Rampa'yı yönetici olarak çalıştırmayı dene.",
+            "Could not write {ad}: Windows denied access. The game folder may be protected (Windows Security → Controlled folder access: allow Rampa) or owned by another user; try running Rampa as administrator."
+        )
+    };
+    Err(std::io::Error::new(e.kind(), ne))
+}
+
 /// Anahtarları yazar: varsa değeri değişir (yorumlar korunur), yoksa kendi bölümünün sonuna eklenir.
 /// İlk yazımda settings.ini.rampa-yedek alınır.
 pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
@@ -258,7 +302,7 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
     if !m.is_empty() {
         let yedek = dosya.with_extension("ini.rampa-yedek");
         if !yedek.exists() {
-            fs::write(&yedek, &m)?;
+            guvenli_yaz(&yedek, &m)?;
         }
     } else if let Some(d) = dosya.parent() {
         fs::create_dir_all(d)?;
@@ -309,7 +353,7 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
     }
     let mut out = satirlar.join(nl);
     out.push_str(nl);
-    fs::write(dosya, out)
+    guvenli_yaz(dosya, out)
 }
 
 /// Dosya hangi hazır ayara uyuyor (None = kullanıcının kendi ayarı).
@@ -371,7 +415,7 @@ fn satir_degerleri(m: &str) -> Vec<(String, String)> {
 /// açılışta taze olanı kendisi yazar.
 pub fn klasik_yaz(dosya: &Path, gimzzy_v4: bool) -> std::io::Result<()> {
     let Ok(m) = fs::read_to_string(dosya) else { return Ok(()) };
-    fs::write(dosya.with_extension("ini.klasik-oncesi"), &m)?;
+    guvenli_yaz(&dosya.with_extension("ini.klasik-oncesi"), &m)?;
     let anahtarlar = satir_degerleri(&m);
     let mut kv: Vec<(&str, &str, String)> =
         anahtarlar.iter().map(|(k, _)| ("picture", k.as_str(), taze_deger(k, gimzzy_v4).to_string())).collect();
@@ -885,6 +929,31 @@ frame_generation = 2x
 frame_generator = fsr
 ").unwrap();
         assert!(tutarlilik(&f, Kart::Rtx).is_empty(), "2x FSR doğru");
+    }
+
+    #[test]
+    fn salt_okunur_ayar_dosyasi_yazilir() {
+        // Discord 08.12: torrent/zip'ten gelen salt okunur settings.ini -> "Yazılamadı: Erişim engellendi (os error 5)"
+        let f = gecici("salt-okunur");
+        fs::write(&f, "[picture]
+upscaler = default
+").unwrap();
+        let mut p = fs::metadata(&f).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&f, p).unwrap();
+        assert!(fs::write(&f, "x").is_err(), "önkoşul: salt okunur dosya yazılamaz");
+        yaz(&f, &[("picture", "upscaler", "dlss".to_string())]).unwrap();
+        assert!(fs::read_to_string(&f).unwrap().contains("upscaler = dlss"));
+        assert!(f.with_extension("ini.rampa-yedek").exists());
+        // klasik_yaz salt okunur dosyada da çalışır, yedek `klasik-oncesi` yazılır
+        let mut p = fs::metadata(&f).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&f, p).unwrap();
+        klasik_yaz(&f, false).unwrap();
+        assert!(f.with_extension("ini.klasik-oncesi").exists());
+        // izin dışı bir hata (klasör yok) kendi hatasıyla döner, boşuna yeniden denenmez
+        let yok = f.with_file_name("yok-klasor").join("a.ini");
+        assert_eq!(guvenli_yaz(&yok, "x").unwrap_err().kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]

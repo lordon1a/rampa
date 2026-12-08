@@ -15,7 +15,13 @@
 - **M4 Arka plan kaydı:** Sistem Kontrolü'nde "Arka plan kaydı: Açık" satırı + opsiyonel Kapat/geri aç (HKCU, yönetici gerekmez). Game Bar paneline ve Oyun Modu'na dokunulmaz (Oyun Modu açık kalmalı).
 - **M5 NVIDIA Overlay:** yalnız bilgi satırı, düğme yok ("NVIDIA overlay açık · Anında Tekrar açıksa NVIDIA App'ten kapat"); NVIDIA Overlay.exe çalışıyorsa görünür.
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
-- Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.19** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına gitti). Rampa'yı aynı anda tek oturum kodlar.
+- Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
+
+## v0.6.19 (08.12) — Ayar yazarken "Erişim engellendi (os error 5)" (Discord ekran görüntüsü, Gimzzy ayar sayfası)
+- Belirti: Gimzzy ayar sayfasında Ölçekleyici/Kare üretimi değişince üstte "Yazılamadı: Erişim engellendi. (os error 5)".
+- Sebep (olası, kanıtsız): `settings.ini` / `options.ini` salt okunur geliyor (torrent/zip; v0.6.12'de `packs.rpf` ile aynı sınıf). Rampa düz `fs::write` yapıyordu. Oyuncunun dosya özelliklerine bakılmadı; klasör korumalı (Kontrollü klasör erişimi) ya da başka kullanıcıya ait olabilir.
+- Düzeltme (`src/grafik.rs` `guvenli_yaz`, `src/baslat.rs` `secenek_yaz`): izin hatasında salt okunur bayrağı kaldırır, 4×250 ms yeniden dener; yine olmazsa gerçek nedeni söyler (dosya kullanımda → oyunu kapat; izin yok → Kontrollü klasör erişimi / yönetici). `grafik::yaz`, yedek (`.rampa-yedek`, `.klasik-oncesi`) ve Gimzzy `options.ini` yazımı bunu kullanır.
+- Doğrulama: `cargo test --profile hizli` → 124/124 (yeni: `salt_okunur_ayar_dosyasi_yazilir`). Oyuncunun makinesinde denenmedi.
 
 ## v0.6.18 (08.12) — XeMFG menü tuşu End + OptiScaler çakışması + Türkçe yama OptiScaler'ı kendisi taşır (Discord `tt`, `TheShadyBabyTR`)
 - **XeMFG menüsü açılmıyordu (`src/modlar.rs`, `src/baslat.rs`, `src/main.rs`)**:
