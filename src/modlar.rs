@@ -269,6 +269,22 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Oyunda kendi FG'ni kapat, Reflex Boost aç. Türkçe Yama ile uyumludur; OptiScaler, XeSS MFG Unlocker, HelixSR FG veya Menyoo DX12 ile aynı anda kurulmaz.",
         uyari_en: "Turn in-game FG off and Reflex Boost on. Compatible with the Turkish Patch; cannot be installed alongside OptiScaler, XeSS MFG Unlocker, HelixSR FG or Menyoo DX12.",
     },
+    ModTanim {
+        id: "dlss5",
+        ad: "DLSS 5 Neural Rendering (OptiScaler F5)",
+        yazar: "janblade / OptiScaler F5-DLSSNR",
+        repo: "janblade/OptiScaler-F5-DLSSNR-Multipass",
+        besleme_env: "RAMPA_MOD_DLSS5_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "Insert",
+        kategori: 3,
+        renk_hex: "#a855f7",
+        yer: Yer::BinDir,
+        aciklama_tr: "Deneysel DLSS 5 Neural Rendering (çoklu geçiş + çekirdek seçimi + FG). Ölçekleyici üstüne nöral detay ve ışık katmanı ekler; Insert ile açılır.",
+        aciklama_en: "Experimental DLSS 5 Neural Rendering (multi-pass + kernel picker + FG). Adds a neural detail/lighting pass on top of the upscaler; opens with Insert.",
+        uyari_tr: "12–16 GB+ VRAM önerilir (8 GB kartta çökme yapabilir). Telif gereği nvngx_dlssnr.dll pakete dahil değildir; kurulum sonrası kendi nvngx_dlssnr.dll dosyanı bin\\ klasörüne koy. OptiScaler / HelixSR / eziogg / Menyoo DX12 ile aynı anda kurulmaz.",
+        uyari_en: "12–16 GB+ VRAM recommended (may crash on 8 GB cards). nvngx_dlssnr.dll is not bundled; place your own nvngx_dlssnr.dll in bin\\ after install. Cannot run alongside OptiScaler / HelixSR / eziogg / Menyoo DX12.",
+    },
 ];
 
 pub const XESS_REPO: &str = "intel/xess";
@@ -470,6 +486,7 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "truekeys" => &["truekeys.ini"],
         "xemfg" => &["RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
         "eziogg_xemfg" => &["OptiScaler.ini", "RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
+        "dlss5" => &["OptiScaler.ini", "fakenvapi.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -569,12 +586,12 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         );
     } else if t.id == "xemfg" && optiscaler_aktif(&h.bin_dir) {
         cakisma = xemfg_optiscaler_uyarisi();
-    } else if matches!(t.id, "optiscaler" | "eziogg_xemfg") && xemfg_aktif(&h.bin_dir) {
+    } else if matches!(t.id, "optiscaler" | "eziogg_xemfg" | "dlss5") && xemfg_aktif(&h.bin_dir) {
         cakisma = t!(
             "XeSS MFG Unlocker kurulu: ikisi aynı anda çalışmaz. Önce XeSS MFG Unlocker'ı kapat ya da kaldır.",
             "XeSS MFG Unlocker is installed: the two cannot run together. Turn XeSS MFG Unlocker off or remove it first."
         );
-    } else if matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg") {
+    } else if matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5") {
         if crate::helix::durum(&h.bin_dir).kurulu {
             cakisma = t!(
                 "HelixSR FG kurulu (aynı dxgi.dll slotunu kullanır). Önce HelixSR FG'yi kaldır.",
@@ -720,7 +737,7 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
         fs::write(&iz_p, json).map_err(|e| e.to_string())?;
         return Ok(());
     }
-    if acik && matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
+    if acik && matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
         return Err(t!(
             "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG, Menyoo veya OptiScaler) var. Önce onu kaldır.",
             "Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first."
@@ -957,6 +974,10 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".7z") || n.ends_with(".zip")
         }),
+        "dlss5" => s.assets.iter().find(|v| {
+            let n = v.name.to_ascii_lowercase();
+            (n.ends_with(".zip") || n.ends_with(".7z")) && n.contains("optiscaler") && !n.contains("optional")
+        }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
 }
@@ -1081,6 +1102,41 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
         "eziogg_xemfg" => {
             let rel = norm.strip_prefix("bin/")?;
             guvenli_yol(rel)
+        }
+        "dlss5" => {
+            let r = guvenli_yol(&norm)?;
+            let lc = r.to_ascii_lowercase();
+            // D3D12_OptiScaler/ ve Vulkan DLL'lerini atla (larp'ın D3D12Core'una dokunmaz)
+            if lc.contains("d3d12_optiscaler/") || lc.ends_with("_vk.dll") || lc.ends_with(".bat") || lc.ends_with(".sh") || lc.ends_with(".md") {
+                return None;
+            }
+            if let Some(pos) = lc.find("optiscaler/") {
+                let alt = &r[pos..];
+                return guvenli_yol(alt);
+            }
+            let dosya = r.rsplit('/').next().unwrap_or(&r);
+            let dlc = dosya.to_ascii_lowercase();
+            if dlc == "optiscaler.dll" {
+                Some("dxgi.dll".into())
+            } else if matches!(
+                dlc.as_str(),
+                "optiscaler.ini"
+                    | "fakenvapi.ini"
+                    | "fakenvapi.dll"
+                    | "nvngx.dll_dlssnr.dll"
+                    | "f5low.dll"
+                    | "amd_fidelityfx_dx12.dll"
+                    | "amd_fidelityfx_framegeneration_dx12.dll"
+                    | "amd_fidelityfx_upscaler_dx12.dll"
+                    | "dlssg_to_fsr3_amd_is_better.dll"
+                    | "libxell.dll"
+                    | "libxess.dll"
+                    | "libxess_fg.dll"
+            ) {
+                Some(dosya.to_string())
+            } else {
+                None
+            }
         }
         _ => None,
     }
@@ -1276,7 +1332,7 @@ fn dosya_geciciye_yaz(
     if pe {
         *mz_goruldu = true;
     }
-    if t.id == "optiscaler" && lc == "optiscaler.ini" {
+    if matches!(t.id, "optiscaler" | "dlss5") && lc == "optiscaler.ini" {
         let s = String::from_utf8_lossy(&b);
         let duzenli = optiscaler_ini_duzenle(&s);
         fs::write(&dst, duzenli).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
@@ -2266,6 +2322,57 @@ mod test {
         // Başka dxgi.dll varsa çakışma verir
         fs::write(h.bin_dir.join("dxgi.dll"), b"MZ_OTHER").unwrap();
         assert!(!durum(et, &h).cakisma.is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dlss5_optiscaler_f5_varlik_kur_ve_kaldir() {
+        let d = std::env::temp_dir().join(format!("rampa-dlss5-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let dt = bul("dlss5").unwrap();
+        let surum = Surum {
+            tag_name: "v0.1.42".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![
+                Varlik { name: "Optional-Model-Weights.zip".into(), browser_download_url: "https://x/w".into(), size: 1, digest: None },
+                Varlik { name: "v0.1.42-Optiscaler-F5.zip".into(), browser_download_url: "https://x/f5".into(), size: 2, digest: None },
+            ],
+        };
+        assert_eq!(varlik(dt, &surum).unwrap().name, "v0.1.42-Optiscaler-F5.zip");
+
+        let zp = d.join("f5.zip");
+        sahte_zip(
+            &zp,
+            &[
+                ("OptiScaler.dll", b"MZ_F5"),
+                ("nvngx.dll_dlssnr.dll", b"MZ_NR"),
+                ("f5low.dll", b"MZ_FLOW"),
+                ("OptiScaler.ini", b"[FSR]\r\nFsrAgilitySDKUpgrade=auto\r\n[Menu]\r\nOverlayMenu=auto\r\n"),
+                ("OptiScaler/nr_kernels/k.bin", b"KERN"),
+                ("OptiScaler/D3D12_OptiScaler/D3D12Core.dll", b"MZ_SKIP"),
+            ],
+        );
+        kur(dt, &zp, &h, "v0.1.42").unwrap();
+        assert!(durum(dt, &h).kurulu);
+        assert!(h.bin_dir.join("dxgi.dll").is_file());
+        assert!(h.bin_dir.join("nvngx.dll_dlssnr.dll").is_file());
+        assert!(h.bin_dir.join("f5low.dll").is_file());
+        assert!(h.bin_dir.join("OptiScaler").join("nr_kernels").join("k.bin").is_file());
+        assert!(!h.bin_dir.join("OptiScaler").join("D3D12_OptiScaler").exists());
+        let ini = fs::read_to_string(h.bin_dir.join("OptiScaler.ini")).unwrap();
+        assert!(ini.contains("FsrAgilitySDKUpgrade=false") && ini.contains("OverlayMenu=true"));
+        kaldir(dt, &h).unwrap();
+        assert!(!durum(dt, &h).kurulu && !h.bin_dir.join("dxgi.dll").exists());
         let _ = fs::remove_dir_all(&d);
     }
 

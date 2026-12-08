@@ -17,6 +17,12 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.25 (08.12) — `DLSS 5 Neural Rendering (OptiScaler F5)` deneysel mod kartı
+- **Modlar Merkezi → Kare Üretimi (`src/modlar.rs`, `src/main.rs`)**:
+  - `janblade/OptiScaler-F5-DLSSNR-Multipass` (`v0.1.42-Optiscaler-F5.zip`, SHA-256 doğrulamalı) deneysel kart olarak eklendi (`dxgi.dll`, `nvngx.dll_dlssnr.dll`, `f5low.dll`, `OptiScaler/nr_kernels/`, `OptiScaler.ini` güvenli `larp` yamasıyla; `D3D12_OptiScaler/` atlanır).
+  - Telif gereği `nvngx_dlssnr.dll` dahil değildir (kullanıcı kendi dosyasını `bin\`'e koyar); 12–16 GB+ VRAM uyarısı ve `dxgi.dll` çakışma koruması eklendi.
+- **Doğrulama**: `cargo test --profile hizli` → 129/129 geçti (`dlss5_optiscaler_f5_varlik_kur_ve_kaldir` dahil).
+
 ## v0.6.24 (08.12) — `XeMFG + OptiScaler (eziogg)` ayrı mod kartı (120 FPS hazır ayarlı XeFG)
 - **Modlar Merkezi → Kare Üretimi (`src/modlar.rs`, `src/main.rs`)**:
   - `eziogg/XeMFG-on-larp` (`bin.7z`, SHA-256 doğrulamalı) ayrı tek tık mod olarak eklendi (`Insert` OptiScaler, `F8` MFG Unlocker; `FGInput=Upscaler`, `FGOutput=XeFG`, `InterpolationCount=5`, `reflexFrameLimitFps=120`).

@@ -346,8 +346,8 @@ fn mod_simge(id: &str) -> &'static str {
         "menyoo" => "M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z M12 12 L20 7.5 M12 12 L4 7.5 M12 12 L12 21",
         // VISE: kod / script eklentisi
         "vise" => "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17 M14 4 L10 20",
-        // OptiScaler: ölçekleme / katmanlı yükseltme okları
-        "optiscaler" => "M4 17 L10 11 L14 15 L20 7 M15 7 L20 7 L20 12",
+        // OptiScaler & DLSS 5 Neural Rendering: ölçekleme / katmanlı yükseltme okları
+        "optiscaler" | "dlss5" => "M4 17 L10 11 L14 15 L20 7 M15 7 L20 7 L20 12",
         // DelusionFix: performans şimşeği
         "delusionfix" => "M13 2 L4 14 L11 14 L10 22 L20 10 L13 10 Z",
         // World Smith Trainer: dünya / küre
@@ -430,7 +430,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "protagonist_swap" => 1,
                 "menyoo" => 2,
                 "vise" => 3,
-                "optiscaler" => 4,
+                "optiscaler" | "dlss5" => 4,
                 "delusionfix" => 5,
                 "worldsmith" => 8,
                 "truekeys" => 9,
