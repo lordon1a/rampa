@@ -237,7 +237,26 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Oyun klasörüne kurulur (resmi larp'ta Shift+F10, Gimzzy V4'te Rampa anahtarıyla aç/kapa). Rampa çift simge koruması, Gimzzy fare kamerası, yaya G (PUSH) ve motor ön kaldırma (Sol Ctrl / Sol Shift) düzeltmelerini otomatik uygular.",
         uyari_en: "Installs into the game folder (Shift+F10 on official larp, Rampa toggle on Gimzzy V4). Rampa auto-applies double-prompt guard, Gimzzy mouse camera, on-foot G (PUSH) and motorbike wheelie (LCtrl / LShift) fixes.",
     },
+    ModTanim {
+        id: "xemfg",
+        ad: "XeSS MFG Unlocker (2x–6x)",
+        yazar: "dashdogy + Intel XeSS 3.0.2",
+        repo: "dashdogy/MFG-Unlocker",
+        besleme_env: "RAMPA_MOD_XEMFG_BESLEME",
+        lisans: "MIT / Intel",
+        tus: "F7 / Backspace",
+        kategori: 3,
+        renk_hex: "#00c8ff",
+        yer: Yer::BinDir,
+        aciklama_tr: "Intel XeSS 3.0.2 çoklu kare üretimini (2x–6x ve Dynamic) AMD, NVIDIA ve Intel kartlarda açar. FSR/DLSS titremesi olmadan daha akıcı 3x–6x kare üretimi.",
+        aciklama_en: "Unlocks Intel XeSS 3.0.2 Multi-Frame Generation (2x–6x & Dynamic) on AMD, NVIDIA and Intel GPUs. Smooth 3x–6x frame generation without FSR/DLSS artifacts.",
+        uyari_tr: "dxgi.dll kullanmaz (Menyoo, Türkçe Yama ve TrueKeys ile uyumlu; HelixSR FG ile aynı anda olmaz). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken F7 veya Backspace menüsünden XeMFG standalone → 3x/4x seç.",
+        uyari_en: "Does not use dxgi.dll (compatible with Menyoo, Turkish Patch and TrueKeys; conflicts with HelixSR FG). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then press F7 or Backspace and enable XeMFG standalone → 3x/4x.",
+    },
 ];
+
+pub const XESS_REPO: &str = "intel/xess";
+pub const XESS_BESLEME_ENV: &str = "RAMPA_MOD_XESS_BESLEME";
 
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
     KATALOG.iter().find(|m| m.id == id)
@@ -270,6 +289,20 @@ fn hedef_kok(t: &ModTanim, h: &ModHedef) -> PathBuf {
         Yer::BinDir => h.bin_dir.clone(),
         Yer::OyunDir => h.oyun_dir.clone().unwrap_or_else(|| h.bin_dir.clone()),
     }
+}
+
+/// `bin` klasöründe Rampa'nın kurduğu XeSS MFG Unlocker kurulu ve aktif mi (`baslat.rs` okur).
+pub fn xemfg_aktif(bin: &Path) -> bool {
+    let iz_p = bin.join(".rampa-mod-xemfg.json");
+    let Ok(m) = fs::read_to_string(&iz_p) else {
+        return false;
+    };
+    let Ok(iz) = serde_json::from_str::<Iz>(&m) else {
+        return false;
+    };
+    !iz.pasif
+        && bin.join("mfg").join("MFGUnlocker.dll").is_file()
+        && bin.join("mfg").join("RTXMFG-XeSS").join("libxess_fg.dll").is_file()
 }
 
 /// Oyun klasöründe TrueKeys kurulu ve aktif mi (çift simge koruması için `baslat.rs` okur).
@@ -310,6 +343,7 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "kerosene" => &["Kerosene/config.json", "Kerosene/settings.ini", "Kerosene/kerosene.ini"],
         "optiscaler" => &["OptiScaler.ini", "fakenvapi.ini"],
         "truekeys" => &["truekeys.ini"],
+        "xemfg" => &["RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -393,6 +427,11 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         cakisma = t!(
             "DelusionFix yalnız resmi larp paketi içindir; Gimzzy veya özel portun üstüne kurulmaz.",
             "DelusionFix is for the official larp package only; it will not overwrite Gimzzy or custom ports."
+        );
+    } else if t.id == "xemfg" && crate::helix::durum(&h.bin_dir).kurulu {
+        cakisma = t!(
+            "HelixSR FG kurulu: XeSS MFG Unlocker ile aynı anda çalışmaz. Önce HelixSR FG'yi kaldır.",
+            "HelixSR FG is installed: it cannot run alongside XeSS MFG Unlocker. Remove HelixSR FG first."
         );
     } else if matches!(t.id, "menyoo" | "optiscaler") {
         if crate::helix::durum(&h.bin_dir).kurulu {
@@ -741,8 +780,20 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".exe") && n.contains("truekeys")
         }),
+        "xemfg" => s.assets.iter().find(|v| {
+            let n = v.name.to_ascii_lowercase();
+            n.starts_with("mfgunlocker") && n.ends_with(".zip")
+        }),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
+}
+
+/// Intel XeSS SDK GitHub sürümünden (`intel/xess`) `XeSS_SDK_*.zip` varlığını seçer.
+pub fn xess_varlik<'a>(s: &'a Surum) -> Option<&'a Varlik> {
+    s.assets.iter().find(|v| {
+        let n = v.name.to_ascii_lowercase();
+        n.ends_with(".zip") && n.contains("xess")
+    })
 }
 
 fn guvenli_yol(rel: &str) -> Option<String> {
@@ -866,6 +917,8 @@ fn kullanici_ayari_mi(rel: &str) -> bool {
         || lc == "protagonist-swap.ini"
         || lc == "optiscaler.ini"
         || lc == "fakenvapi.ini"
+        || lc == "rtx40mfg-ui.ini"
+        || lc == "rtxmfg-universal.json"
 }
 
 /// OptiScaler.ini'de larp uyumlu güvenli ön-ayarlar (Agility SDK'ya dokunmaz, Insert menüsü açık).
@@ -1054,6 +1107,113 @@ fn dosya_geciciye_yaz(
         fs::write(&dst, &b).map_err(|e| t!("Yazılamadı: {e}", "Could not write: {e}"))?;
     }
     dosyalar.push(rel);
+    Ok(())
+}
+
+/// XeSS MFG Unlocker (2x–6x): `MFGUnlocker.dll` + resmi Intel XeSS SDK (`libxess_fg.dll` & `libxell.dll`)
+/// kurar. Mevcut yabancı `bin\mfg\MFGUnlocker.dll` (ör. Gimzzy'nin kendi DLL'i) korunur; `RTXMFG-XeSS`
+/// klasörü hem `bin\mfg\RTXMFG-XeSS` hem `bin\RTXMFG-XeSS` içine yerleştirilir ki MFG Unlocker her yoldan bulsun.
+pub fn xemfg_kur(mfg_zip: &Path, xess_zip: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    let t = bul("xemfg").expect("xemfg tanimi");
+    let d = durum(t, h);
+    if !d.kurulu && !d.cakisma.is_empty() {
+        return Err(d.cakisma);
+    }
+
+    fn zip_dll_oku(zip_yol: &Path, hedef_ad: &str) -> Result<Vec<u8>, String> {
+        let f = fs::File::open(zip_yol)
+            .map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+        let mut z = zip::ZipArchive::new(f)
+            .map_err(|e| t!("Zip bozuk: {e}", "The zip is broken: {e}"))?;
+        for i in 0..z.len() {
+            let mut g = z
+                .by_index(i)
+                .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+            let ad = g.name().rsplit(['/', '\\']).next().unwrap_or("");
+            if ad.eq_ignore_ascii_case(hedef_ad) {
+                let mut b = Vec::new();
+                g.read_to_end(&mut b)
+                    .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
+                if b.len() < 2 || &b[..2] != b"MZ" {
+                    return Err(t!(
+                        "{} geçerli bir Windows DLL dosyası değil.",
+                        "{} is not a valid Windows DLL file.",
+                        hedef_ad
+                    ));
+                }
+                return Ok(b);
+            }
+        }
+        Err(t!(
+            "Arşivde {} bulunamadı.",
+            "{} was not found in the archive.",
+            hedef_ad
+        ))
+    }
+
+    let mfg_dll = zip_dll_oku(mfg_zip, "MFGUnlocker.dll")?;
+    let xess_fg = zip_dll_oku(xess_zip, "libxess_fg.dll")?;
+    let xell = zip_dll_oku(xess_zip, "libxell.dll")?;
+
+    let bin = &h.bin_dir;
+    fs::create_dir_all(bin)
+        .map_err(|e| t!("Klasör oluşturulamadı: {e}", "Could not create folder: {e}"))?;
+
+    // Güncellemede eski xemfg dosyalarını temizle (kullanıcı ayarları korunur)
+    if d.kurulu {
+        let _ = eski_dosyalari_sil(t, h, true);
+    }
+
+    let mut dosyalar: Vec<String> = Vec::new();
+    let mfg_yol = bin.join("mfg").join("MFGUnlocker.dll");
+    let mfg_kapali = pasif_yol(&mfg_yol);
+    // Paketle gelen yabancı (Gimzzy gibi) MFGUnlocker.dll varsa ezme; yoksa biz yazıp izde tutalım
+    let biz_yaz = !mfg_yol.is_file() && !mfg_kapali.is_file();
+    if biz_yaz {
+        fs::create_dir_all(bin.join("mfg")).map_err(|e| e.to_string())?;
+        fs::write(&mfg_yol, &mfg_dll).map_err(|e| {
+            t!(
+                "MFGUnlocker.dll yazılamadı (oyun açık olabilir): {e}",
+                "Could not write MFGUnlocker.dll (game may be running): {e}"
+            )
+        })?;
+        dosyalar.push("mfg/MFGUnlocker.dll".into());
+    }
+
+    for (rel, veri) in [
+        ("mfg/RTXMFG-XeSS/libxess_fg.dll", &xess_fg),
+        ("mfg/RTXMFG-XeSS/libxell.dll", &xell),
+        ("RTXMFG-XeSS/libxess_fg.dll", &xess_fg),
+        ("RTXMFG-XeSS/libxell.dll", &xell),
+    ] {
+        let dst = bin.join(rel);
+        if let Some(u) = dst.parent() {
+            fs::create_dir_all(u).map_err(|e| e.to_string())?;
+        }
+        let _ = fs::remove_file(pasif_yol(&dst));
+        fs::write(&dst, veri).map_err(|e| {
+            t!(
+                "{rel} yazılamadı (oyun açık olabilir): {e}",
+                "Could not write {rel} (game may be running): {e}"
+            )
+        })?;
+        dosyalar.push(rel.into());
+    }
+
+    // Menü tuşu (F7) + ilk açılışta kendiliğinden açılmasın (mevcut kullanıcı dosyasına dokunulmaz)
+    let ui_ini = bin.join("RTX40MFG-UI.ini");
+    if !ui_ini.is_file() {
+        let _ = fs::write(&ui_ini, "[Overlay]\r\nToggleKey=118\r\nFirstLaunchMenuShown=1\r\n");
+        dosyalar.push("RTX40MFG-UI.ini".into());
+    }
+
+    let iz = Iz {
+        surum: surum.to_string(),
+        dosyalar,
+        pasif: false,
+    };
+    let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
+    fs::write(iz_yolu(t, h), json).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1780,5 +1940,68 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(duz.contains("G = MY_CUSTOM"));
         assert!(duz.contains("LCtrl = MY_LEAN"));
         assert!(duz.contains("LShift = pad:LS_UP"));
+    }
+
+    #[test]
+    fn xemfg_kur_ac_kapa_kaldir_ve_gimzzy_koruma() {
+        let d = std::env::temp_dir().join(format!("rampa-xemfg-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let mz = d.join("MFGUnlocker-v1.7.3.zip");
+        let xz = d.join("XeSS_SDK_3.0.2.zip");
+        sahte_zip(&mz, &[("MFGUnlocker.dll", b"MZ_MFG_173")]);
+        sahte_zip(
+            &xz,
+            &[
+                ("XeSS_SDK_3.0.2/bin/libxess_fg.dll", b"MZ_XESS_FG"),
+                ("XeSS_SDK_3.0.2/bin/libxell.dll", b"MZ_XELL"),
+                ("XeSS_SDK_3.0.2/bin/libxess.dll", b"MZ_XESS_SR"),
+            ],
+        );
+
+        let xt = bul("xemfg").unwrap();
+        xemfg_kur(&mz, &xz, &h, "v1.7.3").unwrap();
+        assert!(xemfg_aktif(&h.bin_dir));
+        assert!(durum(xt, &h).kurulu && !durum(xt, &h).pasif);
+        assert_eq!(fs::read(h.bin_dir.join("mfg").join("MFGUnlocker.dll")).unwrap(), b"MZ_MFG_173");
+        assert_eq!(fs::read(h.bin_dir.join("mfg").join("RTXMFG-XeSS").join("libxess_fg.dll")).unwrap(), b"MZ_XESS_FG");
+        assert_eq!(fs::read(h.bin_dir.join("RTXMFG-XeSS").join("libxell.dll")).unwrap(), b"MZ_XELL");
+        assert!(h.bin_dir.join("RTX40MFG-UI.ini").is_file());
+
+        // Kapat -> pasif olur, DLL'ler .kapali olur
+        ac_kapa(xt, &h, false).unwrap();
+        assert!(!xemfg_aktif(&h.bin_dir));
+        assert!(durum(xt, &h).pasif);
+        assert!(!h.bin_dir.join("mfg").join("MFGUnlocker.dll").exists());
+
+        // Aç -> tekrar aktif
+        ac_kapa(xt, &h, true).unwrap();
+        assert!(xemfg_aktif(&h.bin_dir));
+
+        // Kaldır -> tüm dosyalar temizlenir
+        kaldir(xt, &h).unwrap();
+        assert!(!xemfg_aktif(&h.bin_dir));
+        assert!(!durum(xt, &h).kurulu);
+        assert!(!h.bin_dir.join("mfg").join("MFGUnlocker.dll").exists());
+        assert!(!h.bin_dir.join("RTXMFG-XeSS").exists());
+
+        // Gimzzy gibi paketin kendi MFGUnlocker.dll'i varsa ezilmez ve kaldırınca silinmez
+        fs::create_dir_all(h.bin_dir.join("mfg")).unwrap();
+        fs::write(h.bin_dir.join("mfg").join("MFGUnlocker.dll"), b"MZ_GIMZZY_OWN").unwrap();
+        xemfg_kur(&mz, &xz, &h, "v1.7.3").unwrap();
+        assert!(xemfg_aktif(&h.bin_dir));
+        assert_eq!(fs::read(h.bin_dir.join("mfg").join("MFGUnlocker.dll")).unwrap(), b"MZ_GIMZZY_OWN");
+        kaldir(xt, &h).unwrap();
+        assert_eq!(fs::read(h.bin_dir.join("mfg").join("MFGUnlocker.dll")).unwrap(), b"MZ_GIMZZY_OWN", "yabancı DLL korunur");
+        assert!(!h.bin_dir.join("RTXMFG-XeSS").exists());
+
+        let _ = fs::remove_dir_all(&d);
     }
 }

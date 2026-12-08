@@ -351,6 +351,8 @@ fn mod_simge(id: &str) -> &'static str {
         "worldsmith" => "M12 3 A9 9 0 1 0 12.01 3 M3 12 L21 12 M12 3 C8.5 7 8.5 17 12 21 M12 3 C15.5 7 15.5 17 12 21",
         // TrueKeys: klavye
         "truekeys" => "M3 7 L21 7 L21 17 L3 17 Z M7 11 L7.01 11 M11 11 L11.01 11 M15 11 L15.01 11 M18 11 L18.01 11 M8 14 L16 14",
+        // XeSS MFG Unlocker: çoklu kare katmanları
+        "xemfg" => "M4 8 L14 8 L14 18 L4 18 Z M8 5 L18 5 L18 15 M12 2 L22 2 L22 12",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -425,6 +427,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "delusionfix" => 5,
                 "worldsmith" => 8,
                 "truekeys" => 9,
+                "xemfg" => 10,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -711,7 +714,8 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             move |al, top| {
                 if son_g.elapsed() >= Duration::from_millis(120) {
                     son_g = Instant::now();
-                    let oran = if top > 0 { (al as f32 / top as f32).clamp(0.02, 0.96) } else { 0.5 };
+                    let ust = if t.id == "xemfg" { 0.25 } else { 0.96 };
+                    let oran = if top > 0 { (al as f32 / top as f32 * ust).clamp(0.02, ust) } else { ust * 0.5 };
                     let id3 = id2.clone();
                     ana(&z2, move |ui| {
                         let d = durum();
@@ -723,11 +727,63 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             },
             || false,
         );
-        let sonuc = zip_res.and_then(|zip_yol| {
-            let r = modlar::kur(t, &zip_yol, &hedef, &s.tag_name);
-            let _ = std::fs::remove_file(&zip_yol);
-            r
-        });
+        let sonuc = if t.id == "xemfg" {
+            zip_res.and_then(|mfg_zip| {
+                let id_m = id.clone();
+                ana(&z, move |ui| {
+                    let d = durum();
+                    let mut dd = d.borrow_mut();
+                    dd.mod_suruyor.insert(id_m.clone(), 0.26);
+                    dd.mod_mesaj.insert(
+                        id_m,
+                        (
+                            t!("Intel XeSS SDK 3.0.2 indiriliyor (~73 MB, SHA-256 doğrulamalı)…", "Downloading Intel XeSS SDK 3.0.2 (~73 MB, SHA-256 verified)…"),
+                            false,
+                        ),
+                    );
+                    modlar_yaz(&ui, &dd);
+                });
+                let x_res = indir::son_surum(modlar::XESS_REPO, modlar::XESS_BESLEME_ENV).and_then(|xs| {
+                    let xv = modlar::xess_varlik(&xs).cloned().ok_or_else(|| {
+                        t!("Intel XeSS sürümünde SDK zip'i bulunamadı.", "No SDK zip found in the Intel XeSS release.")
+                    })?;
+                    let z3 = z.clone();
+                    let id4 = id.clone();
+                    let mut son_x = Instant::now() - Duration::from_secs(1);
+                    indir::indir(
+                        &xv,
+                        &indir::indirme_dir(),
+                        move |al, top| {
+                            if son_x.elapsed() >= Duration::from_millis(120) {
+                                son_x = Instant::now();
+                                let oran = if top > 0 { (0.26 + (al as f32 / top as f32) * 0.70).clamp(0.26, 0.96) } else { 0.6 };
+                                let id5 = id4.clone();
+                                ana(&z3, move |ui| {
+                                    let d = durum();
+                                    let mut dd = d.borrow_mut();
+                                    dd.mod_suruyor.insert(id5, oran);
+                                    modlar_yaz(&ui, &dd);
+                                });
+                            }
+                        },
+                        || false,
+                    )
+                });
+                let r = x_res.and_then(|xess_zip| {
+                    let k = modlar::xemfg_kur(&mfg_zip, &xess_zip, &hedef, &s.tag_name);
+                    let _ = std::fs::remove_file(&xess_zip);
+                    k
+                });
+                let _ = std::fs::remove_file(&mfg_zip);
+                r
+            })
+        } else {
+            zip_res.and_then(|zip_yol| {
+                let r = modlar::kur(t, &zip_yol, &hedef, &s.tag_name);
+                let _ = std::fs::remove_file(&zip_yol);
+                r
+            })
+        };
         ana(&z, move |ui| {
             let d = durum();
             let mut dd = d.borrow_mut();
@@ -750,6 +806,13 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                             s.tag_name,
                             t.tus
                         )
+                    } else if t.id == "xemfg" {
+                        t!(
+                            "{} {} + Intel XeSS 3.0.2 kuruldu. Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyun FG kapalıyken F7/Backspace → XeMFG standalone → 3x/4x seç.",
+                            "{} {} + Intel XeSS 3.0.2 installed. Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then press F7/Backspace → XeMFG standalone → 3x/4x.",
+                            t.ad,
+                            s.tag_name
+                        )
                     } else {
                         t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
                     };
@@ -759,6 +822,7 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                     dd.mod_mesaj.insert(id, (e, true));
                 }
             }
+            mfg_yaz(&ui, &dd);
             helix_yaz(&ui, &dd);
             modlar_yaz(&ui, &dd);
         });
@@ -2184,8 +2248,8 @@ fn oyunu_baslat(ui: &AppWindow) {
                                "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
         }
         // RTX 40/50: Rampa'nın eskiden kurduğu dış MFG Unlocker larp'ın yerleşik açıcısını kapatır (larp bin\mfg'deki
-        // DLL'i görünce onu yükler; Discord: "MFG kullanılamıyor"): kaldır, yerleşik açıcıyı aç
-        if baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy() {
+        // DLL'i görünce onu yükler; Discord: "MFG kullanılamıyor"): kaldır, yerleşik açıcıyı aç (XeSS MFG kuruluysa dokunma!)
+        if baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy() && !modlar::xemfg_aktif(&bin) {
             let m = mfg::durum(&bin);
             if m.kurulu && !m.yabanci && mfg::yerlesik_ac(&bin).is_ok() {
                 ui.set_bildirim(t!("RTX 40/50: çoklu kare üretimi artık larp'ın kendi kilit açıcısıyla; eski mod kaldırıldı (F10 → Kare üretimi'nden 2x-6x).",

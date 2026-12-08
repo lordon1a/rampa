@@ -1,5 +1,21 @@
 # Rampa — STATUS
 
+## Optimizasyon listesi — tek tek karar (08.12, Yiğit; kodlanmadı, kararlar bitince tek sürüm)
+- **M1 Shader heap:** Rampa zorla ezmez. Varsayılan = larp/Gimzzy'nin kendi ayarı; Rampa'daki 1024/2048 seçimi opsiyonel olur (şu an `larp.rs` herkese sabit `--mb 1024`, bu değişecek).
+- **M2 ReBAR:** Sistem Kontrolü'ne bilgi/uyarı satırı (nvidia-smi BAR1 ≤256 MiB = kapalı, "BIOS'tan açılabilir"). MUX/dGPU uyarı metnine "HDMI veya laptop MUX Switch (dGPU)" notu. Yiğit'te ikisi açık (BAR1 8192 MiB).
+- **GENEL İLKE (Yiğit):** larp ve Gimzzy'nin kendi ayarlarına müdahale yok; ikisinde de tam stabil. Bizim eklediklerimiz opsiyonel, varsayılan kapalı, tek tıkla geri alınır.
+- **M3 NVIDIA sürücü profili** (Shader Cache sınırsız, Güç maks, CUDA P2 off): eklenecek, opsiyonel düğme. Oyun profiline yalnız bu 3 ayarı yazar; larp/Gimzzy'nin yazdığı shader heap değerine dokunmaz, silmez. "Varsayılana döndür" yalnız bu 3'ü geri alır.
+- **M4 Arka plan kaydı:** Sistem Kontrolü'nde "Arka plan kaydı: Açık" satırı + opsiyonel Kapat/geri aç (HKCU, yönetici gerekmez). Game Bar paneline ve Oyun Modu'na dokunulmaz (Oyun Modu açık kalmalı).
+- **M5 NVIDIA Overlay:** yalnız bilgi satırı, düğme yok ("NVIDIA overlay açık · Anında Tekrar açıksa NVIDIA App'ten kapat"); NVIDIA Overlay.exe çalışıyorsa görünür.
+- Sırada: M6 VBS/Bellek bütünlüğü.
+
+## v0.6.14 (08.12) — XeSS MFG Unlocker (2x–6x) tek tık kurulum (AMD + NVIDIA + Intel)
+- **XeSS MFG Unlocker (2x–6x) Modlar Merkezi'ne eklendi (`src/modlar.rs`, `src/baslat.rs`, `src/main.rs`, `ui/modlar.slint`, `ui/img/mod_xemfg.png`)**:
+  - Resmi `dashdogy/MFG-Unlocker` (`v1.7.3`) + resmi Intel `intel/xess` (`v3.0.2`, `XeSS_SDK_3.0.2.zip`) sürümlerinden SHA-256 doğrulamalı olarak `MFGUnlocker.dll` ile `libxess_fg.dll` + `libxell.dll` dosyalarını `RTXMFG-XeSS\` (`bin\mfg\RTXMFG-XeSS` ve `bin\RTXMFG-XeSS`) içine tek tıkla kurar.
+  - `dxgi.dll` kullanmaz (Menyoo DX12, SAS-CNF, Türkçe Yama ve TrueKeys ile çakışmaz; HelixSR FG ile çakışma denetimi var). Gimzzy gibi kendi `MFGUnlocker.dll`'ini taşıyan paketlerde yabancı DLL korunur ve kaldırınca silinmez.
+  - **AMD / Intel / NVIDIA tam uyumu (`src/baslat.rs`)**: `modlar::xemfg_aktif(&bin)` aktifken `LARP_MFG_UNLOCKER=1`, `LARP_MFG_UNLOCKER_DLL` ve `LARP_FG_BACKEND` (`streamline` veya Streamline yoksa `ngx`) geçilir — böylece `larp`/`larp-amd` Streamline yokken de DLL'i reddetmeden yükler ve RTX 40/50 oto-temizliği XeMFG'ye dokunmaz.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 116/116 geçti (`xemfg_kur_ac_kapa_kaldir_ve_gimzzy_koruma` ve `xemfg_ortam_amd_ve_nvidia` dahil); yayında `lordon1a/rampa-surumler` `v0.6.14`, imzalı, sha256 `6de1b5a4…` indirilenle birebir aynı.
+
 ## v0.6.13 (08.12) — Streamline eksikliğinde `menu_style.ini` DLSS FG kilitlenme hotfix'i
 - **DLSS Frame Generation sessiz kapanma düzeltmesi (`src/baslat.rs`, `src/main.rs`)**:
   - Kök sebep (`Streamline: no sl.interposer.dll found`): yeni resmi `larp` (1.2.x) F10'dan seçilen `fg_backend = streamline` ayarını `settings.ini` yerine `data\7952987A\menu_style.ini`'ye yazıyor; Rampa'nın eski koruması yalnız `settings.ini`'yi temizlediği için `menu_style.ini`'de kalan `streamline` satırı `sl.interposer.dll` yokken DLSS FG'yi her açılışta kapatıyordu.

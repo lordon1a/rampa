@@ -205,7 +205,13 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     // `fg_backend = streamline` satırı DLSS kare üretimini sessizce kapatmasın.
     let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
     let sl_hazir = crate::mfg::streamline_var(&bin) || bin.join("dlss").join("sl.interposer.dll").is_file();
-    if yeni && (crate::mfg::yerlesik(&bin) || crate::mfg::durum(&bin).kurulu) {
+    if crate::modlar::xemfg_aktif(&bin) {
+        // XeSS MFG Unlocker (2x–6x): AMD, Intel ve NVIDIA kartlarda çalışır.
+        // LARP_FG_BACKEND açıkça verilir ki larp (apps/larp/src/mods.rs:233) Streamline yokken DLL'i reddetmesin.
+        v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
+        v.push(("LARP_FG_BACKEND".into(), if sl_hazir { "streamline" } else { "ngx" }.into()));
+    } else if yeni && (crate::mfg::yerlesik(&bin) || crate::mfg::durum(&bin).kurulu) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         if !sl_hazir {
             v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
@@ -1385,6 +1391,35 @@ Scale=1
         assert!(fs::read_to_string(&menu).unwrap().contains("fg_backend = streamline"));
         let o2 = larp_ortam(&p, &a, &s);
         assert!(o2.iter().all(|(k, _)| k != "LARP_FG_BACKEND"));
+
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn xemfg_ortam_amd_ve_nvidia() {
+        let (d, p) = paket("xemfg-env");
+        let bin = d.join("bin");
+        fs::create_dir_all(bin.join("mfg").join("RTXMFG-XeSS")).unwrap();
+        fs::write(bin.join("mfg").join("MFGUnlocker.dll"), b"MZ_MFG").unwrap();
+        fs::write(bin.join("mfg").join("RTXMFG-XeSS").join("libxess_fg.dll"), b"MZ_XESS").unwrap();
+        fs::write(bin.join(".rampa-mod-xemfg.json"), r#"{"surum":"v1.7.3","dosyalar":[],"pasif":false}"#).unwrap();
+
+        let a = Ayar::default();
+        let s = secenekler(&d);
+        let o = larp_ortam(&p, &a, &s);
+        fn bul<'a>(v: &'a [(String, String)], k: &str) -> Option<&'a str> {
+            v.iter().find(|(x, _)| x == k).map(|(_, d)| d.as_str())
+        }
+        // Streamline yokken (AMD / larp-amd / RTX): DLL yüklenir ve LARP_FG_BACKEND=ngx verilir
+        assert_eq!(bul(&o, "LARP_MFG_UNLOCKER"), Some("1"));
+        assert!(bul(&o, "LARP_MFG_UNLOCKER_DLL").is_some_and(|x| x.ends_with("MFGUnlocker.dll")));
+        assert_eq!(bul(&o, "LARP_FG_BACKEND"), Some("ngx"));
+
+        // Streamline varken: LARP_FG_BACKEND=streamline
+        fs::create_dir_all(bin.join("dlss")).unwrap();
+        fs::write(bin.join("dlss").join("sl.interposer.dll"), b"MZ_SL").unwrap();
+        let o2 = larp_ortam(&p, &a, &s);
+        assert_eq!(bul(&o2, "LARP_FG_BACKEND"), Some("streamline"));
 
         let _ = fs::remove_dir_all(d);
     }
