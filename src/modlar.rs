@@ -819,6 +819,19 @@ fn eksikleri_kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// Bir mod arka planda kendiliğinden güncellenebilir mi:
+/// kurulu + aktif (pasif değil) + çakışmasız + gerçekten daha yeni sürüm var + `delusionfix` değil
+/// (`delusionfix` larp.exe değiştirip shader yeniden derlettiği için kullanıcı isteğiyle güncellenir).
+pub fn oto_guncellenir_mi(t: &ModTanim, d: &ModDurum, son_tag: &str) -> bool {
+    if !d.kurulu || d.pasif || !d.cakisma.is_empty() || d.surum.is_empty() || son_tag.is_empty() {
+        return false;
+    }
+    if t.id == "delusionfix" {
+        return false;
+    }
+    crate::indir::yeni_mi(son_tag, &d.surum)
+}
+
 /// Rampa'nın ortak `bin\xinput1_4.dll` yükleyicisine ihtiyaç duyan herhangi bir mod kurulu mu?
 pub fn xinput_yukleyici_gerekli(bin_dir: &Path, mods_dir: &Path) -> bool {
     if bin_dir.join("vise_core.dll").is_file() {
@@ -2160,6 +2173,26 @@ mod test {
         assert!(exe.is_file());
         assert!(exe.parent().unwrap().join("truekeys.dll").is_file());
         let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn oto_mod_guncelleme_kurallari() {
+        let tk = bul("truekeys").unwrap();
+        let df = bul("delusionfix").unwrap();
+        let baz = ModDurum {
+            kurulu: true,
+            pasif: false,
+            surum: "v0.1.5".into(),
+            ayar_dosyasi: None,
+            cakisma: String::new(),
+        };
+        assert!(oto_guncellenir_mi(tk, &baz, "v0.1.6"), "aktif kurulu mod yeni sürümde güncellenir");
+        assert!(!oto_guncellenir_mi(tk, &baz, "v0.1.5"), "aynı sürümde güncellenmez");
+        assert!(!oto_guncellenir_mi(df, &baz, "v1.7.2"), "delusionfix otomatik güncellenmez");
+        let pasif = ModDurum { pasif: true, ..baz.clone() };
+        assert!(!oto_guncellenir_mi(tk, &pasif, "v0.1.6"), "pasif mod kendiliğinden açılmaz");
+        let cakisan = ModDurum { cakisma: "çakışma".into(), ..baz };
+        assert!(!oto_guncellenir_mi(tk, &cakisan, "v0.1.6"), "çakışan mod güncellenmez");
     }
 
     #[test]

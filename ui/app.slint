@@ -335,6 +335,10 @@ export component AppWindow inherits Window {
     callback mod-ayar-ac(string);
     callback mod-github(string);
     callback mod-klasor-ac();
+    in property <int> mod-gunc-sayi;
+    in property <bool> oto-mod-gunc: true;
+    callback mod-hepsini-guncelle();
+    callback oto-mod-gunc-degistir();
     // ---- MFG Unlocker (Modlar)
     in property <int> mfg-durum;
     in property <string> mfg-surum;
@@ -999,6 +1003,9 @@ export component AppWindow inherits Window {
         yalniz-larp: !port-ozel; oyun-acik: oyun-acik;
         hedef-hazir: mod-hedef-hazir; hedef-etiket: mod-hedef-etiket;
         filtre <=> mod-filtre; topluluk: topluluk-modlar; kurulu-sayi: mod-kurulu-sayi;
+        gunc-sayi: mod-gunc-sayi; oto-mod-gunc: oto-mod-gunc;
+        mod-hepsini-guncelle => { root.mod-hepsini-guncelle(); }
+        oto-mod-gunc-degistir => { root.oto-mod-gunc-degistir(); }
         mod-filtre-sec(f) => { root.mod-filtre-sec(f); }
         mod-kur(id) => { root.mod-kur(id); }
         mod-kaldir(id) => { root.mod-kaldir(id); }

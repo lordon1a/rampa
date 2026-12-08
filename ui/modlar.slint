@@ -40,6 +40,8 @@ export component ModlarSayfa inherits Rectangle {
     in-out property <int> filtre: 0;
     in property <[ToplulukMod]> topluluk;
     in property <int> kurulu-sayi;
+    in property <int> gunc-sayi;
+    in property <bool> oto-mod-gunc: true;
     callback mod-filtre-sec(int);
     callback mod-kur(string);
     callback mod-kaldir(string);
@@ -47,6 +49,8 @@ export component ModlarSayfa inherits Rectangle {
     callback mod-ayar-ac(string);
     callback mod-github(string);
     callback mod-klasor-ac();
+    callback mod-hepsini-guncelle();
+    callback oto-mod-gunc-degistir();
     // +18 sekmesi: yaş onayı rampa.ini'de; onaysız hap kilitli, tıklayınca onay penceresi
     in property <bool> yetiskin-onay;
     callback yetiskin-onayla();
@@ -99,13 +103,29 @@ export component ModlarSayfa inherits Rectangle {
             text: @tr("Resmi GitHub sürümlerinden SHA-256 doğrulamalı kurulur. Oyun dosyasına dokunulmaz; Türkçe Yama ile uyumludur.");
             color: T.sonuk; font-size: 12px;
         }
-        // Sağ üst: hedef rozeti + klasörü aç
+        // Sağ üst: hedef rozeti + oto mod güncelle + tümünü güncelle + klasörü aç
         HorizontalLayout {
             x: parent.width - self.width; y: 0; height: 26px; spacing: 8px; alignment: end;
             if hedef-etiket != "": Rectangle {
                 width: ht.preferred-width + 20px; border-radius: 13px;
                 background: #ffffff0a; border-width: 1px; border-color: T.cizgi;
                 ht := Text { text: @tr("Hedef: {}", hedef-etiket); color: #cdbfe2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+            }
+            if gunc-sayi > 0 && !oyun-acik: Tus {
+                height: 26px;
+                metin: @tr("Tümünü güncelle ({})", gunc-sayi);
+                simge: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
+                renk: T.pembe-acik;
+                dolu: true;
+                tik => { mod-hepsini-guncelle(); }
+            }
+            Tus {
+                height: 26px;
+                metin: oto-mod-gunc ? @tr("Oto güncelle: Açık") : @tr("Oto güncelle: Kapalı");
+                simge: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
+                renk: oto-mod-gunc ? T.yesil : T.amber;
+                dolu: oto-mod-gunc;
+                tik => { oto-mod-gunc-degistir(); }
             }
             Tus {
                 height: 26px;

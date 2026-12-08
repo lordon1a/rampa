@@ -374,6 +374,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
     let ing = dil::en();
     let mut liste: Vec<ToplulukMod> = Vec::new();
     let mut kurulu_toplam = 0i32;
+    let mut gunc_toplam = 0i32;
 
     for t in modlar::KATALOG {
         let md = hedef
@@ -388,7 +389,10 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             .get(t.id)
             .map(|s| s.tag_name.clone())
             .unwrap_or_default();
-        let guncelleme = md.kurulu && !son.is_empty() && son != md.surum;
+        let guncelleme = md.kurulu && !son.is_empty() && indir::yeni_mi(&son, &md.surum);
+        if guncelleme && !d.mod_suruyor.contains_key(t.id) {
+            gunc_toplam += 1;
+        }
         let suruyor = d.mod_suruyor.contains_key(t.id);
         let ilerleme = d.mod_suruyor.get(t.id).copied().unwrap_or(0.0);
         let (mesaj, mesaj_hata) = d
@@ -476,6 +480,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
 
     ui.set_topluluk_modlar(model(liste));
     ui.set_mod_kurulu_sayi(kurulu_toplam);
+    ui.set_mod_gunc_sayi(gunc_toplam);
 }
 
 // ---------------------------------------------------------------- +18 (yetiskin.rs)
@@ -612,10 +617,30 @@ fn mod_surumleri_sorgula(ui: &AppWindow) {
             if let Ok(s) = indir::son_surum(t.repo, t.besleme_env) {
                 let id = t.id.to_string();
                 ana(&z, move |ui| {
-                    let d = durum();
-                    let mut dd = d.borrow_mut();
-                    dd.mod_son.insert(id, s);
-                    modlar_yaz(&ui, &dd);
+                    let oto_id = {
+                        let d = durum();
+                        let mut dd = d.borrow_mut();
+                        let tag = s.tag_name.clone();
+                        dd.mod_son.insert(id.clone(), s);
+                        modlar_yaz(&ui, &dd);
+                        if dd.ayar.oto_mod_gunc
+                            && !larp_acik()
+                            && !dd.oyun_bizde
+                            && !dd.mod_suruyor.contains_key(&id)
+                        {
+                            modlar::bul(&id)
+                                .and_then(|t| {
+                                    let h = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar)?;
+                                    let md = modlar::durum(t, &h);
+                                    modlar::oto_guncellenir_mi(t, &md, &tag).then(|| id.clone())
+                                })
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(gid) = oto_id {
+                        topluluk_mod_kur(&ui, gid);
+                    }
                 });
             }
         }
@@ -4114,13 +4139,18 @@ fn main() -> Result<(), slint::PlatformError> {
     let acik_bas = larp_acik();
     let rpc_bas = d.borrow().ayar.discord_rpc;
     let oto_larp_bas = d.borrow().ayar.oto_larp_gunc;
+    let oto_mod_bas = d.borrow().ayar.oto_mod_gunc;
     ui.set_discord_rpc(rpc_bas);
     ui.set_oto_larp_gunc(oto_larp_bas);
+    ui.set_oto_mod_gunc(oto_mod_bas);
     ui.set_oyun_acik(acik_bas);
     discord_rpc::guncelle(acik_bas, rpc_bas);
     ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
     kontrol_baslat(&ui);
     gunc_denetle(&ui, false);
+    if oto_mod_bas {
+        mod_surumleri_sorgula(&ui);
+    }
     kendiliginden_kur(&ui);
     eski_kurulum_yenile(&ui, false);
 
@@ -4780,6 +4810,47 @@ fn main() -> Result<(), slint::PlatformError> {
         yetiskin_tazele(&ui);
     });
     bagla!(on_mod_kur, |ui, id| { topluluk_mod_kur(&ui, id.to_string()); });
+    bagla!(on_mod_hepsini_guncelle, |ui| {
+        if larp_acik() {
+            return;
+        }
+        let hedefler: Vec<String> = {
+            let d = durum();
+            let dd = d.borrow();
+            let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else { return };
+            modlar::KATALOG
+                .iter()
+                .filter_map(|t| {
+                    if dd.mod_suruyor.contains_key(t.id) {
+                        return None;
+                    }
+                    let son = dd.mod_son.get(t.id)?;
+                    let md = modlar::durum(t, &h);
+                    (md.kurulu && md.cakisma.is_empty() && indir::yeni_mi(&son.tag_name, &md.surum))
+                        .then(|| t.id.to_string())
+                })
+                .collect()
+        };
+        for id in hedefler {
+            topluluk_mod_kur(&ui, id);
+        }
+    });
+    bagla!(on_oto_mod_gunc_degistir, |ui| {
+        let d = durum();
+        let yeni = {
+            let mut dd = d.borrow_mut();
+            dd.ayar.oto_mod_gunc = !dd.ayar.oto_mod_gunc;
+            dd.ayar.yaz();
+            dd.ayar.oto_mod_gunc
+        };
+        ui.set_oto_mod_gunc(yeni);
+        ui.set_bildirim(if yeni {
+            t!("Otomatik mod güncellemesi açıldı.", "Automatic mod updates turned on.")
+        } else {
+            t!("Otomatik mod güncellemesi kapatıldı. Modları istediğinde elle güncelleyebilirsin.",
+               "Automatic mod updates turned off. You can update mods by hand anytime.")
+        }.into());
+    });
     bagla!(on_mod_kaldir, |ui, id| { topluluk_mod_kaldir(&ui, id.to_string()); });
     bagla!(on_mod_ac_kapa, |ui, id, acik| { topluluk_mod_ac_kapa(&ui, id.to_string(), acik); });
     bagla!(on_mod_ayar_ac, |ui, id| { topluluk_mod_ayar_ac(&ui, id.to_string()); });

@@ -17,6 +17,13 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.23 (08.12) — Otomatik mod güncelleme (`oto_mod_gunc`) + "Tümünü güncelle" düğmesi
+- **Otomatik mod güncelleme (`src/ayar.rs`, `src/modlar.rs`, `src/main.rs`, `ui/modlar.slint`, `ui/app.slint`)**:
+  - `rampa.ini` içine `oto_mod_gunc = 1|0` (varsayılan açık) ve Modlar Merkezi üst çubuğuna **`Oto güncelle: Açık / Kapalı`** anahtarı ile **`Tümünü güncelle (N)`** düğmesi eklendi.
+  - Rampa açılışta (oyun kapalıyken) kurulu ve aktif topluluk modlarının GitHub son sürümlerini denetler; `modlar::oto_guncellenir_mi` ile yalnızca daha yeni sürümü olan, çakışmasız ve pasif olmayan modları SHA-256 doğrulamalı + atomik geçici klasörle otomatik günceller (kullanıcı `.ini` ayarları korunur, bozuk/uyumsuz zip mevcut kuruluma dokunmaz; `larp.exe` değiştiren `DelusionFix` yalnız kullanıcı isteğiyle güncellenir).
+  - Tüm 12 modun güncel sürümleri (`Kerosene v0.9.2-alpha`, `Protagonist Swap alpha-2.0`, `Menyoo DX12 v3.3.5`, `VISE v0.3.1`, `OptiScaler v0.9.5`, `DelusionFix v1.7.2`, `WorldSmith v2026.12.06`, `TrueKeys v0.1.6`, `MFG-Unlocker v1.7.3` + `XeSS v3.0.2`, `Türkçe Yama v1.0.1`, `HelixSR v3.4.1`) doğrulandı.
+- **Doğrulama**: `cargo test --profile hizli` → 127/127 geçti (`oto_mod_guncelleme_kurallari` dahil).
+
 ## v0.6.22 (08.12) — Klasik tüm ayarları (ek başlatma seçenekleri dahil) sıfırlar + Düzelt tek tıkta tüm uyumsuzlukları çözer
 - **`klasik_uygula` (`src/main.rs`)**: Klasik artık yalnızca `settings.ini` ve Gimzzy `options.ini`'yi değil, Rampa'nın ek başlatma seçeneklerini (`dd.ayar.ek`: çözünürlük, ekran modu, HDR, akış bütçesi, shader bekleme vb.) de temizleyip kaydeder ve iki ayar bölümünü birden tazeler.
 - **`grafik::tutarlilik_fg` & `grafik_duzelt` (`src/grafik.rs`, `src/main.rs`)**: Çoklu kare üretimi kontrolündeki erken `return v;` kaldırıldı (ör. AMD'de hem `frame_generator` hem `upscaler = dlss` tek tıkta birlikte düzeltilir); oyun açıkken uyarı verir ve yazma hatası olursa sessizce yutmaz.
