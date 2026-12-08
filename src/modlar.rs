@@ -184,10 +184,26 @@ pub const KATALOG: &[ModTanim] = &[
         kategori: 3,
         renk_hex: "#ffaa3b",
         yer: Yer::BinDir,
-        aciklama_tr: "8 GB ekran kartları için UMFIX bellek yaması, AVX2 doku çözme ve CPU/takılma optimizasyonu. Orijinal larp.exe otomatik yedeklenir.",
-        aciklama_en: "UMFIX low-VRAM patch for 8 GB GPUs, AVX2 texture decoding and CPU/stutter optimizations. Original larp.exe is backed up automatically.",
-        uyari_tr: "Yalnız resmi larp paketi içindir (Gimzzy'ye dokunmaz). Kaldırınca orijinal larp.exe ve shader-replace otomatik geri gelir.",
-        uyari_en: "Official larp package only (never touches Gimzzy). Removing restores the original larp.exe and shader-replace automatically.",
+        aciklama_tr: "8 GB VRAM & CPU/takılma yaması, AMD RX 6000+ yükleme sonrası çökme (0x887A0006) ve hava durumu düzeltmesi, RTX 40/50 otomatik Skodar. Orijinal larp.exe otomatik yedeklenir.",
+        aciklama_en: "8 GB VRAM & CPU/stutter fixes, AMD RX 6000+ post-load crash (0x887A0006) & weather fix, auto Skodar on RTX 40/50. Original larp.exe is backed up automatically.",
+        uyari_tr: "Yalnız resmi larp / larp-amd paketi içindir (Gimzzy'ye dokunmaz). Kurulum/güncelleme sonrası ilk açılışta shader'lar bir kez yeniden derlenir; kaldırınca orijinal larp.exe geri gelir.",
+        uyari_en: "Official larp / larp-amd package only (never touches Gimzzy). Shaders rebuild once on first launch after install/update; removing restores the original larp.exe.",
+    },
+    ModTanim {
+        id: "worldsmith",
+        ad: "World Smith Trainer",
+        yazar: "worldsmithh",
+        repo: "worldsmithh/WorldSmithTrainerVI",
+        besleme_env: "RAMPA_MOD_WORLDSMITH_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "F8",
+        kategori: 1,
+        renk_hex: "#3dd6a5",
+        yer: Yer::ModsDir,
+        aciklama_tr: "Oyun içi trainer: F8 ile açılan, o an ne yaptığına göre seçenek sunan menü (araç, hava, saat, para, ışınlanma…). Oyunun kendi komutlarını kullanır.",
+        aciklama_en: "In-game trainer: an F8 menu that offers what fits the moment (vehicles, weather, time, money, teleport…). Built on the game's own commands.",
+        uyari_tr: "F8 ile açılır (kolda RB + D-pad sol). mods klasöründen yüklenir; Türkçe Yama ve diğer modlarla çakışmaz. Ayarların ve kayıtlı yerlerin bütün başlatıcılarda ortak.",
+        uyari_en: "Opens with F8 (pad: RB + D-pad left). Loaded from the mods folder; no conflict with the Turkish Patch or other mods. Your settings and saved places are shared by every launcher.",
     },
 ];
 
@@ -415,6 +431,93 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Yeni larp paketine geçerken (tek tık indirme, Paket değiştir) modlar eskisinde kalmasın. `hepsi`: `mods\`'taki
+/// her şey (Rampa'nın kurduğu modlar ve kullanıcının elle koyduğu DLL'ler, izleriyle) kopyalanır; değilse yalnız
+/// Rampa'nın kurduğu modlar (izlerindeki dosyalar). `bin\`'e kurulan Menyoo/VISE iki durumda da izden gelir.
+/// Yenisinde aynı adla duran dosyaya dokunulmaz; eskisi yerinde kalır. larp.exe'yi değiştiren OptiScaler ve
+/// DelusionFix taşınmaz (o larp sürümüne özel). Döner: taşınanların adları.
+pub fn pakete_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
+    let mut v = Vec::new();
+    if eski.dir == yeni.dir {
+        return v;
+    }
+    let (em, ym) = (eski.dir.join("mods"), yeni.dir.join("mods"));
+    if hepsi {
+        if em.is_dir() && eksikleri_kopyala(&em, &ym).unwrap_or(0) > 0 {
+            let adlar: Vec<String> = KATALOG
+                .iter()
+                .filter(|t| t.yer == Yer::ModsDir && em.join(format!(".rampa-mod-{}.json", t.id)).is_file())
+                .map(|t| t.ad.to_string())
+                .collect();
+            if adlar.is_empty() {
+                v.push(t!("mods klasörü", "mods folder"));
+            } else {
+                v.extend(adlar);
+            }
+        }
+    } else {
+        for t in KATALOG.iter().filter(|t| t.yer == Yer::ModsDir) {
+            if iz_tasi(t.id, &em, &ym) {
+                v.push(t.ad.to_string());
+            }
+        }
+    }
+    let (eb, yb) = (eski.dir.join("bin"), yeni.dir.join("bin"));
+    for t in KATALOG.iter().filter(|t| matches!(t.id, "menyoo" | "vise")) {
+        if iz_tasi(t.id, &eb, &yb) {
+            v.push(t.ad.to_string());
+        }
+    }
+    v
+}
+
+/// Bir modu izindeki dosyalarla `ek` kökünden `yk` köküne kopyalar (kapalıysa `.kapali` adıyla). Yenisinde
+/// iz ya da dosyalardan biri zaten varsa hiç dokunmaz (yarım kurulum olmasın). Döner: taşındıysa true.
+fn iz_tasi(id: &str, ek: &Path, yk: &Path) -> bool {
+    let (ei, yi) = (ek.join(format!(".rampa-mod-{id}.json")), yk.join(format!(".rampa-mod-{id}.json")));
+    let Some(iz) = fs::read_to_string(&ei).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok()) else { return false };
+    if yi.exists() || ek == yk {
+        return false;
+    }
+    let mut cift: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for rel in &iz.dosyalar {
+        let Some(rel) = guvenli_yol(rel) else { continue };
+        let a = ek.join(&rel);
+        if let Some(k) = [a.clone(), pasif_yol(&a)].into_iter().find(|p| p.is_file()) {
+            let ad = k.strip_prefix(ek).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&rel));
+            cift.push((k, yk.join(ad)));
+        }
+    }
+    if cift.is_empty() || cift.iter().any(|(_, h)| h.exists()) {
+        return false;
+    }
+    let tamam = cift.iter().all(|(k, h)| h.parent().is_some_and(|u| fs::create_dir_all(u).is_ok()) && fs::copy(k, h).is_ok());
+    if tamam && fs::copy(&ei, &yi).is_ok() {
+        return true;
+    }
+    for (_, h) in &cift {
+        let _ = fs::remove_file(h);
+    }
+    false
+}
+
+/// `kaynak` ağacındaki dosyaları `hedef`'te yoksa kopyalar. Döner: kopyalanan dosya sayısı.
+fn eksikleri_kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<usize> {
+    let mut n = 0;
+    fs::create_dir_all(hedef)?;
+    for e in fs::read_dir(kaynak)?.flatten() {
+        let h = hedef.join(e.file_name());
+        let t = e.file_type()?;
+        if t.is_dir() {
+            n += eksikleri_kopyala(&e.path(), &h)?;
+        } else if t.is_file() && !h.exists() {
+            fs::copy(e.path(), &h)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 /// Rampa'nın ortak `bin\xinput1_4.dll` yükleyicisine ihtiyaç duyan herhangi bir mod kurulu mu?
 pub fn xinput_yukleyici_gerekli(bin_dir: &Path, mods_dir: &Path) -> bool {
     if bin_dir.join("vise_core.dll").is_file() {
@@ -464,6 +567,15 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".zip") && n.contains("protagonistswap")
         }),
+        // yeni sürümlerde worldsmith-<tarih>.zip; eskilerde yalnız worldsmith.dll
+        "worldsmith" => s
+            .assets
+            .iter()
+            .find(|v| {
+                let n = v.name.to_ascii_lowercase();
+                n.ends_with(".zip") && n.starts_with("worldsmith")
+            })
+            .or_else(|| s.assets.iter().find(|v| v.name.eq_ignore_ascii_case("worldsmith.dll"))),
         "menyoo" => s.assets.iter().find(|v| {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".zip") && n.contains("windows-x64")
@@ -522,6 +634,11 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
             // `mods/ViceHook.dll`, `mods/Kerosene.asi`, `mods/Kerosene/...` (zip'teki bin/xinput1_4.dll atlanır!)
             let rel = norm.strip_prefix("mods/")?;
             guvenli_yol(rel)
+        }
+        "worldsmith" => {
+            // zip'te worldsmith/worldsmith.dll + Install.cmd ve CNF yükleyicisi: yalnız DLL (larp mods'tan yükler)
+            let lc = norm.to_ascii_lowercase();
+            (lc == "worldsmith.dll" || lc.ends_with("/worldsmith.dll")).then(|| "worldsmith.dll".to_string())
         }
         "protagonist_swap" => {
             // Yalnız for-Darner/protagonist-swap.dll (winmm.dll'e dokunmaz!)
@@ -713,7 +830,23 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("7z"));
 
-    if yedi_z {
+    let tek_dll = arsiv_yol
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("dll"));
+
+    if tek_dll {
+        // sürüm dosyası arşiv değil, DLL'in kendisi (World Smith'in eski sürümleri)
+        let ad = arsiv_yol.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let Some(rel) = zip_hedef(t, &ad) else {
+            return Err(t!("{} için beklenmeyen dosya: {ad}", "Unexpected file for {}: {ad}", t.ad));
+        };
+        let b = fs::read(arsiv_yol).map_err(|e| t!("Dosya okunamadı: {e}", "Could not read the file: {e}"))?;
+        if let Err(e) = dosya_geciciye_yaz(t, &gecici, rel, b, &mut dosyalar, &mut mz_goruldu) {
+            let _ = fs::remove_dir_all(&gecici);
+            return Err(e);
+        }
+    } else if yedi_z {
         let mut r = sevenz_rust2::ArchiveReader::open(arsiv_yol, sevenz_rust2::Password::empty())
             .map_err(|e| t!("7z arşivi açılamadı: {e}", "Could not open 7z archive: {e}"))?;
         let mut hata: Option<String> = None;
@@ -925,6 +1058,36 @@ mod test {
             w.write_all(veri).unwrap();
         }
         w.finish().unwrap();
+    }
+
+    #[test]
+    fn worldsmith_zipten_ve_tek_dllden_kurulur() {
+        let d = std::env::temp_dir().join(format!("rampa-worldsmith-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), port_ad: "larp".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let t = bul("worldsmith").unwrap();
+        // yeni sürüm: zip'ten yalnız DLL alınır (Install.cmd ve CNF yükleyicisi mods'a gitmez)
+        let z = d.join("worldsmith-2026-12-07.zip");
+        sahte_zip(&z, &[("worldsmith/worldsmith.dll", b"MZ_WS_YENI"), ("worldsmith/Install.cmd", b"x"), ("worldsmith/cnf-larp-inject.ps1", b"x")]);
+        kur(t, &z, &h, "v2026.12.06").unwrap();
+        let mut ad: Vec<String> = fs::read_dir(&h.mods_dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        ad.sort();
+        assert_eq!(ad, [".rampa-mod-worldsmith.json", "worldsmith.dll"]);
+        assert!(durum(t, &h).kurulu);
+        assert!(xinput_yukleyici_gerekli(&h.bin_dir, &h.mods_dir));
+        // eski sürüm: sürüm dosyası DLL'in kendisi; güncelleme üstüne yazar
+        let dll = d.join("worldsmith.dll");
+        fs::write(&dll, b"MZ_WS_ESKI").unwrap();
+        kur(t, &dll, &h, "v2026.12.05").unwrap();
+        assert_eq!(fs::read(h.mods_dir.join("worldsmith.dll")).unwrap(), b"MZ_WS_ESKI");
+        assert_eq!(durum(t, &h).surum, "v2026.12.05");
+        // DLL olmayan dosya reddedilir
+        fs::write(&dll, b"metin").unwrap();
+        assert!(kur(t, &dll, &h, "v0").is_err());
+        kaldir(t, &h).unwrap();
+        assert!(!h.mods_dir.join("worldsmith.dll").exists() && !durum(t, &h).kurulu);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -1190,26 +1353,32 @@ mod test {
         sahte_zip(
             &dz,
             &[
-                ("bin/larp.exe", b"MZ_DELUSION_160"),
-                ("bin/shader-replace/new.dxil", b"NEW_SHDR"),
+                ("bin\\larp.exe", b"MZ_DELUSION_171"),
+                ("bin\\shader-replace\\new.dxil", b"NEW_SHDR"),
+                ("bin\\shader-replace\\heap-2097152\\amd.dxil", b"HEAP_SHDR"),
                 ("options.ini", b"should_not_touch=1"),
+                ("LarpGpuFixer.exe", b"MZ_FIXER"),
             ],
         );
-        kur(dt, &dz, &h, "v1.6.0").unwrap();
-        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_160");
+        kur(dt, &dz, &h, "v1.7.1").unwrap();
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_171");
         assert!(h.bin_dir.join("shader-replace").join("new.dxil").is_file());
+        assert!(h.bin_dir.join("shader-replace").join("heap-2097152").join("amd.dxil").is_file());
         assert!(!h.bin_dir.join("options.ini").exists());
+        assert!(!h.bin_dir.join("LarpGpuFixer.exe").exists());
 
         // Toggle kapat -> orijinal larp.exe geri gelir
         ac_kapa(dt, &h, false).unwrap();
         assert!(durum(dt, &h).pasif);
         assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_ORIG_LARP");
         assert!(h.bin_dir.join("shader-replace").join("orig.dxil").is_file());
+        assert!(!h.bin_dir.join("shader-replace").join("heap-2097152").exists());
 
         // Toggle aç -> DelusionFix geri gelir
         ac_kapa(dt, &h, true).unwrap();
         assert!(!durum(dt, &h).pasif);
-        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_160");
+        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_DELUSION_171");
+        assert!(h.bin_dir.join("shader-replace").join("heap-2097152").join("amd.dxil").is_file());
 
         // Kaldır -> orijinal tamamen geri gelir, yedek klasörleri temizlenir
         kaldir(dt, &h).unwrap();

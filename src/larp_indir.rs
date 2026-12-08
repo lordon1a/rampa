@@ -23,6 +23,11 @@ pub fn amd_mi(paket_dir: &Path) -> Option<bool> {
 
 /// En yeni sürümdeki uygun dosya. `tur`: "FULL" ya da "UPDATE".
 pub fn sec(surumler: &[Surum], amd: bool, tur: &str) -> Option<(String, Varlik)> {
+    liste(surumler, amd, tur).into_iter().next().map(|(t, v, _)| (t, v))
+}
+
+/// Bu türün (AMD/NVIDIA) Windows paketi olan bütün sürümler, en yeni önce: (etiket, dosya, yayın tarihi).
+pub fn liste(surumler: &[Surum], amd: bool, tur: &str) -> Vec<(String, Varlik, String)> {
     // v1.2.0'dan beri NVIDIA paketi "-windows-FULL.zip" (adında "nvidia" yok); eski ad da kabul edilir.
     let tur = tur.to_ascii_lowercase();
     let ekler: Vec<String> = if amd {
@@ -52,7 +57,62 @@ pub fn sec(surumler: &[Surum], amd: bool, tur: &str) -> Option<(String, Varlik)>
         );
         kb.cmp(&ka)
     });
-    adaylar.first().map(|(s, v)| (s.tag_name.trim_end_matches("-amd").to_string(), (*v).clone()))
+    // Etiket olduğu gibi döner: "-amd" silinirse v1.2.4-amd paketi (BUILD.txt "v1.2.4-amd") kendinden eski
+    // görünür ve her açılışta yeniden kurulurdu. Ön-sürüm eki karşılaştırmada zaten kararlıdan küçük sayılır.
+    adaylar
+        .into_iter()
+        .map(|(s, v)| (s.tag_name.clone(), v.clone(), s.published_at.clone().unwrap_or_default()))
+        .collect()
+}
+
+/// Eski sürüm seçmek için uzun liste (50 sürüm; NVIDIA, AMD ve Linux ayrı sürümler olduğundan 10 yetmez).
+pub fn tum_surumler() -> Result<Vec<Surum>, String> {
+    let ozel = std::env::var("RAMPA_LARP_BESLEME").ok();
+    let onbellek = ozel.is_none();
+    let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{REPO}/releases?per_page=50"));
+    crate::indir::api_json(&url, REPO, "list50", onbellek)
+}
+
+/// Paketin sürümü bu etiketle aynı mı (v1.2.3 ↔ "v1.2.3-amd.2" gibi eklerde sayılar karşılaştırılır).
+pub fn ayni_surum(paket_surum: &str, etiket: &str) -> bool {
+    let (a, b) = (crate::indir::surum_sayi(paket_surum), crate::indir::surum_sayi(etiket));
+    !a.is_empty() && a == b
+}
+
+/// Resmi fork kartına tıklanınca indirmeden geçilebilecek paket: aynı tür (AMD/NVIDIA), Gimzzy değil ve sürümü
+/// en yeni etiketten (`son`) eski değil. Açılmış klasör zip'e tercih edilir.
+pub fn hazir_aday(adaylar: &[crate::bul::Aday], amd: bool, son: &str) -> Option<usize> {
+    let tur_amd = |a: &crate::bul::Aday| {
+        if a.zip {
+            a.yol.file_name().map_or(false, |n| n.to_string_lossy().to_ascii_lowercase().contains("-windows-amd-"))
+        } else {
+            amd_mi(&a.yol).unwrap_or(false)
+        }
+    };
+    let uygun = |a: &crate::bul::Aday| {
+        a.surum.starts_with('v') && tur_amd(a) == amd && !crate::indir::yeni_mi(son, &a.surum)
+    };
+    adaylar
+        .iter()
+        .position(|a| !a.zip && uygun(a))
+        .or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
+}
+
+/// Tek tık indirmenin yeri: kullanıcının İndirilenler klasörü (larp paketlerini elle de oraya açıyorlar);
+/// yoksa %LOCALAPPDATA%\Rampa\paketler.
+pub fn otomatik_ust() -> PathBuf {
+    std::env::var_os("USERPROFILE")
+        .map(|u| PathBuf::from(u).join("Downloads"))
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(yedek_ust)
+}
+
+pub fn yedek_ust() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Rampa")
+        .join("paketler")
 }
 
 fn guvenli(ad: &str) -> Option<PathBuf> {
@@ -166,6 +226,30 @@ mod test {
     }
 
     #[test]
+    fn eski_surum_listesi_turune_gore_ve_sirali() {
+        let v = |tag: &str, pre: bool, dosyalar: &[&str]| Surum {
+            tag_name: tag.into(),
+            published_at: Some("2026-12-07T10:00:00Z".into()),
+            prerelease: pre,
+            draft: false,
+            assets: dosyalar.iter().map(|d| Varlik { name: d.to_string(), size: 1, browser_download_url: String::new(), digest: None }).collect(),
+        };
+        let s = vec![
+            v("v1.1.12", false, &["larp-v1.1.12-windows-nvidia-FULL.zip"]),
+            v("v1.2.4", false, &["larp-v1.2.4-windows-FULL.zip"]),
+            v("v1.2.4-amd", true, &["larp-v1.2.4-amd-windows-amd-FULL.zip"]),
+            v("v1.2.1", false, &["larp-v1.2.1-windows-amd-FULL.zip", "larp-v1.2.1-windows-FULL.zip"]),
+            v("v1.2.4-linux", true, &["larp-v1.2.4-linux-FULL.tar.gz"]),
+        ];
+        let n: Vec<String> = liste(&s, false, "FULL").into_iter().map(|x| x.0).collect();
+        assert_eq!(n, ["v1.2.4", "v1.2.1", "v1.1.12"]);
+        let a: Vec<(String, String)> = liste(&s, true, "FULL").into_iter().map(|x| (x.0, x.1.name)).collect();
+        assert_eq!(a, [("v1.2.4-amd".to_string(), "larp-v1.2.4-amd-windows-amd-FULL.zip".to_string()),
+                       ("v1.2.1".to_string(), "larp-v1.2.1-windows-amd-FULL.zip".to_string())]);
+        assert!(ayni_surum("v1.2.3", "v1.2.3-amd.2") && ayni_surum("v1.2.4", "v1.2.4") && !ayni_surum("v1.2.3", "v1.2.4") && !ayni_surum("?", "v1.2.4"));
+    }
+
+    #[test]
     fn dogru_paket_secilir() {
         let s = vec![
             Surum { tag_name: "v1.1.7".into(), published_at: None, prerelease: false, draft: false,
@@ -178,7 +262,9 @@ mod test {
         let (t, v) = sec(&s, false, "UPDATE").unwrap();
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.1.7", "larp-v1.1.7-windows-nvidia-UPDATE.zip"));
         let (t, v) = sec(&s, true, "FULL").unwrap();
-        assert_eq!((t.as_str(), v.name.as_str()), ("v1.1.7", "larp-v1.1.7-windows-amd-FULL.zip"));
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.1.7-amd", "larp-v1.1.7-windows-amd-FULL.zip"));
+        // eski AMD paketi BUILD.txt'te "-amd"siz yazar: aynı sürüm yeni sayılmaz
+        assert!(!crate::indir::yeni_mi(&t, "v1.1.7"));
         assert!(sec(&s[2..], true, "FULL").is_none());
         // v1.2.x adları: NVIDIA "-windows-*.zip", AMD aynı sürümde; Linux seçilmez.
         let mut y = vec![Surum { tag_name: "v1.2.1".into(), published_at: None, prerelease: false, draft: false,
@@ -214,6 +300,60 @@ mod test {
         // AMD v1.2.3-amd.2 > v1.2.3-amd.1 seçer
         let (t, v) = sec(&s, true, "UPDATE").unwrap();
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.3-amd.2", "larp-v1.2.3-amd.2-windows-amd-UPDATE.zip"));
+    }
+
+    #[test]
+    fn hazir_aday_indirmeden_secilir() {
+        use crate::bul::Aday;
+        let z = std::time::SystemTime::now();
+        let aday = |yol: PathBuf, zip: bool, surum: &str| Aday { yol, zip, surum: surum.into(), zaman: z };
+        let d = std::env::temp_dir().join(format!("rampa-hazir-{}", std::process::id()));
+        let amd_dir = d.join("Larp-AMD");
+        fs::create_dir_all(&amd_dir).unwrap();
+        fs::write(amd_dir.join("BUILD.txt"), "LarpCity v1.2.4-amd (FULL - Windows AMD (amd))\r\n").unwrap();
+        let liste = vec![
+            aday(d.join("KeyboardFix"), false, "Gimzzy 3.0.0"),
+            aday(d.join("larp-v1.1.10/Larp"), false, "v1.2.3"),
+            aday(d.join("larp-v1.2.4-amd-windows-amd-FULL.zip"), true, "v1.2.4-amd"),
+        ];
+        // NVIDIA: kurulu v1.2.3 eski → indirilir; AMD: zip hazır → zip açılır
+        assert_eq!(hazir_aday(&liste, false, "v1.2.4"), None);
+        assert_eq!(hazir_aday(&liste, false, "v1.2.3"), Some(1));
+        assert_eq!(hazir_aday(&liste, true, "v1.2.4-amd"), Some(2));
+        assert_eq!(hazir_aday(&liste, true, "v1.2.5-amd"), None);
+        // açılmış AMD klasörü zip'ten önce gelir; NVIDIA kartında AMD paketi seçilmez
+        let mut iki = liste.clone();
+        iki.push(aday(amd_dir.clone(), false, "v1.2.4-amd"));
+        assert_eq!(hazir_aday(&iki, true, "v1.2.4-amd"), Some(3));
+        assert_eq!(hazir_aday(&iki, false, "v1.2.4"), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn larp_124_amd_guncellenir_ve_dongu_yapmaz() {
+        // 07.12 gerçek yayın: v1.2.4 (NVIDIA, kararlı) + v1.2.4-amd ve v1.2.4-linux (ön-sürüm)
+        let s = vec![
+            Surum { tag_name: "v1.2.4-linux".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.4-linux-linux-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.4-amd".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.4-amd-windows-amd-FULL.zip"), varlik("larp-v1.2.4-amd-windows-amd-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.4".into(), published_at: None, prerelease: false, draft: false,
+                    assets: vec![varlik("larp-v1.2.4-windows-FULL.zip"), varlik("larp-v1.2.4-windows-UPDATE.zip")] },
+            Surum { tag_name: "v1.2.3-amd.2".into(), published_at: None, prerelease: true, draft: false,
+                    assets: vec![varlik("larp-v1.2.3-amd.2-windows-amd-UPDATE.zip")] },
+        ];
+        let (t, v) = sec(&s, false, "UPDATE").unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.4", "larp-v1.2.4-windows-UPDATE.zip"));
+        assert!(crate::indir::yeni_mi(&t, "v1.2.3"));
+        assert!(!crate::indir::yeni_mi(&t, &crate::larp::build_surumu("LarpCity v1.2.4 (UPDATE - Windows NVIDIA (main))").unwrap()));
+        let (t, v) = sec(&s, true, "UPDATE").unwrap();
+        assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.4-amd", "larp-v1.2.4-amd-windows-amd-UPDATE.zip"));
+        assert!(crate::indir::yeni_mi(&t, "v1.2.3-amd.2"));
+        // kurulduktan sonra BUILD.txt hangi biçimde yazarsa yazsın tekrar önerilmez
+        for ilk in ["LarpCity v1.2.4-amd (UPDATE - Windows AMD (amd))", "LarpCity v1.2.4 (UPDATE - Windows AMD)"] {
+            let mevcut = crate::larp::build_surumu(ilk).unwrap();
+            assert!(!crate::indir::yeni_mi(&t, &mevcut), "{ilk}");
+        }
     }
 
     #[test]

@@ -89,6 +89,21 @@ impl Paket {
         self.gimzzy() || self.surum().starts_with("Gimzzy ")
     }
 
+    /// Gimzzy V4 ve sonrası (4.0.x): F10 kare sınırı (30-144, settings.ini), çıkış kodu 199 yeniden başlatma,
+    /// yerel klavye/PlayStation simgeleri, Darner tuş düzeni (`A = Shift, Enter`), deneysel AMD/Intel desteği.
+    pub fn gimzzy_v4(&self) -> bool {
+        if !self.gimzzy_tabani() {
+            return false;
+        }
+        let s = self.surum();
+        let v = s.strip_prefix("Gimzzy ").unwrap_or("").trim_start_matches(['v', 'V']);
+        if v.split('.').next().and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n >= 4) {
+            return true;
+        }
+        fs::read_to_string(self.dir.join("bin").join("launch.ps1"))
+            .map_or(false, |m| m.contains("ExitCode -eq 199") || m.contains("Core\\(TM\\) Ultra"))
+    }
+
     /// %APPDATA%\GimzzyLarp (testte RAMPA_GIMZZY_EV).
     pub fn gimzzy_ev() -> Option<PathBuf> {
         std::env::var_os("RAMPA_GIMZZY_EV")
@@ -228,6 +243,26 @@ pub fn ayar_tasi(eski: &Paket, yeni: &Paket) -> Vec<&'static str> {
     if !bos(&ek) && bos(&yk) && kopyala(&ek, &yk).is_ok() {
         v.push("kayıtlar");
     }
+    // tuşlar (controls.ini: tuş atamaları, fare, klavye ile sürüş); aynı türden ve yenisinde yoksa
+    let (ec, yc) = (eski.dir.join("controls.ini"), yeni.dir.join("controls.ini"));
+    if eski.gimzzy() == yeni.gimzzy() && ec.is_file() && !yc.exists() && fs::copy(&ec, &yc).is_ok() {
+        v.push("tuşlar");
+    }
+    v
+}
+
+/// Yeni pakete geçerken modlar ve Türkçe yama da gelir (yenisinde yoksa; eskisi yerinde kalır).
+/// `hepsi`: `mods\`'taki elle konmuş DLL'ler de (kullanıcının kendi eski paketi); değilse yalnız Rampa'nın kurdukları.
+/// Döner: taşınanların adları ("Türkçe yama", mod adları).
+pub fn eklenti_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
+    let mut v = Vec::new();
+    if eski.dir == yeni.dir {
+        return v;
+    }
+    if crate::yama::pakete_tasi(&eski.dir.join("bin"), &yeni.dir.join("bin")) {
+        v.push(t!("Türkçe yama", "Turkish patch"));
+    }
+    v.extend(crate::modlar::pakete_tasi(eski, yeni, hepsi));
     v
 }
 
@@ -342,6 +377,23 @@ mod test {
         assert!(crate::indir::yeni_mi("v1.1.12", "v1.1.11") && !crate::indir::yeni_mi("v1.1.12", "v1.1.12"));
     }
 
+    #[test]
+    fn gimzzy_v4_surum_ve_algilama() {
+        let k = gecici("gimzzy-v4");
+        fs::create_dir_all(k.join("bin")).unwrap();
+        fs::write(k.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(k.join("bin").join("launch.ps1"), b"").unwrap();
+        fs::write(k.join("COPYRIGHT-GIMZZY.txt"), "GIMZZY").unwrap();
+        fs::write(k.join("CHANGES.txt"), "GIMZZY larp 3.0.0 - CHANGES (2026-12-06)\r\n").unwrap();
+        let p = Paket::ac(&k).unwrap();
+        assert_eq!(p.surum(), "Gimzzy 3.0.0");
+        assert!(p.gimzzy() && !p.gimzzy_v4());
+        fs::write(k.join("CHANGES.txt"), "GIMZZY larp V4 - CHANGES (2026-12-07)\r\n").unwrap();
+        assert_eq!(p.surum(), "Gimzzy V4");
+        assert!(p.gimzzy() && p.gimzzy_v4());
+        let _ = fs::remove_dir_all(&k);
+    }
+
     fn gecici(ad: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rampa-test-{ad}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -360,7 +412,10 @@ mod test {
 frame_generation = 2x
 ").unwrap();
         fs::write(ea.with_file_name("saves").join("slot0"), "x").unwrap();
-        assert_eq!(ayar_tasi(&e, &y), vec!["ayarlar", "kayıtlar"]);
+        fs::write(e.dir.join("controls.ini"), "keyboard_driving = 1
+").unwrap();
+        assert_eq!(ayar_tasi(&e, &y), vec!["ayarlar", "kayıtlar", "tuşlar"]);
+        assert!(fs::read_to_string(y.dir.join("controls.ini")).unwrap().contains("keyboard_driving = 1"));
         assert!(fs::read_to_string(y.ayar_dosyasi()).unwrap().contains("2x"));
         assert!(y.ayar_dosyasi().with_file_name("saves").join("slot0").is_file());
         assert!(ea.is_file(), "eskisi yerinde");
@@ -368,6 +423,57 @@ frame_generation = 2x
         fs::write(y.ayar_dosyasi(), "yeni").unwrap();
         assert!(ayar_tasi(&e, &y).is_empty());
         assert_eq!(fs::read_to_string(y.ayar_dosyasi()).unwrap(), "yeni");
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn yeni_pakete_modlar_ve_turkce_yama_tasinir() {
+        let kok = std::env::temp_dir().join(format!("rampa-eklenti-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let yaz = |p: PathBuf, v: &str| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, v).unwrap();
+        };
+        let e = Paket { dir: kok.join("eski") };
+        // Rampa'nın kurduğu: Protagonist Swap (mods), VISE (bin), Türkçe yama (bin); kullanıcının elle koyduğu: worldsmith
+        yaz(e.dir.join("mods").join("protagonist-swap.dll"), "ps");
+        yaz(e.dir.join("mods").join(".rampa-mod-protagonist_swap.json"), r#"{"surum":"v1","dosyalar":["protagonist-swap.dll"],"pasif":false}"#);
+        yaz(e.dir.join("mods").join("worldsmith.dll"), "ws");
+        yaz(e.dir.join("bin").join("vise_core.dll.kapali"), "vise");
+        yaz(e.dir.join("bin").join(".rampa-mod-vise.json"), r#"{"surum":"v2","dosyalar":["vise_core.dll"],"pasif":true}"#);
+        yaz(e.dir.join("bin").join("winmm.dll"), "tr");
+        yaz(e.dir.join("bin").join("tr_yama").join(".rampa-kurulum"), "v3
+abc
+");
+        yaz(e.dir.join("bin").join("tr_yama").join("tr_yama.ini"), "enabled=0");
+        yaz(e.dir.join("bin").join("tr_yama").join("tr_yama.log"), "eski log");
+        let ps = crate::modlar::bul("protagonist_swap").unwrap().ad.to_string();
+        let vise = crate::modlar::bul("vise").unwrap().ad.to_string();
+
+        // kullanıcının kendi eski paketi: her şey gelir
+        let y = Paket { dir: kok.join("yeni") };
+        fs::create_dir_all(y.dir.join("bin")).unwrap();
+        let t = eklenti_tasi(&e, &y, true);
+        assert!(t.iter().any(|x| x == "Türkçe yama" || x == "Turkish patch"), "{t:?}");
+        assert!(t.contains(&ps) && t.contains(&vise), "{t:?}");
+        assert!(y.dir.join("mods").join("worldsmith.dll").is_file());
+        assert!(y.dir.join("mods").join("protagonist-swap.dll").is_file());
+        assert!(y.dir.join("bin").join("vise_core.dll.kapali").is_file(), "kapalı mod kapalı gelir");
+        assert_eq!(fs::read_to_string(y.dir.join("bin").join("tr_yama").join("tr_yama.ini")).unwrap(), "enabled=0");
+        assert!(!y.dir.join("bin").join("tr_yama").join("tr_yama.log").exists(), "eski log taşınmaz");
+        assert!(crate::yama::durum(&y.dir.join("bin")).kurulu);
+        assert!(e.dir.join("bin").join("winmm.dll").is_file(), "eskisi yerinde");
+        // ikinci kez: hepsi zaten var, hiçbir şey değişmez
+        assert!(eklenti_tasi(&e, &y, true).is_empty());
+
+        // açılıştaki kurtarma: yalnız Rampa'nın kurdukları; başka winmm.dll'in üstüne yazılmaz
+        let k = Paket { dir: kok.join("kurtar") };
+        yaz(k.dir.join("bin").join("winmm.dll"), "baskasi");
+        let t = eklenti_tasi(&e, &k, false);
+        assert!(t.contains(&ps) && t.contains(&vise), "{t:?}");
+        assert!(!t.iter().any(|x| x == "Türkçe yama" || x == "Turkish patch"));
+        assert_eq!(fs::read_to_string(k.dir.join("bin").join("winmm.dll")).unwrap(), "baskasi");
+        assert!(!k.dir.join("mods").join("worldsmith.dll").exists(), "elle konan DLL kurtarmada taşınmaz");
         let _ = fs::remove_dir_all(&kok);
     }
 

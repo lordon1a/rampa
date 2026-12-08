@@ -1,5 +1,82 @@
 # Rampa — STATUS
 
+## v0.6.7 (08.12) — Gimzzy V4 (4.0.4) uyumu + Oyna kartına Klasik + DelusionFix v1.7.1
+- **DelusionFix v1.7.1 uyumu (`src/modlar.rs`, `src/main.rs`)**: `DelusionFix8GB.zip` (v1.7.1: AMD RX 6000+ yükleme sonrası `0x887A0006` donma/çökme düzeltmesi, v1.7.0 hava durumu + CPU + otomatik Skodar) gerçek zip yapısıyla (`bin\larp.exe`, `bin\shader-replace\heap-2097152\*`, ters eğik çizgi yolları) doğrulandı; kart açıklaması ve kurulum bildirimi (ilk açılışta tek seferlik shader yeniden derleme uyarısı) güncellendi.
+- **Gimzzy V4 (`GimzzyLarpV4.0.4`) tam uyumu (`src/larp.rs`, `src/tus.rs`, `src/baslat.rs`, `src/grafik.rs`, `src/tablo.rs`, `src/secenek.rs`, `src/sistem.rs`, `src/main.rs`)**:
+  - **`bin\bindings.ini` (Darner düzeni, `A = Shift, Enter`, `DpadRight = Right`, `SprintMode` yok)**: v0.6.6 `DpadRight`'ta virgül görmeyince V4 dosyasını üzerine yazıp `A = Shift` (Enter'ı silerek) ve ölü `Sprint = Shift` yapıyordu. Artık `gimzzy_eksik_baglar_var` stok V4 dosyasına dokunmaz, `oku`/`yaz` `A = Shift, Enter` ve `DpadRight = Right`'ı korur; v0.6.6'nın bozduğu V4 dosyasını (`A = Shift`, `SprintMode` yok) otomatik onarır.
+  - **Yerel klavye + PlayStation simgeleri (`key_icons` / `LARP_KEY_ICONS`)**: Gimzzy V4 `key_icons = on` değerini reddedip uyarı basıyordu (`default, keyboard, playstation, off`). Rampa artık V4'te `keyboard` / `playstation` / `off` yazar (eski `key_icons = on` satırını otomatik onarır) ve V4 kendi simgesini çizdiğinden `rampa-tuslar` ile çift kanca kurmaz (`RAMPA_TUSLAR=0`, mod yükleyici hâlâ aktif).
+  - **F10 kare sınırı kilidi kalktı (30–144 fps)**: Gimzzy V4 `launch.ps1` artık `LARP_FRAME_RATE` vermiyor, `settings.ini` kullanıyor. Rampa V4'te `LARP_FRAME_RATE` göndermez; Rampa Grafik'te 30/40/60/90/120/144 desteklenir ve F10 kilidi açılır.
+  - **V4 başlatma & ortam eşitlemesi**: `LARP_PRELOAD_THREADS` → `LARP_PIPELINE_THREADS` (V4 gerçek değişkeni), `shader_wait = skip` → `LARP_PIPELINE_STARTUP_WAIT=0`, Intel Core Ultra işlemcide `LARP_SUBRENDER_WORKERS=5` (launch.ps1 donma düzeltmesi), `detailed_log = on` → `LARP_LOG` + `LARP_CARD_TIMES=1`, kullanılmayan `LARP_PROMPTS`/`LARP_PIPELINE_WAIT_MS` V4'te gönderilmez.
+  - **F10 → Misc → Restart now (çıkış kodu `199`)**: hata yerine logu `play-before-restart.log`'a kopyalayıp 1,5 sn sonra oyunu kendiliğinden yeniden başlatır.
+  - **V4 yeni ayar ve çözünürlükleri**: `dlss-rr` (DLSS Ray Reconstruction) ve `skodar` (ikinci DLSS Streamline FG) tutarlılık ve adlandırma desteği; V4'e özel `settings.ini` anahtarları (`dlss_model`, `dlss_mfg_unlock`, `texture_cache`, `memory_saver`, `speckle_filter`, `weather_fix`, `even_pacing`, `reflex_limit`, `luma_sharpen`, `vibrance`, `lens_flare`, `aim_vignette`, `no_vignette`, `skip_game_taa`, `rt_fast_trace`, `rt_struct_cache`, `vehicle_camera`) dosyada varsa Grafik → Tüm ayarlar'da Türkçe görünür; `1664×936`, `2880×1800`, `3840×2400`, `5120×2160` çözünürlükleri eklendi; AMD kartta Gimzzy V4 için "desteklemez" yerine "deneysel · sorun çıkarsa larp-amd önerilir" uyarısı.
+- **Oyna sayfası "KAÇ FPS ALIRSIN?" kartına Klasik eklendi (`ui/app.slint`, `src/tahmin.rs`, `src/main.rs`)**:
+  - İlk çip **Klasik** (yeşil çerçeveyle önerilen, seçiliyken pembe; üst sağ rozet `Klasik`, tahmini/ölçülen FPS gösterilir). Klasik oturumlar artık `"Özel"` yerine `"Klasik"` olarak kaydedilir ve ölçülür.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 106/106 geçti (0 hata; 5 yeni Gimzzy V4 & Klasik testi + DelusionFix v1.7.1 testi dahil); görsel doğrulama sahte profille `target/ekran/klasik_oyna.png` (1280×800, 6 çip taşmasız, `Gimzzy V4` rozetli). Yayında: `lordon1a/rampa-surumler` `v0.6.7`, imzalı, sha256 `843c5647…` indirilenle birebir aynı.
+- **Kanıtlanmamış**: yeni `rampa.exe` ile canlı oyunda Gimzzy V4 açılıp F10 `Restart now` (kod 199) ve yerel PlayStation/klavye simgelerinin oyun içi görülmesi.
+
+## v0.6.6 (07.12 gece, Yiğit yatarken; "AmericasLauncher'dan kalanları ekle, eksiksiz bırakma")
+- **Eski larp sürümü** (Paket değiştir → "Eski larp sürümü…"): NVIDIA/AMD sekmeli, en yeni 8 sürüm (larp 50'lik liste
+  `larp_indir::tum_surumler`, önbellek `list50`), ikinci tıkla onay. Seçilen sürüm `Larp-<etiket>` klasörüne iner, ayar/
+  kayıt/tuş/mod/yama taşınır. En yeni dışındaki sürüm `rampa.ini larp_sabit = <etiket>` ile sabitlenir: o sürüm seçiliyken
+  otomatik larp güncellemesi atlanır (Sistem'de "larp vX sabit"); Güncelle'ye elle basınca ya da larp kartıyla en yeniye
+  geçince sabit kalkar. Test anahtarları `RAMPA_TEST_KAYIT=eski`, `RAMPA_TEST_ESKI_SURUM=N`.
+- **World Smith Trainer** mod kartı (worldsmithh/WorldSmithTrainerVI, F8, mods'a yalnız worldsmith.dll; yeni sürümde zip,
+  eskide çıplak DLL kabul edilir). Kapak `ui/img/mod_worldsmith.png` (deponun menu-main.png başlığından). `RAMPA_TEST_MOD_KUR=<id>`.
+  larp'ın kendi mods yükleyicisi (`<kök>\mods`, `bin\mods`, `%LOCALAPPDATA%\larp\mods`) yükler; CNF yükleyici betiği gerekmez.
+- **Klavye ile sürüş**: larp kaynağına göre v1.2.4'ten beri Classic PC düzeninde satır yoksa AÇIK (v1.2.0-1.2.3 Modern
+  varsayılan, kapalı). `tus::surus_varsayilan` sürüm+profile bakar; Rampa yalnız farklıysa yazar. Yardım'a "Klavyeyle araba
+  nasıl sürülür?" (Gimzzy: fare tuşlarıyla + resmi larp'a geç; larp: Aç düğmesi `surus_ac`). Tuşlar'da Gimzzy satırı açıklandı.
+- **Paket değişince controls.ini (tuşlar) da taşınır**; indirme sonrası `dd.tus` yeni paketten okunur.
+- Yayında: sha256 ad0a5ae4 indirilenle aynı. 102/102 test. Kanıt (sahte profil): eski sürüm sahte beslemeyle kuruldu+sabitlendi, otomatik güncelleme atlandı
+  (target/ekran/eski_surum.png, eski_sabit.png); World Smith gerçek GitHub'dan kuruldu (worldsmith_kart.png); Yardım (yardim_surus.png).
+- Kanıtlanmamış: World Smith'in larp 1.2.4'te oyun içinde açılması (oyun açılmadı); 134 MB gerçek eski larp indirmesi (yol aynı, sahte zip ile denendi).
+
+## v0.6.5 (07.12 22:15) — mod/yama taşıma (Discord: "mod klasörünü yanlış buluyor", Protagonist Swap/Türkçe yama gitti)
+- Kök sebep: v0.6.3'ün tek tık indirmesi yeni klasöre geçiyordu, `ayar_tasi` yalnız settings.ini + saves taşıyordu.
+- `larp::eklenti_tasi` (modlar::pakete_tasi + yama::pakete_tasi): mods\ (elle konanlar dahil), Menyoo/VISE (izden), Türkçe
+  yama; OptiScaler/DelusionFix taşınmaz (larp.exe'ye özel). Açılışta bir kerelik kurtarma (`eklenti-tasima-0.6.4` işareti):
+  diğer paketlerden yalnız Rampa'nın kurdukları. sha256 ef0b6f67 indirilenle aynı.
+
+## v0.6.4 (07.12 21:58) — hazır kayıtlar yayında, sha256 758b8c65 indirilenle aynı
+
+## Hazır kayıtlar (v0.6.4) — Yiğit: AmericasLauncher'dan özellik al
+- Kayıtlar penceresi sağ üst "Hazır kayıtlar": topluluk kayıtları (AmericasLauncher deposu `saves/`, 11 zip: Hikâye
+  %20/50/70/100, 1-3. bölüm başları/görevleri, modlu başlangıç) iki sütunda, Türkçe adlarla. Tıkla → (kayıt varsa
+  ikinci tıkla onay) → indir → kur. `src/hazir_kayit.rs` (liste 15 dk önbellek, boyut + git blob SHA-1 doğrulama,
+  inmiş dosya yeniden inmez), `kayit::hazirdan_al` (mevcut kayıt önce yedeklenir; oyuncunun
+  `SettingsProfileSettings~…` profili korunur). Yeni bağımlılık `sha1 0.10`. EN çeviriler `dil/en/.../rampa.po`.
+- Test anahtarları: `RAMPA_TEST_KAYIT=hazir`, `RAMPA_TEST_HAZIR_AL=N`, liste beslemesi `RAMPA_HAZIR_BESLEME`. 98/98 test.
+- Kanıt (sahte USERPROFILE/APPDATA, gerçek kurulum dokunulmadı): gerçek GitHub'dan "Hikâye %20" (712693 B, özet tuttu)
+  indi ve kuruldu; kendi ayar profili yerinde, önceki kayıt `aktarma-oncesi` yedeğinde; bildirim doğru
+  (target/ekran/hazir_gercek.png, hazir_liste.png, hazir_liste_en.png, hazir_normal_en.png).
+- Yakalanan hata: GitHub `download_url`'yi kodlamadan veriyor ("%20 Story.zip" → 404); dosya adı artık baştan kodlanıyor.
+- Kanıtlanmamış: kayıtların gerçek oyunda açılması (zip düzeni larp'ınkiyle birebir aynı: `0009000000000001\…\SARC…`).
+- Sıradaki: World Smith Trainer VI mod kartı; larp kurulumunda data/mods'a dokunulmadığını sınayan test.
+
+## v0.6.3 yayında (07.12 21:20, sha256 38d159ea… indirilenle aynı, 93/93 test) — Yiğit: "paket penceresinde tıklayınca insin direkt"
+- `paket_fork_indir` (src/main.rs): klasör penceresi kalktı. Önce `larp_indir::hazir_aday`: aynı tür (AMD/NVIDIA) ve en yeni
+  etiketten eski olmayan açılmış paket ya da zip varsa indirmeden ona geçer (zaten seçiliyse "zaten kurulu ve seçili").
+  Yoksa `İndirilenler\Larp-<etiket>` (ör. Larp-v1.2.4, Larp-v1.2.4-amd) klasörüne iner; yazılamazsa %LOCALAPPDATA%\Rampa\paketler.
+  Kart alt yazıları "Tek tık · son sürüm iner" / "Tek tık · AMD Radeon". Gimzzy'nin indirme kaynağı yok: zip seçimi kaldı.
+- Test anahtarı `RAMPA_TEST_FORK=0|1` (paket penceresi + kart tıkı). 93/93 test (`hazir_aday_indirmeden_secilir`).
+- Kanıt (sahte USERPROFILE/APPDATA, gerçek kurulum dokunulmadı): AMD kartı → sahte v1.2.4-amd zip'i indirmeden açıldı
+  (target/ekran/fork_zip*.png); NVIDIA kartı → yerel sahte besleme (RAMPA_LARP_BESLEME) ile Downloads\Larp-v1.2.4'e sorusuz
+  indi ve paket oldu (fork_indir.png). Gerçek GitHub'dan 134 MB indirme denenmedi (kod yolu aynı, yalnız hedef klasör değişti).
+
+## v0.6.2 yayında (07.12 20:53) — sha256 41df6256… indirilenle aynı, 92/92 test, imzalı
+- Not: yayinla.ps1 `-Taslak:$false` ile `powershell -File` altında çalışmaz (metin geçer); `& .\araclar\yayinla.ps1 -Taslak $false`
+  kullan, çıktıyı `2>&1` ile yönlendirme (ErrorActionPreference Stop cargo'nun stderr'ini hata sayar).
+
+## larp v1.2.4 uyumu (07.12 20:45, Claude — Antigravity'den devir)
+- larp v1.2.4 (NVIDIA kararlı) + v1.2.4-amd / v1.2.4-linux [Test] 07.12 17:31 UTC çıktı. Zip adları aynı biçim.
+- Kaynakla doğrulandı (gh api, v1.2.3↔v1.2.4): settings.ini anahtarları ve ayar ortam değişkenleri değişmedi; larp'ın
+  `RENAMED_KEYS` (21 çift) Rampa'nın `grafik::YENIDEN_ADLANDIRILAN`'ıyla birebir aynı. Rampa fps'i pencere başlığından değil
+  `larp_gpu::host` log satırından okur → "LarpCity" ad değişikliği etkilemez. controls.ini virgüllü tuş (`move_up = W, NUM8`)
+  Rampa'da olduğu gibi okunup geri yazılır.
+- Düzeltme (`src/larp_indir.rs` `sec`): etiketten "-amd" silinmiyor. Önceden `v1.2.4-amd` → "v1.2.4" olup kurulu paket
+  "v1.2.4-amd" yazarsa Rampa her açılışta yeniden kuracaktı. Test `larp_124_amd_guncellenir_ve_dongu_yapmaz`.
+- Kanıtlanmamış: AMD 1.2.4 paketinin BUILD.txt ilk satırı (zip indirilmedi); test iki biçimi de kapsıyor.
+
 ## v0.6.1 (07.12) — Yiğit: 3'lü Fork Seçici (`larp` · `larp-amd` · `Gimzzy`), Son `larp-amd` Desteği, Gerçekçi Shader Süresi & Düzeltmeler
 - **3'lü Fork Seçici & İndirici (`ui/app.slint`, `src/main.rs`, `src/larp_indir.rs`)**: Kurulum sihirbazında ve `Paket değiştir` penceresinde **`larp (NVIDIA)`**, **`larp-amd (AMD Radeon)`** ve **`Gimzzy (.zip)`** kartları eklendi; resmi `larp` / `larp-amd` tek tıkla SHA-256 doğrulamalı ayrı klasöre (`Larp` / `Larp-AMD`) iner, mevcut oyun yolu ve kayıtlar otomatik taşınır.
 - **Tam `larp-amd` desteği (`src/sistem.rs`, `src/main.rs`, `src/larp_indir.rs`, `src/secenek.rs`, `src/baslat.rs`)**:
@@ -510,3 +587,5 @@ Sırada:
 - Kurulumda Windows klasör seçme penceresi elle denenmedi (arama ve yazma testli, tıklama zinciri değil).
 
 ## Park
+
+- 07.12 22:40 (kanıtlı): GitHub zip `larp-src` yokken derlenmiyordu (`tuslar` ../larp-src istiyor). `build.rs` artık larp-src yoksa uyarı verip DLL'siz derliyor (`cfg(rampa_tuslar)` yok → `TUSLAR_DLL` boş, xinput1_4 yazılmaz). larp-src'siz kopyada derleme geçti; repoda DLL gömülü, 100 test geçti. Commit/push yapılmadı.

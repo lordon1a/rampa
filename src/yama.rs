@@ -170,6 +170,33 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Yeni larp paketine geçerken: eskisinde Rampa'nın kurduğu yama varsa ve yenisinin `bin\`'inde winmm.dll
+/// yoksa `winmm.dll` + `tr_yama\` (kullanıcının ayarlarıyla) kopyalanır. Döner: taşındıysa true.
+pub fn pakete_tasi(eski_bin: &Path, yeni_bin: &Path) -> bool {
+    let d = durum(eski_bin);
+    if !d.kurulu || d.yabanci_winmm || eski_bin == yeni_bin || !yeni_bin.is_dir() || yeni_bin.join("winmm.dll").exists() {
+        return false;
+    }
+    fn kopyala(k: &Path, h: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(h)?;
+        for e in fs::read_dir(k)?.flatten() {
+            if e.file_type()?.is_dir() {
+                kopyala(&e.path(), &h.join(e.file_name()))?;
+            } else if e.file_name() != "tr_yama.log" {
+                fs::copy(e.path(), h.join(e.file_name()))?;
+            }
+        }
+        Ok(())
+    }
+    let tamam = kopyala(&eski_bin.join("tr_yama"), &yeni_bin.join("tr_yama")).is_ok()
+        && fs::copy(eski_bin.join("winmm.dll"), yeni_bin.join("winmm.dll")).is_ok();
+    if !tamam {
+        let _ = fs::remove_file(yeni_bin.join("winmm.dll"));
+        let _ = fs::remove_dir_all(yeni_bin.join("tr_yama"));
+    }
+    tamam
+}
+
 /// Yalnız Rampa'nın kurduğu yamayı kaldırır: winmm.dll (özeti işaretle aynıysa) ve tr_yama\.
 pub fn kaldir(bin: &Path) -> Result<(), String> {
     let dir = bin.join("tr_yama");

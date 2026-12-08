@@ -84,7 +84,8 @@ export component TuslarSayfa inherits Rectangle {
                          { id: "surus", ad: @tr("Klavye ile sürüş"), ac: @tr("Araçta W ile gaz, S ile fren ve geri. Kapalıysa araç kolla sürülür."), deger: klavye-surus }]: AyarSatir {
                 y: 116px + i * 52px; width: parent.width; sag: 44px;
                 property <bool> gimzzy-yok: gimzzy && i >= 3;
-                ad: a.ad; aciklama: gimzzy-yok ? @tr("Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor.") : a.ac;
+                ad: a.ad; aciklama: gimzzy-yok && i == 4 ? @tr("Gimzzy'de W/S yok: araçta sol tık gaz, sağ tık fren ve geri. W/S için resmi larp'a geç (Yardım'da).")
+                                   : gimzzy-yok ? @tr("Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor.") : a.ac;
                 Anahtar { y: 14px; acik: a.deger && !gimzzy-yok; etkin: !oyun-acik && !(kol && i == 0) && !gimzzy-yok; degisti(v) => { anahtar(a.id, v); } }
             }
             HorizontalLayout { y: 382px; height: 30px; spacing: 10px; alignment: start;

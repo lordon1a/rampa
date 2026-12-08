@@ -27,6 +27,7 @@ pub struct Secenekler {
     pub shader_bekle: String,
     pub isin: String,
     pub grafik: String,
+    pub ayrintili_log: String,
 }
 
 pub fn secenekler(paket_dir: &Path) -> Secenekler {
@@ -39,6 +40,7 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
         shader_bekle: "full".into(),
         isin: "full".into(),
         grafik: "default".into(),
+        ayrintili_log: "off".into(),
     };
     if let Ok(m) = fs::read_to_string(paket_dir.join("options.ini")) {
         for l in m.lines() {
@@ -62,6 +64,7 @@ pub fn secenekler(paket_dir: &Path) -> Secenekler {
                 "shader_wait" if ["full", "skip"].contains(&v.as_str()) => s.shader_bekle = v,
                 "ray_tracing" if ["full", "reduced", "off"].contains(&v.as_str()) => s.isin = v,
                 "graphics" if ["default", "ultra"].contains(&v.as_str()) => s.grafik = v,
+                "detailed_log" if ["on", "off"].contains(&v.as_str()) => s.ayrintili_log = v,
                 _ => {}
             }
         }
@@ -100,6 +103,59 @@ pub fn secenek_yaz(paket_dir: &Path, anahtar: &str, deger: &str) -> std::io::Res
 /// Rampa'nın larp'a verdiği ortam değişkenleri (ekranda da gösterilir; testli).
 /// Ekran kartı RTX 40/50 mi (sistem kontrolü bitince main yazar).
 pub static YENI_KART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// İşlemci Intel Core Ultra (Arrow Lake / Meteor Lake) mı: Gimzzy V4 launch.ps1 8 yerine 5 kayıt işçisi verir.
+pub static CORE_ULTRA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct ExeOzellik {
+    kendi_simge: bool,
+    key_icons: bool,
+    key_icons_v4: bool,
+    pipeline_threads: bool,
+    pipeline_startup_wait: bool,
+}
+
+fn icerir(b: &[u8], iz: &[u8]) -> bool {
+    !iz.is_empty() && b.windows(iz.len()).any(|w| w == iz)
+}
+
+fn exe_ozellik(exe: &Path) -> ExeOzellik {
+    let Ok(b) = fs::read(exe) else {
+        return ExeOzellik {
+            kendi_simge: false,
+            key_icons: false,
+            key_icons_v4: false,
+            pipeline_threads: false,
+            pipeline_startup_wait: false,
+        };
+    };
+    let ps_simge = icerir(&b, b"prompts: PlayStation symbols drawn into the icon movie");
+    let tus_simge = icerir(&b, b"prompts: key caps drawn into the icon movie");
+    ExeOzellik {
+        kendi_simge: icerir(&b, b"Keyboard key caps") || (tus_simge && ps_simge),
+        key_icons: icerir(&b, b"LARP_KEY_ICONS"),
+        key_icons_v4: ps_simge,
+        pipeline_threads: icerir(&b, b"LARP_PIPELINE_THREADS"),
+        pipeline_startup_wait: icerir(&b, b"LARP_PIPELINE_STARTUP_WAIT"),
+    }
+}
+
+fn gimzzy_simge_degeri(oz: &ExeOzellik, a: &Ayar) -> Option<&'static str> {
+    if oz.key_icons_v4 {
+        Some(match a.istem.as_str() {
+            "keys" => "keyboard",
+            "playstation" => "playstation",
+            "xbox" => "off",
+            _ if a.kol => "off",
+            _ => "keyboard",
+        })
+    } else if !a.kol && a.istem == "keys" {
+        Some("on")
+    } else if a.kol || a.istem != "keys" {
+        Some("off")
+    } else {
+        None
+    }
+}
 
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
@@ -151,19 +207,34 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
 }
 
 /// Gimzzy'nin launch.ps1'i ne veriyorsa o: klavye/fareyi kendi bindings.ini'si yönetir (1:1 fare kamerası ve
-/// eğitici yok), MFG Unlocker'ı tam yoluyla yükler ve modun Backspace menüsünü F24'e taşır.
+/// eğitici yok), MFG Unlocker'ı tam yoluyla yükler. Gimzzy V4'te kare sınırı settings.ini'dedir (F10 30-144
+/// kilitlenmez), `LARP_KEY_ICONS` `keyboard|playstation|off` alır, shader işçisi `LARP_PIPELINE_THREADS`,
+/// Intel Core Ultra işlemcide varsayılan kayıt işçisi 5 olur.
 fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
-    v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS");
-    // Gimzzy eski larp tabanı: kare sınırı yalnız ortamdan. Resmi larp'ta F10 kilitlenmesin diye ortam verilmez,
-    // Rampa değeri larp'ın kendi settings.ini'sine yazar (main::kare_yaz).
-    v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
-    // Rampa standardı: klavye tuşları seçiliyse aç, Xbox/PS/kol seçiliyse açıkça kapat (konsol simgeleri görünsün).
-    let simge_env = gimzzy_simge_adlari(&bin).1;
-    if klavye_simgesi(&v) {
-        v.push((simge_env.into(), "on".into()));
-    } else if a.kol || a.istem != "keys" {
-        v.push((simge_env.into(), "off".into()));
+    let oz = exe_ozellik(&bin.join("larp.exe"));
+    let v4 = p.gimzzy_v4();
+    v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS" && k != "LARP_PROMPTS" && k != "LARP_PIPELINE_WAIT_MS");
+    // Gimzzy V4'te shader iş parçacığı değişkeni LARP_PIPELINE_THREADS (resmi larp'ın LARP_PRELOAD_THREADS'ı okunmaz)
+    if let Some(pos) = v.iter().position(|(k, _)| k == "LARP_PRELOAD_THREADS") {
+        let (_, val) = v.remove(pos);
+        if oz.pipeline_threads {
+            let sayi = if val == "max" {
+                std::thread::available_parallelism().map_or(8, |n| n.get()).to_string()
+            } else {
+                val
+            };
+            v.push(("LARP_PIPELINE_THREADS".into(), sayi));
+        }
+    }
+    // Gimzzy V2/V3: kare sınırı yalnız ortamdan. Gimzzy V4'te F10 (30-144) kilitlenmesin diye settings.ini'ye yazılır.
+    if !v4 {
+        v.push(("LARP_FRAME_RATE".into(), s.kare_hizi.clone()));
+    }
+    // Rampa standardı: V4'te keyboard / playstation / off; V2-V3'te on / off.
+    let simge_env = if oz.key_icons { "LARP_KEY_ICONS" } else { "LARP_KEY_PROMPTS" };
+    if let Some(val) = gimzzy_simge_degeri(&oz, a) {
+        v.push((simge_env.into(), val.into()));
     }
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
@@ -173,6 +244,9 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
     }
     if s.shader_bekle == "skip" {
         v.push(("LARP_PIPELINE_WAIT".into(), "0".into()));
+        if oz.pipeline_startup_wait {
+            v.push(("LARP_PIPELINE_STARTUP_WAIT".into(), "0".into()));
+        }
     }
     if s.isin != "full" {
         v.push(("LARP_RAY_TRACING".into(), s.isin.clone()));
@@ -180,7 +254,11 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
     if s.grafik == "ultra" {
         v.push(("LARP_GRAPHICS".into(), "ultra".into()));
     }
-    // paketin kendi launch.ps1'i ne diyorsa: Gimzzy 2 DLL yolunu LARP_MFG_UNLOCKER'a, Gimzzy 3
+    if s.ayrintili_log == "on" {
+        v.push(("LARP_LOG".into(), "info,larp=trace".into()));
+        v.push(("LARP_CARD_TIMES".into(), "1".into()));
+    }
+    // paketin kendi launch.ps1'i ne diyorsa: Gimzzy 2 DLL yolunu LARP_MFG_UNLOCKER'a, Gimzzy 3/4
     // LARP_MFG_UNLOCKER_DLL'e verir
     let betik = fs::read_to_string(bin.join("launch.ps1")).unwrap_or_default();
     let mfg = crate::mfg::dll_yolu(&bin);
@@ -188,14 +266,22 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
         let ad = if betik.contains("LARP_MFG_UNLOCKER_DLL") { "LARP_MFG_UNLOCKER_DLL" } else { "LARP_MFG_UNLOCKER" };
         v.push((ad.into(), mfg.display().to_string()));
     }
-    // Gimzzy 3: bin\extra-env.txt'teki LARP_* satırları (launch.ps1 önce bunları koyar, sonra kendininkiler
-    // üstüne yazar): Rampa'nın verdiği bir değişken yoksa eklenir (LARP_OWNED, LARP_KEPT_MIPS_MB gibi)
+    // Gimzzy 3/4: bin\extra-env.txt'teki LARP_* satırları (launch.ps1 önce bunları koyar, sonra kendininkiler
+    // üstüne yazar): Rampa'nın verdiği bir değişken yoksa eklenir (LARP_OWNED, LARP_KEPT_MIPS_MB, LARP_WARM gibi)
     if betik.contains("extra-env.txt") {
         for (k, d) in ek_ortam(&bin.join("extra-env.txt")) {
             if !v.iter().any(|(a, _)| a.eq_ignore_ascii_case(&k)) {
                 v.push((k, d));
             }
         }
+    }
+    // Gimzzy V4 launch.ps1: Intel Core Ultra işlemcilerde varsayılan 8 kayıt işçisi saniyelerce donduruyor → 5
+    if v4
+        && s.kayit_is == "default"
+        && CORE_ULTRA.load(std::sync::atomic::Ordering::Relaxed)
+        && !v.iter().any(|(k, _)| k.eq_ignore_ascii_case("LARP_SUBRENDER_WORKERS"))
+    {
+        v.push(("LARP_SUBRENDER_WORKERS".into(), "5".into()));
     }
     v
 }
@@ -215,16 +301,21 @@ fn ek_ortam(dosya: &Path) -> Vec<(String, String)> {
 }
 
 fn klavye_simgesi(v: &[(String, String)]) -> bool {
-    v.iter().any(|(k, d)| k == "LARP_PROMPTS" && d == "keys")
+    v.iter().any(|(k, d)| {
+        (k == "LARP_PROMPTS" && d == "keys")
+            || ((k == "LARP_KEY_ICONS" || k == "LARP_KEY_PROMPTS") && (d == "on" || d == "keyboard"))
+    })
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, rampa_tuslar))]
 const TUSLAR_DLL: &[u8] = include_bytes!(env!("RAMPA_TUSLAR_DLL"));
+/// larp-src'siz derleme (GitHub zip'i): DLL gömülü değil, hiçbir şey yazılmaz.
+#[cfg(all(windows, not(rampa_tuslar)))]
+const TUSLAR_DLL: &[u8] = &[];
 const TUSLAR_IMZA: &[u8] = b"rampa-tuslar";
 
 fn kendi_simgesini_cizer_exe(exe: &Path) -> bool {
-    const IZ: &[u8] = b"Keyboard key caps";
-    fs::read(exe).map_or(false, |b| b.windows(IZ.len()).any(|w| w == IZ))
+    exe_ozellik(exe).kendi_simge
 }
 
 fn kendi_simgesini_cizer(bin: &Path) -> bool {
@@ -245,7 +336,7 @@ fn bizim_xinput_mi(yol: &Path) -> bool {
 #[cfg(windows)]
 fn xinput_dll_yerlestir_veya_sil(bin: &Path, gerekli: bool) {
     let hedef = bin.join("xinput1_4.dll");
-    if gerekli {
+    if gerekli && !TUSLAR_DLL.is_empty() {
         if hedef.exists() {
             if !bizim_xinput_mi(&hedef) {
                 return;
@@ -272,7 +363,7 @@ pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
     let tus_gerekli = klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
     let mod_gerekli = crate::modlar::xinput_yukleyici_gerekli(&bin, &mods);
     xinput_dll_yerlestir_veya_sil(&bin, tus_gerekli || mod_gerekli);
-    tus_gerekli
+    tus_gerekli && !TUSLAR_DLL.is_empty()
 }
 
 #[cfg(not(windows))]
@@ -280,18 +371,19 @@ pub fn tus_simgesi_dll_hazirla(_p: &Paket, _ortam: &[(String, String)]) -> bool 
     false
 }
 
-/// Gimzzy (ve KeyboardFix yeniden derlemesi): klavye simgeleri settings.ini'ye de yazılır.
-fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
+/// Gimzzy (ve KeyboardFix yeniden derlemesi): klavye/PlayStation simgeleri settings.ini'ye de yazılır.
+fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, _s: &Secenekler) {
     if !p.gimzzy_tabani() {
         return;
     }
-    let istenen = if klavye_simgesi(&larp_ortam(p, a, s)) { "on" } else { "off" };
+    let oz = exe_ozellik(&p.dir.join("bin").join("larp.exe"));
+    let Some(istenen) = gimzzy_simge_degeri(&oz, a) else { return };
     let dosya = p.ayar_dosyasi();
-    let anahtar = gimzzy_simge_adlari(&p.dir.join("bin")).0;
+    let anahtar = if oz.key_icons { "key_icons" } else { "keyboard_prompts" };
     if crate::grafik::deger(&dosya, anahtar) != istenen && dosya.is_file() {
         let _ = crate::grafik::yaz(&dosya, &[("picture", anahtar, istenen.to_string())]);
     }
-    // Gimzzy 3'te eski ad kalırsa larp her açılışta "unknown key" uyarısı yazar: satırı sil
+    // Gimzzy 3/4'te eski ad kalırsa larp her açılışta "unknown key" uyarısı yazar: satırı sil
     if anahtar == "key_icons" {
         if let Ok(m) = fs::read_to_string(&dosya) {
             let eski = |l: &str| l.trim_start().split('=').next().unwrap_or("").trim() == "keyboard_prompts";
@@ -301,13 +393,6 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, s: &Secenekler) {
             }
         }
     }
-}
-
-/// Klavye tuş simgelerinin adları (settings.ini anahtarı, ortam değişkeni): Gimzzy 3 "key_icons" /
-/// LARP_KEY_ICONS okur (eskisini "unknown key" diye atlar), Gimzzy 2 "keyboard_prompts" / LARP_KEY_PROMPTS.
-fn gimzzy_simge_adlari(bin: &Path) -> (&'static str, &'static str) {
-    let yeni = fs::read(bin.join("larp.exe")).map_or(false, |b| b.windows(14).any(|w| w == b"LARP_KEY_ICONS"));
-    if yeni { ("key_icons", "LARP_KEY_ICONS") } else { ("keyboard_prompts", "LARP_KEY_PROMPTS") }
 }
 
 /// Gimzzy MFG'li paket: modun menü tuşu F7 (larp'ın kendisi de F7 der; eski Rampa F24 yazıyordu, mod onu
@@ -544,9 +629,9 @@ pub fn monitore_tasi(pid: u32, monitor_no: usize, cercevesiz: bool) {
 #[cfg(not(windows))]
 pub fn monitore_tasi(_pid: u32, _monitor_no: usize, _cercevesiz: bool) {}
 
-/// Oyun bitince ne oldu: kod 0 temiz; değilse NTSTATUS çıkış kodu ve log sonundan sade açıklama.
+/// Oyun bitince ne oldu: kod 0 temiz (199: Gimzzy V4 F10 "Restart now"); değilse NTSTATUS çıkış kodu ve log sonundan sade açıklama.
 pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String> {
-    if kod == Some(0) {
+    if matches!(kod, Some(0) | Some(199)) {
         return None;
     }
     let son = log_dir
@@ -757,6 +842,8 @@ pub fn vram_oneri(vram_gb: f32) -> &'static str {
 mod test {
     use super::*;
 
+    static GIMZZY_EV_KILIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn paket(ad: &str) -> (PathBuf, Paket) {
         let d = std::env::temp_dir().join(format!("rampa-baslat-{ad}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -809,6 +896,7 @@ mod test {
 
     #[test]
     fn gimzzy_paketi() {
+        let _kilit = GIMZZY_EV_KILIT.lock().unwrap_or_else(|e| e.into_inner());
         let (d, p) = paket("gimzzy");
         assert!(!p.gimzzy());
         assert_eq!(p.data_dir(), d.join("data"));
@@ -1006,7 +1094,7 @@ Scale=1
         let _ = fs::remove_dir_all(d);
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, rampa_tuslar))]
     #[test]
     fn tus_simgesi_dll_kosul_ve_koruma() {
         let (d, p) = paket("tuslar-dll");
@@ -1075,6 +1163,7 @@ Scale=1
     #[test]
     fn cikis_kodlari_cozulur() {
         assert!(cikis_aciklama(Some(0), None).is_none());
+        assert!(cikis_aciklama(Some(199), None).is_none(), "199 = Gimzzy V4 F10 Restart now");
         let dll = cikis_aciklama(Some(0xC000_0135_u32 as i32), None).unwrap();
         assert!(dll.contains("0xC0000135") && dll.contains("D3D12Core.dll"));
         let init = cikis_aciklama(Some(0xC000_0142_u32 as i32), None).unwrap();
@@ -1087,5 +1176,60 @@ Scale=1
         assert!(ff.contains("0xC0000409"));
         let avx = cikis_aciklama(Some(0xC000_001D_u32 as i32), None).unwrap();
         assert!(avx.contains("AVX2"));
+    }
+
+    #[test]
+    fn gimzzy_v4_ortam_ve_yerel_simgeler() {
+        let _kilit = GIMZZY_EV_KILIT.lock().unwrap_or_else(|e| e.into_inner());
+        let (d, p) = paket("gimzzy-v4");
+        let bin = d.join("bin");
+        fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
+        fs::write(d.join("CHANGES.txt"), "GIMZZY larp V4 - CHANGES (2026-12-07)\r\n").unwrap();
+        fs::write(bin.join("larp.exe"), b"MZ...LARP_KEY_ICONS...LARP_PIPELINE_THREADS...LARP_PIPELINE_STARTUP_WAIT...prompts: key caps drawn into the icon movie...prompts: PlayStation symbols drawn into the icon movie...").unwrap();
+        fs::write(d.join("options.ini"), "frame_rate = 60\r\nshader_wait = skip\r\ndetailed_log = on\r\n").unwrap();
+        let ev = d.join("ev");
+        let ini = ev.join("data").join("7952987A").join("settings.ini");
+        fs::create_dir_all(ini.parent().unwrap()).unwrap();
+        fs::write(&ini, "[picture]\r\nkey_icons = on\r\n").unwrap();
+        std::env::set_var("RAMPA_GIMZZY_EV", &ev);
+
+        let mut a = Ayar::default();
+        a.ek.insert("ek_derleyici".into(), "8".into());
+        let s = secenekler(&d);
+        CORE_ULTRA.store(true, std::sync::atomic::Ordering::Relaxed);
+        let o = larp_ortam(&p, &a, &s);
+        CORE_ULTRA.store(false, std::sync::atomic::Ordering::Relaxed);
+        let bul = |k: &str| o.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+
+        assert!(bul("LARP_FRAME_RATE").is_none(), "V4'te F10 kare sınırı kilitlenmez");
+        assert!(bul("LARP_PROMPTS").is_none() && bul("LARP_PRELOAD_THREADS").is_none() && bul("LARP_PIPELINE_WAIT_MS").is_none());
+        assert_eq!(bul("LARP_KEY_ICONS"), Some("keyboard"));
+        assert_eq!(bul("LARP_PIPELINE_THREADS"), Some("8"));
+        assert_eq!(bul("LARP_PIPELINE_STARTUP_WAIT"), Some("0"));
+        assert_eq!(bul("LARP_SUBRENDER_WORKERS"), Some("5"), "Core Ultra otomatik 5 işçi");
+        assert_eq!(bul("LARP_LOG"), Some("info,larp=trace"));
+        assert_eq!(bul("LARP_CARD_TIMES"), Some("1"));
+
+        // Eski key_icons = on uyarısı keyboard'a onarılır; PlayStation seçilince playstation yazılır
+        gimzzy_tus_simgesi(&p, &a, &s);
+        assert_eq!(crate::grafik::deger(&ini, "key_icons"), "keyboard");
+        let mut ps = a.clone();
+        ps.kol = true;
+        ps.istem = "playstation".into();
+        let o_ps = larp_ortam(&p, &ps, &s);
+        assert_eq!(o_ps.iter().find(|(k, _)| k == "LARP_KEY_ICONS").map(|(_, v)| v.as_str()), Some("playstation"));
+        gimzzy_tus_simgesi(&p, &ps, &s);
+        assert_eq!(crate::grafik::deger(&ini, "key_icons"), "playstation");
+
+        // V4 kendi tuş simgelerini çizdiği için rampa-tuslar çift kanca kurmaz
+        assert!(kendi_simgesini_cizer(&bin));
+        #[cfg(all(windows, rampa_tuslar))]
+        {
+            assert!(!tus_simgesi_dll_hazirla(&p, &o));
+            assert!(!bin.join("xinput1_4.dll").exists());
+        }
+
+        std::env::remove_var("RAMPA_GIMZZY_EV");
+        let _ = fs::remove_dir_all(d);
     }
 }

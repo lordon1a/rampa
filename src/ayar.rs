@@ -46,6 +46,8 @@ pub struct Ayar {
     pub yetiskin: bool,
     /// Discord Rich Presence ("Oynuyor: Grand Theft Auto VI")
     pub discord_rpc: bool,
+    /// Elle seçilen eski larp sürümü (ör. v1.2.3): bu sürümdeki paket seçiliyken larp otomatik güncellenmez
+    pub larp_sabit: Option<String>,
 }
 
 impl Default for Ayar {
@@ -69,6 +71,7 @@ impl Default for Ayar {
             tema: "oto".into(),
             yetiskin: false,
             discord_rpc: true,
+            larp_sabit: None,
         }
     }
 }
@@ -120,6 +123,7 @@ impl Ayar {
                 }
                 "yetiskin" => self.yetiskin = evet(v),
                 "discord_rpc" => self.discord_rpc = evet(v),
+                "larp_sabit" if !v.is_empty() => self.larp_sabit = Some(v.into()),
                 "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
@@ -159,6 +163,9 @@ impl Ayar {
             m += "yetiskin = 1\n";
         }
         m += &format!("discord_rpc = {}\n", if self.discord_rpc { "1" } else { "0" });
+        if let Some(s) = &self.larp_sabit {
+            m += &format!("larp_sabit = {s}\n");
+        }
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }
@@ -193,6 +200,7 @@ mod test {
         a.kucul = false;
         a.discord_rpc = false;
         a.oto_kapat = Some(true);
+        a.larp_sabit = Some("v1.2.3".into());
         let mut b = Ayar::default();
         b.ayristir(&a.metin());
         assert_eq!(b.larp, a.larp);
@@ -203,6 +211,7 @@ mod test {
         assert_eq!(b.ozel_exe, a.ozel_exe);
         assert_eq!(b.ozel_arg, "--x 1");
         assert_eq!(b.oto_kapat, Some(true));
+        assert_eq!(b.larp_sabit.as_deref(), Some("v1.2.3"));
     }
 
     #[test]

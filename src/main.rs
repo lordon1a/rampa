@@ -11,6 +11,7 @@ mod discord_rpc;
 mod gecmis;
 mod grafik;
 mod guncelle;
+mod hazir_kayit;
 mod helix;
 mod kayit;
 mod indir;
@@ -31,7 +32,7 @@ mod yetiskin;
 
 use ayar::{Ayar, Port};
 use larp::Paket;
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::Command;
@@ -193,6 +194,11 @@ struct Durum {
     adaylar: Vec<bul::Aday>,
     /// Kayıtlar penceresindeki satırların kayıt klasörleri
     kayit_yollar: Vec<PathBuf>,
+    /// Kayıtlar → Hazır kayıtlar listesi (pencere açıkken bir kez okunur)
+    hazir_liste: Vec<hazir_kayit::HazirKayit>,
+    /// Paket değiştir → Eski larp sürümü: bütün sürümler ve penceredeki satırlar (etiket, dosya, tarih)
+    eski_tum: Option<Vec<indir::Surum>>,
+    eski_satirlar: Vec<(String, indir::Varlik, String)>,
     /// Eski kurulumlar temizlik penceresindeki adaylar
     eski_kurulumlar: Vec<bakim::EskiKurulum>,
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
@@ -277,9 +283,9 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_mfg_durum(if m.kurulu && m.yabanci { 3 } else if acik { 1 } else { 0 });
     ui.set_mfg_surum(m.surum.into());
     let f = p.ayar_dosyasi();
-    let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "3x" | "4x")
-        && grafik::deger(&f, "frame_generator") == "dlss"
-        && grafik::deger(&f, "upscaler") == "dlss";
+    let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "3x" | "4x" | "5x" | "6x")
+        && matches!(grafik::deger(&f, "frame_generator").as_str(), "dlss" | "skodar")
+        && matches!(grafik::deger(&f, "upscaler").as_str(), "dlss" | "dlss-rr");
     ui.set_mfg_3x_hazir((m.kurulu || acik) && hazir);
 }
 
@@ -339,6 +345,8 @@ fn mod_simge(id: &str) -> &'static str {
         "optiscaler" => "M4 17 L10 11 L14 15 L20 7 M15 7 L20 7 L20 12",
         // DelusionFix: performans şimşeği
         "delusionfix" => "M13 2 L4 14 L11 14 L10 22 L20 10 L13 10 Z",
+        // World Smith Trainer: dünya / küre
+        "worldsmith" => "M12 3 A9 9 0 1 0 12.01 3 M3 12 L21 12 M12 3 C8.5 7 8.5 17 12 21 M12 3 C15.5 7 15.5 17 12 21",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -411,6 +419,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "vise" => 3,
                 "optiscaler" => 4,
                 "delusionfix" => 5,
+                "worldsmith" => 8,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -721,8 +730,8 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                 Ok(()) => {
                     let msg = if t.id == "delusionfix" {
                         t!(
-                            "{} {} kuruldu (orijinal larp.exe yedeklendi). Oyunu başlatabilirsin.",
-                            "{} {} installed (original larp.exe backed up). Ready to play.",
+                            "{} {} kuruldu (orijinal larp.exe yedeklendi). İlk açılışta shader'lar bir kez yeniden derlenir.",
+                            "{} {} installed (original larp.exe backed up). Shaders will rebuild once on first launch.",
                             t.ad,
                             s.tag_name
                         )
@@ -844,20 +853,27 @@ fn kare_siniri(d: &Durum) -> f32 {
     d.paket.as_ref().map(|p| kare_hizi(p).parse().unwrap_or(60.0)).unwrap_or(60.0)
 }
 
-/// Kare sınırı. Resmi larp'ta yeri larp'ın kendi settings.ini'si (F10 → Picture → Frame-rate cap): Rampa onu
-/// ortam değişkeniyle verirse larp F10'da kilitler. Gimzzy'de options.ini (ortamla verilir).
+/// Kare sınırı. Resmi larp ve Gimzzy V4'te yeri settings.ini (F10 → Picture → Frame-rate cap): Rampa onu
+/// ortam değişkeniyle verirse larp F10'da kilitler. Gimzzy V2/V3'te options.ini (ortamla verilir).
 fn kare_hizi(p: &larp::Paket) -> String {
     let eski = baslat::secenekler(&p.dir).kare_hizi;
-    if p.gimzzy() {
+    if p.gimzzy() && !p.gimzzy_v4() {
         return eski;
     }
     let v = grafik::deger(&p.ayar_dosyasi(), "frame_rate");
-    if ["30", "40", "60"].contains(&v.as_str()) { v } else { eski }
+    let gecerli: &[&str] = if p.gimzzy_v4() {
+        &["30", "40", "60", "90", "120", "144"]
+    } else {
+        &["30", "40", "60"]
+    };
+    if gecerli.contains(&v.as_str()) { v } else { eski }
 }
 
 fn kare_yaz(p: &larp::Paket, v: &str) {
-    let _ = baslat::secenek_yaz(&p.dir, "frame_rate", v);
-    if !p.gimzzy() {
+    if ["30", "40", "60"].contains(&v) {
+        let _ = baslat::secenek_yaz(&p.dir, "frame_rate", v);
+    }
+    if !p.gimzzy() || p.gimzzy_v4() {
         let _ = grafik::yaz(&p.ayar_dosyasi(), &[("picture", "frame_rate", v.to_string())]);
     }
 }
@@ -874,6 +890,9 @@ fn onayar_gorunen(i: usize) -> String {
 
 /// Geçmişte saklanan ad (Türkçe) → ekrandaki ad.
 fn kayitli_onayar(ad: &str) -> String {
+    if ad == "Klasik" {
+        return t!("Klasik", "Classic");
+    }
     match grafik::ONAYAR.iter().position(|o| o.ad == ad) {
         Some(i) => onayar_gorunen(i),
         None => t!("Özel", "Custom"),
@@ -987,6 +1006,7 @@ fn kayit_pencere_ac(ui: &AppWindow) {
     ui.set_kayit_mevcut(kayit_ozet_metin(&o).into());
     ui.set_kayit_dolu(!o.bos());
     ui.set_kayit_onay(-1);
+    ui.set_kayit_hazir(false);
     ui.set_kayit_araniyor(true);
     ui.set_kayit_pencere(true);
     drop(dd);
@@ -1081,14 +1101,15 @@ fn kayit_disa_aktar(ui: &AppWindow) {
     }
 }
 
-fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(kayit::Ozet, Option<PathBuf>), String>) {
+/// Döner: kayıt değiştiyse true.
+fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(kayit::Ozet, Option<PathBuf>), String>) -> bool {
     let d = durum();
     let dd = d.borrow();
     if dd.oyun_bizde || larp_acik() {
         ui.set_bildirim(t!("Önce oyunu kapat: oyun açıkken kayıt değiştirilemez.", "Close the game first: saves can't be changed while it runs.").into());
-        return;
+        return false;
     }
-    let Some(p) = dd.paket.as_ref() else { return };
+    let Some(p) = dd.paket.as_ref() else { return false };
     let hedef = kayit_dir(p);
     match al(&hedef) {
         Ok((o, _)) => {
@@ -1096,9 +1117,230 @@ fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(k
             ui.set_kayit_ozet(kayit_ozet_metin(&kayit::ozet(&hedef)).into());
             ui.set_bildirim(t!("Kayıt aktarıldı ({}). Önceki kaydın yedeklendi: Kayıtlar'dan geri alabilirsin.",
                                "Save imported ({}). Your previous save was backed up: you can restore it from Saves.", kayit_ozet_metin(&o)).into());
+            true
         }
-        Err(e) => ui.set_bildirim(e.into()),
+        Err(e) => {
+            ui.set_bildirim(e.into());
+            false
+        }
     }
+}
+
+/// v0.6.3'ün tek tık indirmesi yeni bir paket klasörüne geçiyordu; modlar ve Türkçe yama eski pakette kaldı
+/// ("mod klasörünü yanlış buluyor"). Bir kerelik: bilgisayardaki diğer larp paketlerinden (en yeni önce) şu
+/// ankinde eksik olan modlar ve yama kopyalanır. Eskiler yerinde kalır; yenisinde olana dokunulmaz.
+fn eklenti_kurtar(ui: &AppWindow) {
+    let Some(isaret) = ayar::veri_dir().map(|d| d.join("eklenti-tasima-0.6.4")) else { return };
+    let simdi = match durum().borrow().paket.as_ref() {
+        Some(p) => p.dir.clone(),
+        None => return,
+    };
+    if isaret.exists() || larp_acik() {
+        return;
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some(yeni) = Paket::ac(&simdi) else { return };
+        let mut adaylar: Vec<bul::Aday> = bul::adaylar().into_iter().filter(|a| !a.zip && a.yol != simdi).collect();
+        adaylar.sort_by_key(|a| std::cmp::Reverse(a.zaman));
+        let mut t: Vec<String> = Vec::new();
+        for a in &adaylar {
+            if let Some(e) = Paket::ac(&a.yol) {
+                for x in larp::eklenti_tasi(&e, &yeni, false) {
+                    if !t.contains(&x) {
+                        t.push(x);
+                    }
+                }
+            }
+        }
+        let _ = std::fs::write(&isaret, "1");
+        if t.is_empty() {
+            return;
+        }
+        ana(&z, move |ui| {
+            let d = durum();
+            modlar_yaz(&ui, &d.borrow());
+            yama_yenile(&ui, &d.borrow());
+            // açılıştaki oyun arama / sistem kontrolü mesajı bunu ezmesin: biraz sonra yaz
+            let m: SharedString = t!("Eski larp klasöründe kalan {} bu pakete taşındı. Eskisi yerinde duruyor.",
+                                     "{} left in an old larp folder moved to this package. The old one is untouched.", t.join(", ")).into();
+            let z = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(4000), move || {
+                if let Some(ui) = z.upgrade() {
+                    ui.set_bildirim(m);
+                }
+            });
+        });
+    });
+}
+
+/// Paket değiştir → "Eski larp sürümü…": en yeni bozuk çıkarsa oyuncu önceki bir sürüme döner. Tür
+/// (NVIDIA/AMD) şu anki pakete ya da ekran kartına göre açılır; pencerede değiştirilebilir.
+fn eski_surum_ac(ui: &AppWindow) {
+    let amd = {
+        let d = durum();
+        let dd = d.borrow();
+        let gpu_amd = dd.bilgi.as_ref().map_or(false, |b| sistem::amd_kart_mi(&b.kart, b.nvidia));
+        dd.paket.as_ref().filter(|p| !p.gimzzy()).and_then(|p| larp_indir::amd_mi(&p.dir)).unwrap_or(gpu_amd)
+    };
+    ui.set_paket_secici(false);
+    ui.set_eski_surum_amd(amd);
+    ui.set_eski_surum_onay(-1);
+    ui.set_eski_surum_pencere(true);
+    if durum().borrow().eski_tum.is_some() {
+        eski_surum_yaz(ui);
+        return;
+    }
+    ui.set_eski_surum_satirlar(model(Vec::new()));
+    ui.set_eski_surum_durum(t!("larp sürümleri alınıyor…", "Getting larp releases…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = larp_indir::tum_surumler();
+        ana(&z, move |ui| match r {
+            Ok(v) => {
+                durum().borrow_mut().eski_tum = Some(v);
+                eski_surum_yaz(&ui);
+                // uçtan uca deneme: RAMPA_TEST_ESKI_SURUM=N liste gelince N. satırı onaysız kurar
+                if let Some(n) = std::env::var("RAMPA_TEST_ESKI_SURUM").ok().and_then(|v| v.parse::<usize>().ok()) {
+                    eski_surum_kur(&ui, n);
+                }
+            }
+            Err(e) => ui.set_eski_surum_durum(t!("Sürümler alınamadı: {}", "Couldn't get the releases: {}", e).into()),
+        });
+    });
+}
+
+fn eski_surum_yaz(ui: &AppWindow) {
+    let amd = ui.get_eski_surum_amd();
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    let liste: Vec<_> = dd.eski_tum.as_ref().map(|v| larp_indir::liste(v, amd, "FULL")).unwrap_or_default().into_iter().take(8).collect();
+    let mevcut = dd.paket.as_ref().filter(|p| !p.gimzzy() && larp_indir::amd_mi(&p.dir).unwrap_or(false) == amd).map(|p| p.surum());
+    let satir: Vec<SurumSatir> = liste
+        .iter()
+        .enumerate()
+        .map(|(i, (tag, v, tarih_iso))| SurumSatir {
+            etiket: tag.clone().into(),
+            ayrinti: format!("{}  ·  {}", tarih(tarih_iso), mb(v.size)).into(),
+            rozet: if i == 0 { t!("en yeni", "newest") } else { String::new() }.into(),
+            kurulu: mevcut.as_deref().is_some_and(|m| larp_indir::ayni_surum(m, tag)),
+        })
+        .collect();
+    ui.set_eski_surum_durum(if satir.is_empty() { t!("Bu tür için sürüm bulunamadı.", "No releases found for this type.") } else { String::new() }.into());
+    dd.eski_satirlar = liste;
+    drop(dd);
+    ui.set_eski_surum_satirlar(model(satir));
+}
+
+fn eski_surum_kur(ui: &AppWindow, i: usize) {
+    let Some((tag, v, _)) = durum().borrow().eski_satirlar.get(i).cloned() else { return };
+    let amd = ui.get_eski_surum_amd();
+    if ui.get_eski_surum_satirlar().row_data(i).is_some_and(|s| s.kurulu) {
+        ui.set_bildirim(t!("larp {tag} zaten kurulu ve seçili.", "larp {tag} is already installed and selected.").into());
+        return;
+    }
+    if larp_acik() {
+        ui.set_bildirim(t!("Önce oyunu kapat.", "Close the game first.").into());
+        return;
+    }
+    ui.set_eski_surum_pencere(false);
+    // en yeni seçildiyse sabitlenmez: Rampa onu güncellemeye devam eder
+    larp_paket_indir(ui, amd, Some((tag, v, i != 0)));
+}
+
+/// Kayıtlar → Hazır kayıtlar: topluluk kayıtlarının listesi (15 dk önbellekli) iki sütunda.
+fn hazir_kayit_ac(ui: &AppWindow) {
+    ui.set_kayit_onay(-1);
+    ui.set_kayit_hazir(true);
+    if !durum().borrow().hazir_liste.is_empty() {
+        hazir_satirlar_yaz(ui);
+        return;
+    }
+    ui.set_hazir_hata(false);
+    ui.set_hazir_durum(t!("Hazır kayıt listesi alınıyor…", "Fetching the ready-made saves…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = hazir_kayit::liste();
+        ana(&z, move |ui| match r {
+            Ok(v) => {
+                durum().borrow_mut().hazir_liste = v;
+                ui.set_hazir_durum("".into());
+                hazir_satirlar_yaz(&ui);
+                // uçtan uca deneme: RAMPA_TEST_HAZIR_AL=N liste gelince N. kartı onaysız alır
+                if let Some(n) = std::env::var("RAMPA_TEST_HAZIR_AL").ok().and_then(|v| v.parse::<usize>().ok()) {
+                    hazir_kayit_al(&ui, n);
+                }
+            }
+            Err(e) => {
+                ui.set_hazir_hata(true);
+                ui.set_hazir_durum(t!("Liste alınamadı: {}", "Couldn't get the list: {}", e).into());
+            }
+        });
+    });
+}
+
+fn hazir_satirlar_yaz(ui: &AppWindow) {
+    let dir = hazir_kayit::klasor();
+    let satir: Vec<KayitSatir> = durum()
+        .borrow()
+        .hazir_liste
+        .iter()
+        .take(12)
+        .map(|k| KayitSatir {
+            ad: k.etiket().into(),
+            ayrinti: format!("{}  ·  {}", mb(k.size), if hazir_kayit::inmis_mi(k, &dir) {
+                t!("inmiş, hemen kurulur", "downloaded, installs at once")
+            } else {
+                t!("topluluk kaydı", "community save")
+            })
+            .into(),
+            yedek: false,
+        })
+        .collect();
+    ui.set_hazir_satirlar(model(satir));
+}
+
+/// Seçilen hazır kaydı indirir (doğrular), sonra bu paketin kaydı yapar: mevcut kayıt önce yedeklenir,
+/// oyuncunun oyun içi ayar profili korunur.
+fn hazir_kayit_al(ui: &AppWindow, i: usize) {
+    let d = durum();
+    let Some(k) = d.borrow().hazir_liste.get(i).cloned() else { return };
+    if d.borrow().oyun_bizde || larp_acik() {
+        ui.set_bildirim(t!("Önce oyunu kapat: oyun açıkken kayıt değiştirilemez.", "Close the game first: saves can't be changed while it runs.").into());
+        return;
+    }
+    if d.borrow().paket.is_none() || ui.get_hazir_iniyor() >= 0 {
+        return;
+    }
+    ui.set_hazir_iniyor(i as i32);
+    ui.set_hazir_yuzde(0);
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut son_bildirim = Instant::now();
+        let r = hazir_kayit::indir(&k, &hazir_kayit::klasor(), |a, t| {
+            if a < t && son_bildirim.elapsed() < Duration::from_millis(100) {
+                return;
+            }
+            son_bildirim = Instant::now();
+            let y = (a.saturating_mul(100) / t.max(1)).min(100) as i32;
+            ana(&z, move |ui| ui.set_hazir_yuzde(y));
+        });
+        ana(&z, move |ui| {
+            ui.set_hazir_yuzde(100);
+            ui.set_hazir_iniyor(-1);
+            match r {
+                Ok(zip) => {
+                    if kayit_degistir(&ui, |h| kayit::hazirdan_al(&zip, h)) {
+                        ui.set_kayit_hazir(false);
+                        ui.set_bildirim(t!("Hazır kayıt yüklendi: {}. Önceki kaydın yedeklendi (Kayıtlar'dan geri alınır); ses ve kontrol ayarların aynen kaldı.",
+                                           "Ready-made save loaded: {}. Your previous save was backed up (restore it from Saves); your sound and control settings stayed as they were.", k.etiket()).into());
+                        hazir_satirlar_yaz(&ui);
+                    }
+                }
+                Err(e) => ui.set_bildirim(e.into()),
+            }
+        });
+    });
 }
 
 /// Hazır ayar kartları, tahmin, gerekçe, ana ve tüm ayarlar.
@@ -1107,8 +1349,12 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let sinir = kare_siniri(d);
     let simdi = onayar_simdi(d);
     let oneri = oneri(d);
+    let klasik = simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi()));
     ui.set_onayar(simdi.map_or(-1, |i| i as i32));
-    ui.set_grafik_klasik(simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi())));
+    ui.set_grafik_klasik(klasik);
+    let kt = tahmin::klasik_hesapla(&h, d.ayar.series_x, sinir, &d.gecmis);
+    ui.set_klasik_fps(fps_metin(&kt).into());
+    ui.set_klasik_olculen(kt.olculen);
     let kartlar: Vec<OnayarKart> = (0..grafik::ONAYAR.len())
         .map(|i| {
             let t = tahmin::hesapla(&h, i, d.ayar.series_x, sinir, &d.gecmis);
@@ -1127,11 +1373,21 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_onayarlar(model(kartlar));
     let goster = simdi.unwrap_or(oneri);
     let t = tahmin::hesapla(&h, goster, d.ayar.series_x, sinir, &d.gecmis);
-    ui.set_tahmin_fps(if simdi.is_some() { fps_metin(&t) } else { "—".into() }.into());
-    ui.set_tahmin_olculen(t.olculen && simdi.is_some());
+    ui.set_tahmin_fps(match simdi {
+        Some(_) => fps_metin(&t),
+        None if klasik => fps_metin(&kt),
+        None => "—".into(),
+    }.into());
+    ui.set_tahmin_olculen(match simdi {
+        Some(_) => t.olculen,
+        None if klasik => kt.olculen,
+        None => false,
+    });
     ui.set_tahmin_alt(match simdi {
         Some(i) if t.olculen => t!("{} · senin ölçümün ({} oturum)", "{} · your measurement ({} sessions)", onayar_gorunen(i), t.oturum_sayisi),
         Some(i) => t!("{} · yaklaşık {:.0}–{:.0} fps", "{} · about {:.0}–{:.0} fps", onayar_gorunen(i), t.alt, t.ust),
+        None if klasik && kt.olculen => t!("Klasik · senin ölçümün ({} oturum)", "Classic · your measurement ({} sessions)", kt.oturum_sayisi),
+        None if klasik => t!("Klasik · en kararlı (yaklaşık {:.0}–{:.0} fps)", "Classic · most stable (about {:.0}–{:.0} fps)", kt.alt, kt.ust),
         None => t!("Klasik ya da senin ayarın. Tahmin için bir hazır ayar seç (donanımına uygun: {}).", "Classic or your own settings. Pick a preset for an estimate (fits your hardware: {}).", onayar_gorunen(oneri)),
     }.into());
     ui.set_tahmin_not(t.not.clone().into());
@@ -1465,6 +1721,27 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
          if bulanik { 1 } else { 0 },
          grafik::deger_adi(if mod_.is_empty() { "default" } else { &mod_ }),
          t!("Grafik'e git", "Go to Graphics"), "sayfa:2");
+    // 10. klavyeyle araç sürme (Discord'da en sık sorulan: Gimzzy'de W/S yok, resmi larp'ta ayar kapalı geliyor)
+    let gimzzy_klavye = p.map_or(false, |p| p.gimzzy() || p.dir.join("bin").join("bindings.ini").is_file());
+    if gimzzy_klavye {
+        ekle(t!("Klavyeyle araba nasıl sürülür?", "How do I drive with the keyboard?"),
+             t!("Gimzzy klavyeyi kol gibi okur, araçta W/S yerine fare tuşları çalışır: sol tık gaz, sağ tık fren ve geri, A/D direksiyon, Space el freni, F in/bin. W ile gaz, S ile fren istiyorsan resmi larp'a geç: Paket değiştir → larp (tek tık iner; ayarların, kayıtların, modların ve Türkçe yaman yeni pakete taşınır), sonra burada \"Aç\".",
+                "Gimzzy reads the keyboard like a pad, so in a vehicle the mouse buttons drive instead of W/S: left click gas, right click brake and reverse, A/D steer, Space handbrake, F get in/out. For W gas and S brake switch to official larp: Change package → larp (one click; your settings, saves, mods and Turkish patch move to the new package), then press \"Turn on\" here."),
+             1, t!("Gimzzy: fareyle sürülür", "Gimzzy: drive with the mouse"), t!("Paket değiştir", "Change package"), "paket_degistir");
+    } else if d.ayar.kol {
+        ekle(t!("Klavyeyle araba nasıl sürülür?", "How do I drive with the keyboard?"),
+             t!("Şu an oyun kolu modundasın: araç kolla sürülür. Klavyeyle oynamak için Tuşlar'da Klavye + fare'ye geç, sonra Klavye ile sürüş'ü aç (W gaz, S fren ve geri).",
+                "You're in controller mode: vehicles are driven with the pad. To play on the keyboard switch to Keyboard + mouse in Controls, then turn on Keyboard driving (W gas, S brake and reverse)."),
+             0, t!("oyun kolu modu", "controller mode"), t!("Tuşlar'a git", "Go to Controls"), "sayfa:3");
+    } else {
+        let acik = d.tus.klavye_surus;
+        ekle(t!("Klavyeyle araba nasıl sürülür?", "How do I drive with the keyboard?"),
+             t!("larp'ta klavyeyle sürüş ayrı bir ayar: v1.2.4'ten beri Classic PC düzeninde açık gelir, daha eski sürümlerde ve Modern PC düzeninde kapalı. Açıkken araçta W gaz, S fren ve geri, A/D direksiyon, Space el freni; Shift/Ctrl öne-arkaya yatırır. Tuşlar sayfasında \"Klavye ile sürüş\"; oyun açıksa F10 → Controls'tan da değişir.",
+                "In larp keyboard driving is its own setting: since v1.2.4 it starts on in the Classic PC layout, and off in older versions and in Modern PC. With it on: W gas, S brake and reverse, A/D steer, Space handbrake; Shift/Ctrl lean. It's \"Keyboard driving\" on the Controls page; while the game runs, F10 → Controls too."),
+             if acik { 0 } else { 1 },
+             if acik { t!("klavye ile sürüş açık", "keyboard driving on") } else { t!("klavye ile sürüş kapalı", "keyboard driving off") },
+             if acik { "".into() } else { t!("Aç", "Turn on") }, "surus_ac");
+    }
     ui.set_sorular(model(v));
 }
 
@@ -1517,6 +1794,7 @@ fn kontrol_baslat(ui: &AppWindow) {
             ui.set_maddeler(model(maddeler));
             ui.set_kontrol_suruyor(false);
             baslat::YENI_KART.store(grafik::kart_turu(&s.kart) == grafik::Kart::RtxYeni, Ordering::Relaxed);
+            baslat::CORE_ULTRA.store(s.islemci.contains("Core(TM) Ultra") || s.islemci.contains("Core Ultra"), Ordering::Relaxed);
             ui.set_kurulum_fork(if sistem::amd_kart_mi(&s.kart, s.nvidia) { 1 } else { 0 });
             let d = durum();
             let mut dd = d.borrow_mut();
@@ -1571,11 +1849,23 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     // yeni build'e geçince F10 ayarları ve kayıtlar eskisinden gelir (oyun açıkken dosyaya dokunulmaz)
     if let (Some(e), Some(y)) = (eski.as_ref(), dd.paket.as_ref()) {
         if !larp_acik() {
-            let t = larp::ayar_tasi(e, y);
+            let temel = larp::ayar_tasi(e, y);
+            let mut t: Vec<String> = temel
+                .iter()
+                .map(|s| match *s {
+                    "ayarlar" => t!("ayarlar", "settings"),
+                    "kayıtlar" => t!("kayıtlar", "saves"),
+                    "tuşlar" => t!("tuşlar", "controls"),
+                    x => x.to_string(),
+                })
+                .collect();
+            // modlar ve Türkçe yama da gelir (v0.6.3'ün tek tık indirmesi yeni klasöre geçiyordu, modlar eskide kalıyordu)
+            t.extend(larp::eklenti_tasi(e, y, true));
             if !t.is_empty() {
                 ui.set_bildirim(t!("Eski larp'tan taşındı: {}. Eskisi yerinde duruyor.", "Carried over from the old larp: {}. The old one is untouched.",
                                    t.join(", ")).into());
-            } else {
+            }
+            if temel.is_empty() {
                 // iki pakette de kayıt var: eskisindeki daha yeniyse (kaldığın yer) yenisine gelir, oradaki yedeklenir
                 match kayit::son_oynanani_getir(&kayit_dir(e), &kayit_dir(y)) {
                     Ok(Some(o)) => ui.set_bildirim(t!("Kaldığın kayıt yeni pakete taşındı ({}). Oradaki eski kayıt yedeklendi: Kayıtlar'dan geri alınır.",
@@ -1815,9 +2105,9 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         let Some(p) = dd.paket.as_ref() else { return };
         let dosya = p.ayar_dosyasi();
-        // Eski Rampa kare sınırını ortamla verirdi (F10'da kilitliydi): larp'ın dosyasında yoksa bir kez oraya taşı,
-        // bundan sonra F10 değiştirir
-        if !p.gimzzy() && grafik::deger(&dosya, "frame_rate") == "default" {
+        // Eski Rampa kare sınırını ortamla verirdi (F10'da kilitliydi): resmi larp ve Gimzzy V4'te dosyada
+        // yoksa bir kez oraya taşı, bundan sonra F10 değiştirir
+        if (!p.gimzzy() || p.gimzzy_v4()) && grafik::deger(&dosya, "frame_rate") == "default" {
             let _ = grafik::yaz(&dosya, &[("picture", "frame_rate", baslat::secenekler(&p.dir).kare_hizi)]);
         }
         // klavyeyle oynayana larp'ın F10 Kontrol modu "klavye + fare": sanal/hayalet bir kol WASD'yi kapatamasın
@@ -1887,7 +2177,15 @@ fn oyunu_baslat(ui: &AppWindow) {
     match baslangic {
         Ok(oyun) => {
             dd.oyun_bizde = true;
-            dd.oyun_onayar = onayar_simdi(&dd).map(|i| grafik::ONAYAR[i].ad.to_string()).unwrap_or_else(|| "Özel".into());
+            dd.oyun_onayar = onayar_simdi(&dd)
+                .map(|i| grafik::ONAYAR[i].ad.to_string())
+                .unwrap_or_else(|| {
+                    if dd.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi())) {
+                        "Klasik".into()
+                    } else {
+                        "Özel".into()
+                    }
+                });
             dd.ornek = takilma::Ornekler::default();
             dd.son_cikis.clear();
             ui.set_oyun_acik(true);
@@ -1947,12 +2245,12 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
                 }
             }
         }
-        if let (Some(l), Some(p)) = (logs, dd.paket.as_ref()) {
+        if let (Some(l), Some(p)) = (&logs, dd.paket.as_ref()) {
             // Oturum sonu otomatik kayıt yedeği (yalnız kayıt değiştiyse alır, arka planda)
             let saves = kayit_dir(p);
             std::thread::spawn(move || { let _ = kayit::yedekle(&saves, "oturum-sonu"); });
             let onayar = dd.oyun_onayar.clone();
-            if let Some(k) = gecmis::kaydet(&l, &onayar, dd.ayar.series_x, &p.surum(), fg_carpani(p)) {
+            if let Some(k) = gecmis::kaydet(l, &onayar, dd.ayar.series_x, &p.surum(), fg_carpani(p)) {
                 ui.set_bildirim(t!("Oturum kaydedildi: {} dk, ortalama {:.0} fps, {} donma. Ayrıntı Rapor sayfasında.",
                                    "Session saved: {} min, {:.0} fps on average, {} freezes. Details on the Report page.", k.dakika, k.ort_fps, k.donma).into());
             }
@@ -1961,6 +2259,21 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     }
     if !aciklama.is_empty() {
         ui.set_bildirim(aciklama.into());
+    }
+    // Gimzzy V4 F10 → Misc → Restart now: çıkış kodu 199, logu kenara alıp 1,5 sn sonra yeniden başlat
+    if larp_port && kod == Some(199) {
+        if let Some(l) = &logs {
+            let _ = std::fs::copy(l.join("play.log"), l.join("play-before-restart.log"));
+        }
+        ui.set_bildirim(t!("Oyun yeniden başlatılıyor…", "Restarting the game…").into());
+        drop(dd);
+        let z = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(1500), move || {
+            if let Some(ui) = z.upgrade() {
+                oyunu_baslat(&ui);
+            }
+        });
+        return;
     }
     dd.son_oturum = (usize::MAX, 0);
     oturum_yaz(ui, &mut dd);
@@ -2185,7 +2498,12 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
         return;
     }
     if anahtar == "rampa_kare" {
-        let v: Vec<String> = ["30", "40", "60"].iter().map(|s| s.to_string()).collect();
+        let sec: &[&str] = if p.gimzzy_v4() {
+            &["30", "40", "60", "90", "120", "144"]
+        } else {
+            &["30", "40", "60"]
+        };
+        let v: Vec<String> = sec.iter().map(|s| s.to_string()).collect();
         let yeni = dondur(&v, &kare_hizi(p));
         kare_yaz(p, &yeni);
         ui.set_grafik_mesaj(t!("Kare sınırı {yeni} fps. Oyunu bir sonraki açışında geçerli.", "Frame-rate cap {yeni} fps. Applies the next time you start the game.").into());
@@ -2299,6 +2617,18 @@ fn yardim_eylem(ui: &AppWindow, id: &str) {
     }
     match id {
         "duzelt" => grafik_duzelt(ui),
+        "paket_degistir" => ui.invoke_paket_degistir(),
+        "surus_ac" => {
+            {
+                let mut dd = d.borrow_mut();
+                dd.tus.klavye_surus = true;
+                tus_kaydet(ui, &mut dd);
+            }
+            let dd = d.borrow();
+            tus_yaz(ui, &dd);
+            yardim_yaz(ui, &dd);
+            ui.set_bildirim(t!("Klavye ile sürüş açıldı: araçta W gaz, S fren ve geri.", "Keyboard driving is on: W gas, S brake and reverse in vehicles.").into());
+        }
         "oneri" => {
             let i = oneri(&d.borrow());
             onayar_uygula(ui, i);
@@ -2496,6 +2826,11 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 }
                 Err(e) => hata = e,
             }
+            // eski sürüm elle seçildiyse: yenisi var ama kendiliğinden kurulmaz (Güncelle'ye basınca kurulur)
+            if hata.is_empty() && larp_sabit_mi(&dd) && !ui.get_larp_yeni().is_empty() {
+                hata = t!("larp {} sabit", "larp pinned to {}",
+                          dd.ayar.larp_sabit.clone().unwrap_or_default());
+            }
             ui.set_gunc_durum(hata.into());
             dd.mfg_son = m;
             dd.helix_son = h;
@@ -2507,7 +2842,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
             if rampa_var && !ui.get_rampa_hazir() {
                 dd.oto_rampa = true;
-            } else if !rampa_var && !ui.get_larp_yeni().is_empty() {
+            } else if !rampa_var && !ui.get_larp_yeni().is_empty() && !larp_sabit_mi(&dd) {
                 dd.oto_larp = true;
             }
             drop(dd);
@@ -2516,6 +2851,17 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 Ok("larp") if !ui.get_larp_yeni().is_empty() => larp_guncelle(&ui),
                 _ if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur") || std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("kur-kaldir") => mfg_kur(&ui),
                 _ if std::env::var_os("RAMPA_TEST_HELIX").is_some() => helix_kur(&ui),
+                // RAMPA_TEST_FORK=0|1: paket penceresini açıp larp / larp-amd kartına kendiliğinden tıklar
+                _ if std::env::var_os("RAMPA_TEST_FORK").is_some() => {
+                    let f = std::env::var("RAMPA_TEST_FORK").ok().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+                    paket_ara(&ui, true);
+                    let z = ui.as_weak();
+                    slint::Timer::single_shot(Duration::from_millis(3000), move || {
+                        if let Some(ui) = z.upgrade() {
+                            paket_fork_indir(&ui, f);
+                        }
+                    });
+                }
                 _ => oto_guncelle(&ui),
             }
         });
@@ -2633,12 +2979,23 @@ fn rampa_yeniden(ui: &AppWindow) {
 }
 
 /// larp güncellemesi: UPDATE zip'i paketin üstüne açılır (ayarlar, önbellek, kayıtlar kalır).
+/// Eski bir larp sürümü elle seçildi ve şu anki paket o sürüm: otomatik güncelleme onu ezmesin.
+fn larp_sabit_mi(d: &Durum) -> bool {
+    d.ayar.larp_sabit.as_deref().is_some_and(|s| d.paket.as_ref().is_some_and(|p| larp_indir::ayni_surum(&p.surum(), s)))
+}
+
 fn larp_guncelle(ui: &AppWindow) {
     if larp_acik() {
         ui.set_gunc_durum(t!("önce oyunu kapat", "close the game first").into());
         return;
     }
     let d = durum();
+    // elle güncellemek: sabitlenmiş eski sürümden çıkılır
+    if d.borrow().ayar.larp_sabit.is_some() {
+        let mut dd = d.borrow_mut();
+        dd.ayar.larp_sabit = None;
+        dd.ayar.yaz();
+    }
     let dd = d.borrow();
     let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
     if p.gimzzy() {
@@ -2717,16 +3074,57 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         gimzzy_zip_kur(ui);
         return;
     }
-    let amd = fork == 1;
+    larp_paket_indir(ui, fork == 1, None);
+}
+
+/// Resmi larp / larp-amd paketini indirip geçer. `secim` yoksa en yeni sürüm (sabit sürüm kalkar); varsa elle
+/// seçilen eski sürüm `(etiket, dosya, sabitle)`: `sabitle` true ise Rampa o sürümü otomatik güncellemez.
+fn larp_paket_indir(ui: &AppWindow, amd: bool, secim: Option<(String, indir::Varlik, bool)>) {
     let etiket = if amd { "larp-amd" } else { "larp" };
-    let baslik = if amd {
-        t!("larp-amd nereye kurulsun? (içinde \"Larp-AMD\" klasörü açılır)", "Where should larp-amd go? (a \"Larp-AMD\" folder is made inside)")
-    } else {
-        t!("larp nereye kurulsun? (içinde \"Larp\" klasörü açılır)", "Where should larp go? (a \"Larp\" folder is made inside)")
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
+    let sabit: Option<String> = secim.as_ref().and_then(|(t, _, s)| s.then(|| t.clone()));
+    let sabit_yaz = |sabit: &Option<String>| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        if dd.ayar.larp_sabit != *sabit {
+            dd.ayar.larp_sabit = sabit.clone();
+            dd.ayar.yaz();
+        }
     };
-    let Some(ust) = klasor_sec(&baslik) else { return };
+    // Tek tık: klasör sorulmaz. İstenen sürüm bilgisayarda (klasör ya da zip) zaten varsa indirmeden ona geçilir.
+    let hazir = {
+        let d = durum();
+        let dd = d.borrow();
+        match &secim {
+            None => dd.larp_surumler.as_ref().and_then(|v| larp_indir::sec(v, amd, "FULL")).and_then(|(son, _)| {
+                larp_indir::hazir_aday(&dd.adaylar, amd, &son).and_then(|i| dd.adaylar.get(i).cloned()).map(|a| (son, a))
+            }),
+            Some((tag, _, _)) => dd
+                .adaylar
+                .iter()
+                .find(|a| !a.zip && larp_indir::amd_mi(&a.yol).unwrap_or(false) == amd && larp_indir::ayni_surum(&a.surum, tag))
+                .cloned()
+                .map(|a| (tag.clone(), a)),
+        }
+    };
+    if let Some((son, a)) = hazir {
+        sabit_yaz(&sabit);
+        ui.set_paket_secici(false);
+        if a.zip {
+            aday_kur(ui, a);
+        } else if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) == Some(a.yol.clone()) {
+            ui.set_bildirim(t!("{etiket} {son} zaten kurulu ve seçili.", "{etiket} {son} is already installed and selected.").into());
+        } else {
+            aday_kur(ui, a);
+        }
+        return;
+    }
+    let ust = larp_indir::otomatik_ust();
     if ui.get_kurulum() == 0 {
-        ui.set_kurulum_fork(fork);
+        ui.set_kurulum_fork(if amd { 1 } else { 0 });
         kurulum_ac(ui, 1);
     }
     let d = durum();
@@ -2746,7 +3144,10 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         let z2 = z.clone();
         let sonuc = (|| -> Result<PathBuf, String> {
             let v = match onceki { Some(v) => v, None => indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME")? };
-            let (tag, varlik) = larp_indir::sec(&v, amd, "FULL").ok_or_else(|| t!("larp'ın sürümünde Windows paketi bulunamadı.", "No Windows package in larp's release."))?;
+            let (tag, varlik) = match secim {
+                Some((t, v, _)) => (t, v),
+                None => larp_indir::sec(&v, amd, "FULL").ok_or_else(|| t!("larp'ın sürümünde Windows paketi bulunamadı.", "No Windows package in larp's release."))?,
+            };
             let mut son = Instant::now();
             let zip = indir::indir(&varlik, &indir::indirme_dir(), |al, top| {
                 if son.elapsed() < Duration::from_millis(120) && al < top {
@@ -2762,7 +3163,12 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
                 });
             }, || iptal.load(Ordering::Relaxed))?;
             ana(&z2, |ui| ui.set_kurulum_ilerleme_metin(t!("Doğrulandı, açılıyor…", "Verified, unpacking…").into()));
-            let hedef = larp_indir::yeni_klasor_ad(&ust, if amd { "Larp-AMD" } else { "Larp" });
+            // "Larp-v1.2.4" / "Larp-v1.2.4-amd": klasör adı sürümü söyler; İndirilenler'e yazılamazsa Rampa'nın klasörü
+            let kok = format!("Larp-{tag}");
+            let mut hedef = larp_indir::yeni_klasor_ad(&ust, &kok);
+            if std::fs::create_dir_all(&hedef).is_err() {
+                hedef = larp_indir::yeni_klasor_ad(&larp_indir::yedek_ust(), &kok);
+            }
             let r = larp_indir::ac(&zip, &hedef);
             let _ = std::fs::remove_file(&zip);
             r?;
@@ -2782,16 +3188,23 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
                     }
                     if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
                         let _ = larp::ayar_tasi(&ed, np);
+                        let _ = larp::eklenti_tasi(&ed, np, true);
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
+                    dd.ayar.larp_sabit = sabit.clone();
                     dd.ayar.yaz();
                     dd.paket = yeni_p;
+                    dd.tus = tus::oku(&dir);
                     paket_yaz(&ui, &dd);
                     let sonraki = eksik_adim(&dd);
                     drop(dd);
                     kurulum_ac(&ui, if sonraki == 0 { 3 } else { sonraki });
                     ui.set_kurulum_bilgi(t!("{etiket} kuruldu: {}", "{etiket} installed: {}", kisalt(&dir)).into());
+                    if let Some(s) = &sabit {
+                        ui.set_bildirim(t!("larp {s} kuruldu ve seçildi. Rampa bu sürümü kendiliğinden güncellemez; en yeniye Sistem → Güncellemeler'den geçersin.",
+                                           "larp {s} installed and selected. Rampa won't auto-update it; switch to the newest under System → Updates.").into());
+                    }
                     kontrol_baslat(&ui);
                 }
                 Err(e) => {
@@ -2851,11 +3264,13 @@ fn gimzzy_zip_kur(ui: &AppWindow) {
                     }
                     if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
                         let _ = larp::ayar_tasi(&ed, np);
+                        let _ = larp::eklenti_tasi(&ed, np, true);
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
                     dd.ayar.yaz();
                     dd.paket = yeni_p;
+                    dd.tus = tus::oku(&dir);
                     paket_yaz(&ui, &dd);
                     let sonraki = eksik_adim(&dd);
                     drop(dd);
@@ -3370,6 +3785,9 @@ fn main() -> Result<(), slint::PlatformError> {
         derleme_tepe: 0,
         adaylar: Vec::new(),
         kayit_yollar: Vec::new(),
+        hazir_liste: Vec::new(),
+        eski_tum: None,
+        eski_satirlar: Vec::new(),
         eski_kurulumlar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
@@ -3620,6 +4038,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     bagla!(on_kayit_disa, |ui| { kayit_disa_aktar(&ui); });
+    bagla!(on_kayit_hazir_ac, |ui| { hazir_kayit_ac(&ui); });
+    bagla!(on_eski_surum_ac, |ui| { eski_surum_ac(&ui); });
+    bagla!(on_eski_surum_tur, |ui, amd| {
+        ui.set_eski_surum_amd(amd);
+        ui.set_eski_surum_onay(-1);
+        eski_surum_yaz(&ui);
+    });
+    bagla!(on_eski_surum_kur, |ui, i| { eski_surum_kur(&ui, i.max(0) as usize); });
+    bagla!(on_hazir_al, |ui, i| { hazir_kayit_al(&ui, i.max(0) as usize); });
     bagla!(on_kayit_zip, |ui| {
         let Some(z) = rfd::FileDialog::new()
             .set_title(t!("Kayıt zip'ini seç (Rampa'nın dışa aktardığı ya da kayıt klasörünü içeren zip)",
@@ -4258,6 +4685,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 kose_yuvarla(&ui);
                 ui.set_yuklendi(true);
                 ram_yaz(&ui);
+                eklenti_kurtar(&ui);
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
                 if let Some(n) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(n);
@@ -4295,9 +4723,25 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_mod_filtre(f);
                     ui.invoke_mod_filtre_sec(f);
                 }
+                // uçtan uca deneme: RAMPA_TEST_MOD_KUR=<id> Modlar'da o kartın Kur düğmesine basılmış gibi
+                if let Ok(id) = std::env::var("RAMPA_TEST_MOD_KUR") {
+                    topluluk_mod_kur(&ui, id);
+                }
+                // uçtan uca deneme: RAMPA_TEST_YARDIM=<eylem> Yardım'daki düğmeye basılmış gibi
+                if let Ok(e) = std::env::var("RAMPA_TEST_YARDIM") {
+                    yardim_eylem(&ui, &e);
+                }
                 // ekran görüntüsü için: RAMPA_TEST_KAYIT=1 Kayıtlar penceresini açar
                 if std::env::var_os("RAMPA_TEST_KAYIT").is_some() {
                     ui.invoke_kayit_ac();
+                    // RAMPA_TEST_KAYIT=hazir: Hazır kayıtlar görünümüyle açar (RAMPA_TEST_KAYIT=eski: eski larp sürümü penceresi)
+                    if std::env::var("RAMPA_TEST_KAYIT").as_deref() == Ok("hazir") {
+                        ui.invoke_kayit_hazir_ac();
+                    }
+                    if std::env::var("RAMPA_TEST_KAYIT").as_deref() == Ok("eski") {
+                        ui.set_kayit_pencere(false);
+                        ui.invoke_eski_surum_ac();
+                    }
                 }
                 // uçtan uca deneme: RAMPA_TEST_MFG=3x açılınca "DLSS 3x'e geç"e basar
                 if std::env::var("RAMPA_TEST_MFG").as_deref() == Ok("3x") {

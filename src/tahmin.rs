@@ -125,6 +125,29 @@ pub fn hesapla(d: &Donanim, i: usize, series_x: bool, kare_siniri: f32, gecmis: 
     Tahmin { fps: ham.min(kare_siniri), alt: alt.min(kare_siniri), ust: ust.min(kare_siniri), olculen: false, oturum_sayisi: 0, not }
 }
 
+/// Klasik (oyunun kendi ayarları) için fps: Klasik ile ≥3 dk açık dünya ölçümü varsa onu döndürür;
+/// yoksa Dengeli (0.78) ölçeğiyle tahmin verir.
+pub fn klasik_hesapla(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) -> Tahmin {
+    let o: Vec<&Kayit> = gecmis
+        .iter()
+        .filter(|k| k.onayar == "Klasik" && k.dakika >= 3 && k.ort_fps > 0.0 && k.series_x == series_x && crate::gecmis::olcum_mu(k))
+        .collect();
+    let not = if d.ram_gb < 30.0 {
+        t!("{:.0} GB RAM: bu oyun 32 GB ister, ara ara donma olabilir.", "{:.0} GB RAM: this game wants 32 GB, expect occasional freezes.", d.ram_gb.round())
+    } else {
+        String::new()
+    };
+    if !o.is_empty() {
+        let f = (o.iter().map(|k| k.ort_fps).sum::<f32>() / o.len() as f32).min(kare_siniri);
+        return Tahmin { fps: f, alt: f, ust: f, olculen: true, oturum_sayisi: o.len(), not };
+    }
+    let mut t = hesapla(d, 2, series_x, kare_siniri, gecmis);
+    t.olculen = false;
+    t.oturum_sayisi = 0;
+    t.not = not;
+    t
+}
+
 /// En iyi görüntüyü verip yine de akıcı kalan ayar: gerçek kare hızı tahmini ≥ 20 olan en yüksek ayar, kart belleği ve RAM tavanını geçmeden (yoksa Patates).
 pub fn oneri(d: &Donanim, series_x: bool, kare_siniri: f32, gecmis: &[Kayit]) -> usize {
     // gerçek kare hızı (kare üretimi hariç) en az 20: FG açıkken ekranda ~34 görünür
@@ -425,5 +448,14 @@ mod test {
         assert!((kart_gucu("NVIDIA GeForce RTX 3070 Ti Laptop GPU").unwrap() - 78.0).abs() < 0.01);
         assert_eq!(kart_gucu("AMD Radeon RX 7800 XT"), Some(130.0));
         assert_eq!(kart_gucu("Bilinmeyen Kart"), None);
+    }
+
+    #[test]
+    fn klasik_tahmin_ve_olcum() {
+        let t = klasik_hesapla(&bizimki(), false, 60.0, &[]);
+        assert!(!t.olculen && t.fps > 10.0 && t.fps < 20.0);
+        let g = vec![Kayit { onayar: "Klasik".into(), dakika: 8, ort_fps: 22.0, cizim: 4000, fg: 1.0, ..Default::default() }];
+        let t2 = klasik_hesapla(&bizimki(), false, 60.0, &g);
+        assert!(t2.olculen && t2.oturum_sayisi == 1 && (t2.fps - 22.0).abs() < 0.01);
     }
 }

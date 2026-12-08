@@ -413,7 +413,19 @@ pub fn zipten_al(zip: &Path, hedef: &Path) -> Result<(Ozet, Option<PathBuf>), St
 }
 
 fn zipten_al_in(zip: &Path, hedef: &Path, kok: Option<&Path>) -> Result<(Ozet, Option<PathBuf>), String> {
-    let gecici = std::env::temp_dir().join(format!("rampa-kayit-zip-{}", std::process::id()));
+    zipten_al_ic(zip, hedef, kok, false)
+}
+
+/// Hazır (topluluk) kaydını alır: `zipten_al` gibi, ama oyuncunun kendi oyun içi ayar profili
+/// (`SettingsProfileSettings~…`: ses, kontrol, altyazı) zip'tekiyle değişmez; yalnız ilerleme gelir.
+pub fn hazirdan_al(zip: &Path, hedef: &Path) -> Result<(Ozet, Option<PathBuf>), String> {
+    zipten_al_ic(zip, hedef, yedek_kok().as_deref(), true)
+}
+
+fn zipten_al_ic(zip: &Path, hedef: &Path, kok: Option<&Path>, profil_koru: bool) -> Result<(Ozet, Option<PathBuf>), String> {
+    static SAYAC: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = SAYAC.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let gecici = std::env::temp_dir().join(format!("rampa-kayit-zip-{}-{n}", std::process::id()));
     let _ = fs::remove_dir_all(&gecici);
     let sonuc = zip_ac(zip, &gecici).and_then(|_| {
         let s = bul(&gecici)
@@ -421,10 +433,50 @@ fn zipten_al_in(zip: &Path, hedef: &Path, kok: Option<&Path>) -> Result<(Ozet, O
             .filter(|s| gecerli(s))
             .max_by_key(|s| ozet(s).son)
             .ok_or_else(|| t!("Bu zip'te larp kaydı yok.", "There is no larp save in that zip."))?;
+        if profil_koru {
+            ayar_profilini_koru(hedef, &s).map_err(|e| t!("Ayar profilin korunamadı: {e}", "Could not keep your settings profile: {e}"))?;
+        }
         aktar_in(&s, hedef, kok)
     });
     let _ = fs::remove_dir_all(&gecici);
     sonuc
+}
+
+fn profil_mi(ad: &std::ffi::OsStr) -> bool {
+    ad.to_string_lossy().to_ascii_lowercase().starts_with("settingsprofilesettings")
+}
+
+/// `mevcut` kayıttaki ayar profili klasörlerini (`…\<scid>\SettingsProfileSettings~…`) `yeni` kayıtta aynı
+/// yere koyar; yeni kayıtta aynı yerde duran profil klasörleri önce silinir. Mevcutta profil yoksa yeni
+/// kayıttaki kalır (oyun ilk açılışta zaten kendi varsayılanını yazar).
+fn ayar_profilini_koru(mevcut: &Path, yeni: &Path) -> std::io::Result<()> {
+    fn gez(m: &Path, y: &Path, derin: usize) -> std::io::Result<()> {
+        if derin > 6 || !m.is_dir() {
+            return Ok(());
+        }
+        let profiller: Vec<_> = fs::read_dir(m)?
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && profil_mi(&e.file_name()))
+            .collect();
+        if !profiller.is_empty() && y.is_dir() {
+            for e in fs::read_dir(y)?.flatten() {
+                if e.file_type().is_ok_and(|t| t.is_dir()) && profil_mi(&e.file_name()) {
+                    fs::remove_dir_all(e.path())?;
+                }
+            }
+            for e in &profiller {
+                kopyala(&e.path(), &y.join(e.file_name()))?;
+            }
+            return Ok(());
+        }
+        for e in fs::read_dir(m)?.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                gez(&e.path(), &y.join(e.file_name()), derin + 1)?;
+            }
+        }
+        Ok(())
+    }
+    gez(mevcut, yeni, 0)
 }
 
 fn zip_ac(zip: &Path, hedef: &Path) -> Result<(), String> {
@@ -492,6 +544,35 @@ mod test {
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("0"), veri).unwrap();
         fs::write(d.join("manifest"), "m").unwrap();
+    }
+
+    #[test]
+    fn hazir_kayit_ilerlemeyi_getirir_ayar_profilini_korur() {
+        let k = std::env::temp_dir().join(format!("rampa-hazir-kayit-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&k);
+        let yk = k.join("yedek");
+        // topluluk kaydı: ilerleme + başkasının ayar profili
+        let topluluk = k.join("T").join("saves");
+        kayit_yaz(&topluluk, "SARC0015~b", "hikaye-yuzde-50");
+        kayit_yaz(&topluluk, "SettingsProfileSettings~0b4e", "baskasinin-ayari");
+        let z = k.join("hazir.zip");
+        zip_yaz(&topluluk, &z).unwrap();
+        // oyuncu: kendi ilerlemesi + kendi ayar profili
+        let benim = k.join("B").join("data").join("7952987A").join("saves");
+        kayit_yaz(&benim, "SARC0000~a", "benim-ilerleme");
+        kayit_yaz(&benim, "SettingsProfileSettings~0b4e", "benim-ayarim");
+        let (_, yedek) = zipten_al_ic(&z, &benim, Some(&yk), true).unwrap();
+        let oku = |s: &Path, y: &str| fs::read_to_string(s.join("0009000000000001").join("00000000-0000-0000-0000-00007952987a").join(y).join("v1").join("0")).ok();
+        assert_eq!(oku(&benim, "SARC0015~b").as_deref(), Some("hikaye-yuzde-50"));
+        assert_eq!(oku(&benim, "SettingsProfileSettings~0b4e").as_deref(), Some("benim-ayarim"));
+        assert_eq!(oku(&benim, "SARC0000~a"), None, "eski ilerleme yerinde kalmaz");
+        assert_eq!(oku(&yedek.expect("önce yedek"), "SARC0000~a").as_deref(), Some("benim-ilerleme"));
+        // oyuncunun kaydı yoksa (ilk kez) zip'tekinin profili kalır
+        let bos = k.join("C").join("data").join("7952987A").join("saves");
+        let (_, yedek) = zipten_al_ic(&z, &bos, Some(&yk), true).unwrap();
+        assert!(yedek.is_none());
+        assert_eq!(oku(&bos, "SettingsProfileSettings~0b4e").as_deref(), Some("baskasinin-ayari"));
+        let _ = fs::remove_dir_all(&k);
     }
 
     #[test]

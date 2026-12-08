@@ -143,8 +143,29 @@ pub const TUM: &[Tanim] = &[
     a!("untested", "sharpen_intensity", "Sharpening strength (adv.)", "default, 0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2", "Ek keskinlik", "Oyunun ikinci keskinlik değeri.", 7),
 ];
 
+/// Gimzzy V4'e özel settings.ini anahtarları (yalnız settings.ini'de varsa Grafik → Tüm ayarlar'da görünür).
+pub const GIMZZY_TUM: &[Tanim] = &[
+    a!("picture", "dlss_model", "DLSS model", "default, M, K, J, L", "DLSS modeli", "Hangi DLSS modeli çalışsın (M, K, J, L). İnce tellerde parlama varsa değiştir.", 0),
+    a!("picture", "dlss_mfg_unlock", "DLSS multi frame generation", ACIK, "RTX 40 çoklu kare üretimi", "RTX 40 kartta dış modsuz 3x–6x DLSS kare üretimi açar (sonraki açılışta).", 0),
+    a!("picture", "even_pacing", "Even frame pacing", ACIK, "Dengeli kare zamanlaması", "Kare üretimiyle titreşimi azaltır (sonraki açılışta).", 0),
+    a!("picture", "reflex_limit", "Reflex frame limit", ACIK, "Reflex kare sınırı", "Kare hızı sınırını NVIDIA Reflex tutar (kare üretimiyle önerilir).", 0),
+    a!("picture", "speckle_filter", "Speckle filter", ACIK, "Benek temizleyici", "Karanlık odalarda ve camlarda tekil beyaz/siyah noktaları temizler.", 0),
+    a!("picture", "luma_sharpen", "Extra sharpening", "default, off, low, medium, high", "Ek keskinleştirme", "Arayüzün altından görüntüyü keskinleştirir (sonraki açılışta).", 0),
+    a!("picture", "vibrance", "Colour boost", "default, off, low, medium, high", "Renk canlılığı", "Soluk renkleri canlandırır (sonraki açılışta).", 0),
+    a!("picture", "lens_flare", "Lens flare", ACIK, "Mercek parlaması", "Kapalı: güneş/far parlamasını kapatır (sonraki açılışta).", 0),
+    a!("picture", "aim_vignette", "Aiming vignette", ACIK, "Nişan kenar karartması", "Kapalı: nişan alırken veya hızlı giderken kenar karartmasını kaldırır.", 0),
+    a!("picture", "no_vignette", "Remove vignette", ACIK, "Kenar karartmasını kaldır", "Ekran köşelerindeki karartmayı kaldırır (sonraki açılışta).", 0),
+    a!("picture", "skip_game_taa", "Skip the game's TAA", ACIK, "Oyun TAA'sını atla", "DLSS/FSR açıkken oyunun kendi TAA'sını kapatır; ince telleri netleştirebilir.", 0),
+    a!("picture", "texture_cache", "Texture cache cap", "default, no cap, 2gb, 3gb, 4gb, 6gb", "Doku önbellek sınırı", "Ekranda olmayan dokular için en çok ne kadar VRAM tutulsun.", 1),
+    a!("picture", "memory_saver", "Memory Saver", "default, auto, off, on", "RAM koruyucu", "Kullanılmayan sistem belleğini daha erken bırakır (32 GB ve altında yararlı).", 7),
+    a!("picture", "weather_fix", "Weather fix", ACIK, "Hava durumu düzeltmesi", "Görev sonrası takılan havayı açar ve mevsimleri hikâyeyle uyumlu tutar.", 7),
+    a!("picture", "vehicle_camera", "Driving camera", "default, on, auto, off", "Araç kamerası", "auto: fareyi bırakınca 1,5 sn sonra ortalar; off: hiç ortalamaz.", 7),
+    a!("picture", "rt_fast_trace", "RT structures built for tracing", ACIK, "Hızlı ışın izleme yapısı", "Kurulumu biraz yavaş, çizimi daha hızlı ışın izleme (sonraki açılışta).", 2),
+    a!("picture", "rt_struct_cache", "Reuse ray-tracing structures", ACIK, "Işın izleme yapısını yeniden kullan", "Tekrar yüklenen ışın izleme yapılarını önbellekten kullanır.", 2),
+];
+
 pub fn bul(anahtar: &str) -> Option<&'static Tanim> {
-    TUM.iter().find(|t| t.anahtar == anahtar)
+    TUM.iter().chain(GIMZZY_TUM.iter()).find(|t| t.anahtar == anahtar)
 }
 
 /// "default, 0 to 30" → ["default", "0", …, "30"]

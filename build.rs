@@ -6,6 +6,7 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app.slint", ayar).expect("slint derlenemedi");
     println!("cargo:rerun-if-changed=dil");
+    println!("cargo::rustc-check-cfg=cfg(rampa_tuslar)");
     // exe simgesi (Gezgin, görev çubuğu, masaüstü kısayolu): ui/img/simge.ico, araclar/simge.py üretir
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut r = winresource::WindowsResource::new();
@@ -29,6 +30,24 @@ fn tuslar_dll_hazirla() {
 
     for iz in ["Cargo.toml", "build.rs", "xinput1_4.def", "src"] {
         println!("cargo:rerun-if-changed={}", tuslar.join(iz).display());
+    }
+
+    // tuslar, larp-core/larp-formats'ı repo dışındaki ../larp-src'den alır. GitHub zip'inde yok:
+    // o zaman (hazır DLL de yoksa) Rampa tuş simgesi/mod yükleyici DLL'i olmadan derlenir.
+    let larp_src = kok.join("..").join("larp-src").join("crates").join("larp-core").join("Cargo.toml");
+    println!("cargo:rerun-if-changed={}", larp_src.display());
+    if !larp_src.is_file() {
+        if dll.is_file() {
+            println!("cargo:warning=larp-src bulunamadı; hazır rampa_tuslar.dll kullanılıyor: {}", dll.display());
+            println!("cargo:rustc-cfg=rampa_tuslar");
+            println!("cargo:rustc-env=RAMPA_TUSLAR_DLL={}", dll.display());
+        } else {
+            println!(
+                "cargo:warning=larp-src bulunamadı ({}); Rampa klavye tuş simgesi ve mod yükleyici DLL'i (xinput1_4) olmadan derleniyor",
+                larp_src.display()
+            );
+        }
+        return;
     }
 
     let dll_zamani = dll.metadata().and_then(|m| m.modified()).ok();
@@ -71,5 +90,6 @@ fn tuslar_dll_hazirla() {
         assert!(durum.success(), "rampa-tuslar derlenemedi");
     }
     assert!(dll.is_file(), "rampa_tuslar.dll bulunamadı: {}", dll.display());
+    println!("cargo:rustc-cfg=rampa_tuslar");
     println!("cargo:rustc-env=RAMPA_TUSLAR_DLL={}", dll.display());
 }

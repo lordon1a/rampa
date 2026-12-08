@@ -68,12 +68,46 @@ fn api_onbellek_yaz<T: Serialize>(yol: &Path, deger: &T) {
     }
 }
 
-fn ajan() -> ureq::Agent {
+pub(crate) fn ajan() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
         .user_agent(UA)
         .build()
+}
+
+/// GitHub API'sinden JSON okur; `onbellek` açıksa 15 dk önbellek, hata olursa eski önbellek (sürüm
+/// listelerindeki gibi). `tur` önbellek dosyasının adında kullanılır.
+pub(crate) fn api_json<T: serde::de::DeserializeOwned + Serialize>(url: &str, repo: &str, tur: &str, onbellek: bool) -> Result<T, String> {
+    let yol = onbellek.then(|| api_onbellek_yolu(repo, tur));
+    if !TAZE_ISTEK.load(Ordering::Relaxed) {
+        if let Some(p) = &yol {
+            if let Some(v) = api_onbellek_oku::<T>(p, true) {
+                return Ok(v);
+            }
+        }
+    }
+    match ajan().get(url).set("Accept", "application/vnd.github+json").call() {
+        Ok(y) => {
+            let v = y.into_json::<T>().map_err(|e| t!("Liste okunamadı: {e}", "Couldn't read the list: {e}"))?;
+            if let Some(p) = &yol {
+                api_onbellek_yaz(p, &v);
+            }
+            Ok(v)
+        }
+        Err(e) => {
+            if let Some(p) = &yol {
+                if let Some(v) = api_onbellek_oku::<T>(p, false) {
+                    return Ok(v);
+                }
+            }
+            Err(match e {
+                ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => t!("GitHub şu an çok istek aldı, biraz sonra dene.", "GitHub is getting too many requests right now; try again shortly."),
+                ureq::Error::Status(k, _) => t!("GitHub {k} döndü.", "GitHub answered {k}."),
+                ureq::Error::Transport(t) => t!("İnternete ulaşılamadı ({}).", "Couldn't reach the internet ({}).", t.kind()),
+            })
+        }
+    }
 }
 
 /// `RAMPA_<AD>_BESLEME` ile test beslemesi verilebilir (sahte sunucu, gerçek ağ yok).

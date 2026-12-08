@@ -206,7 +206,6 @@ fn bindings_oku_ustune(yol: &Path, d: &mut Duzen) {
         ("lb", "weapon_wheel"),
         ("view", "view"),
         ("menu", "menu"),
-        ("a", "confirm"),
         ("dpadup", "dpad_up"),
         ("dpaddown", "dpad_down"),
         ("lookup", "look_up"),
@@ -217,6 +216,27 @@ fn bindings_oku_ustune(yol: &Path, d: &mut Duzen) {
     for (bk, tk) in tek {
         if let Some(v) = gruplar.get(bk).and_then(|v| v.first()) {
             ata(d, tk, v);
+        }
+    }
+    // Gimzzy V4 (Darner düzeni): SprintMode yok; `A = Shift, Enter`.
+    // Eski Rampa'nın bozduğu V4 dosyasında `A = Shift` + sona eklenmiş `Sprint = Shift` (SprintMode yok) kalmış olabilir:
+    // o durumda confirm'i SHIFT yapıp çakışma çıkarmak yerine ENTER'da bırak.
+    let a_shift = gruplar.get("a").map_or(false, |v| v.iter().any(|t| t == "SHIFT"));
+    let v4_tarz = !duz_deger.contains_key("sprintmode") && (!gruplar.contains_key("sprint") || a_shift);
+    if let Some(a) = gruplar.get("a") {
+        if v4_tarz {
+            if a.len() >= 2 {
+                ata(d, "sprint", &a[0]);
+                ata(d, "confirm", &a[1]);
+            } else if let Some(v) = a.first() {
+                if v == "SHIFT" {
+                    ata(d, "sprint", v);
+                } else {
+                    ata(d, "confirm", v);
+                }
+            }
+        } else if let Some(v) = a.first() {
+            ata(d, "confirm", v);
         }
     }
     if let Some(b) = gruplar.get("b") {
@@ -241,14 +261,37 @@ fn bindings_oku_ustune(yol: &Path, d: &mut Duzen) {
             ata(d, "interact", &dr[0]);
             ata(d, "dpad_right", &dr[1]);
         } else if let Some(v) = dr.first() {
-            ata(d, "interact", v);
+            if v == "RIGHT" {
+                ata(d, "dpad_right", v);
+            } else {
+                ata(d, "interact", v);
+            }
         }
     }
 }
 
+/// `controls.ini`'de `keyboard_driving` satırı yokken larp ne yapar: v1.2.4'ten beri varsayılan "Classic PC"
+/// düzeninde açık (larp ilk açılışta satırı kendisi yazar); öncesinde ve "Modern PC" düzeninde kapalı.
+/// `profil`: dosyadaki `profile` değeri (yoksa None).
+fn surus_varsayilan(paket_dir: &Path, profil: Option<&str>) -> bool {
+    let surum = crate::larp::Paket { dir: paket_dir.to_path_buf() }.surum();
+    crate::indir::surum_sayi(&surum) >= vec![1, 2, 4]
+        && profil.map_or(true, |p| p.eq_ignore_ascii_case("classic") || p.eq_ignore_ascii_case("gta5"))
+}
+
+fn profil_oku(metin: &str) -> Option<String> {
+    metin.lines().find_map(|l| {
+        let t = l.split(['#', ';']).next().unwrap_or("").trim();
+        let (k, v) = t.split_once('=')?;
+        k.trim().eq_ignore_ascii_case("profile").then(|| v.trim().to_string())
+    })
+}
+
 pub fn oku(paket_dir: &Path) -> Duzen {
     let mut d = Duzen::default();
-    if let Ok(m) = fs::read_to_string(paket_dir.join("controls.ini")) {
+    let metin = fs::read_to_string(paket_dir.join("controls.ini")).ok();
+    d.klavye_surus = surus_varsayilan(paket_dir, metin.as_deref().and_then(profil_oku).as_deref());
+    if let Some(m) = metin {
         for l in m.lines() {
             let t = l.split(['#', ';']).next().unwrap_or("").trim();
             let Some((k, v)) = t.split_once('=') else { continue };
@@ -317,7 +360,8 @@ pub fn kontrol_modu_yaz(settings: &Path, kol: bool) -> std::io::Result<bool> {
 }
 
 /// Gimzzy `bin\bindings.ini` dosyasında Sağ ok (`DpadRight`) veya sağ analog çubuk
-/// (`LookUp`/`LookDown`/`LookLeft`/`LookRight`) bağları eksikse true döner.
+/// (`LookUp`/`LookDown`/`LookLeft`/`LookRight`) bağları eksikse ya da eski Rampa'nın bozduğu V4 `A = Shift`
+/// (Enter kayıp) durumu varsa true döner.
 pub fn gimzzy_eksik_baglar_var(paket_dir: &Path) -> bool {
     let by = bindings_yol(paket_dir);
     if !by.is_file() {
@@ -325,7 +369,9 @@ pub fn gimzzy_eksik_baglar_var(paket_dir: &Path) -> bool {
     }
     let Ok(m) = fs::read_to_string(&by) else { return false };
     let mut look_left_var = false;
-    let mut dpad_right_tek = false;
+    let mut dpad_right_eksik = false;
+    let mut sprint_mode_var = false;
+    let mut a_enter_kayip = false;
     for l in m.lines() {
         let t = l.split(['#', ';']).next().unwrap_or("").trim();
         let Some((k, v)) = t.split_once('=') else { continue };
@@ -333,12 +379,24 @@ pub fn gimzzy_eksik_baglar_var(paket_dir: &Path) -> bool {
         if k.eq_ignore_ascii_case("LookLeft") && !v.trim().is_empty() {
             look_left_var = true;
         }
-        if k.eq_ignore_ascii_case("DpadRight") && !v.contains(',') {
-            dpad_right_tek = true;
+        if k.eq_ignore_ascii_case("SprintMode") {
+            sprint_mode_var = true;
+        }
+        if k.eq_ignore_ascii_case("A") {
+            let tok: Vec<_> = v.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
+            if tok.len() == 1 && tok[0].eq_ignore_ascii_case("Shift") {
+                a_enter_kayip = true;
+            }
+        }
+        if k.eq_ignore_ascii_case("DpadRight") {
+            let sag_var = v.split(',').any(|x| x.trim().eq_ignore_ascii_case("Right"));
+            if !sag_var {
+                dpad_right_eksik = true;
+            }
         }
     }
     let yedek_yok = !by.with_file_name("bindings.ini.rampa-yedek").exists();
-    !look_left_var || (yedek_yok && dpad_right_tek)
+    !look_left_var || (yedek_yok && dpad_right_eksik) || (!sprint_mode_var && a_enter_kayip)
 }
 
 /// Gimzzy `bin\bindings.ini` içindeki `NativeAim = 1|0` değerini günceller (dosya yoksa dokunmaz).
@@ -386,8 +444,9 @@ fn controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
             m.lines().any(|l| l.split(['#', ';']).next().unwrap_or("").split_once('=').map_or(false, |(a, _)| a.trim().eq_ignore_ascii_case(k)))
         })
     };
-    // larp varsayılanı kapalı: açıksa ya da dosyada zaten varsa yazılır
-    if d.klavye_surus || satirda("keyboard_driving") {
+    // larp'ın kendi varsayılanından (sürüme ve düzene göre) farklıysa ya da dosyada zaten varsa yazılır
+    let varsayilan = surus_varsayilan(paket_dir, metin_eski.as_deref().and_then(profil_oku).as_deref());
+    if d.klavye_surus != varsayilan || satirda("keyboard_driving") {
         ayar.push(("keyboard_driving", Some((d.klavye_surus as u8).to_string())));
     }
     for (i, t) in TUSLAR.iter().enumerate() {
@@ -465,6 +524,8 @@ fn bindings_yaz(yol: &Path, d: &Duzen) -> std::io::Result<()> {
             }
         }
     }
+    let a_shift = eski_tokenlar.get("a").map_or(false, |v| v.iter().any(|t| t.eq_ignore_ascii_case("Shift")));
+    let v4_tarz = !eski_tokenlar.contains_key("sprintmode") && (!eski_tokenlar.contains_key("sprint") || a_shift);
     // DpadLeft: eski G (el bombası) + [dpad_left]
     let mut dpad_left = Vec::new();
     if let Some(prev) = eski_tokenlar.get("dpadleft") {
@@ -473,8 +534,13 @@ fn bindings_yaz(yol: &Path, d: &Duzen) -> std::io::Result<()> {
         }
     }
     dpad_left.push(al("dpad_left"));
-    // DpadRight: [interact] + [dpad_right] (Gimzzy stok dosyasında eksik olan Sağ ok artık burada!)
-    let dpad_right = vec![al("interact"), al("dpad_right")];
+    // DpadRight: V3'te E + Right; V4 (Darner)'da stokta yalnız Right vardır (E özel değiştiyse veya önceden varsa ekle)
+    let mut dpad_right = Vec::new();
+    let eski_dr_ek = eski_tokenlar.get("dpadright").map_or(false, |p| p.iter().any(|t| !t.eq_ignore_ascii_case("Right")));
+    if !v4_tarz || eski_dr_ek || !al("interact").eq_ignore_ascii_case("E") {
+        dpad_right.push(al("interact"));
+    }
+    dpad_right.push(al("dpad_right"));
     // B: [reload] + [cancel]
     let b_tus = vec![al("reload"), al("cancel")];
 
@@ -484,36 +550,47 @@ fn bindings_yaz(yol: &Path, d: &Duzen) -> std::io::Result<()> {
         .trim_end_matches('.')
         .to_string();
 
-    let ayar: Vec<(&str, String)> = vec![
-        ("MoveUp", al("move_up")),
-        ("MoveLeft", al("move_left")),
-        ("MoveDown", al("move_down")),
-        ("MoveRight", al("move_right")),
-        ("Sprint", al("sprint")),
-        ("X", al("jump")),
-        ("Y", al("enter_vehicle")),
-        ("B", birlestir_benzersiz(&b_tus)),
-        ("RB", al("cover")),
-        ("LB", birlestir_benzersiz(&lb)),
-        ("LS", birlestir_benzersiz(&ls)),
-        ("DpadRight", birlestir_benzersiz(&dpad_right)),
-        ("DpadLeft", birlestir_benzersiz(&dpad_left)),
-        ("DpadUp", al("dpad_up")),
-        ("DpadDown", al("dpad_down")),
-        ("LookUp", al("look_up")),
-        ("LookDown", al("look_down")),
-        ("LookLeft", al("look_left")),
-        ("LookRight", al("look_right")),
-        ("View", al("view")),
-        ("Menu", al("menu")),
-        ("A", al("confirm")),
-        ("Sensitivity", sens_str),
-        ("InvertY", (d.y_ters as u8).to_string()),
+    let mut ayar: Vec<(&str, Option<String>)> = vec![
+        ("MoveUp", Some(al("move_up"))),
+        ("MoveLeft", Some(al("move_left"))),
+        ("MoveDown", Some(al("move_down"))),
+        ("MoveRight", Some(al("move_right"))),
+        ("X", Some(al("jump"))),
+        ("Y", Some(al("enter_vehicle"))),
+        ("B", Some(birlestir_benzersiz(&b_tus))),
+        ("RB", Some(al("cover"))),
+        ("LB", Some(birlestir_benzersiz(&lb))),
+        ("LS", Some(birlestir_benzersiz(&ls))),
+        ("DpadRight", Some(birlestir_benzersiz(&dpad_right))),
+        ("DpadLeft", Some(birlestir_benzersiz(&dpad_left))),
+        ("DpadUp", Some(al("dpad_up"))),
+        ("DpadDown", Some(al("dpad_down"))),
+        ("LookUp", Some(al("look_up"))),
+        ("LookDown", Some(al("look_down"))),
+        ("LookLeft", Some(al("look_left"))),
+        ("LookRight", Some(al("look_right"))),
+        ("View", Some(al("view"))),
+        ("Menu", Some(al("menu"))),
+        ("Sensitivity", Some(sens_str)),
+        ("InvertY", Some((d.y_ters as u8).to_string())),
     ];
-    bindings_anahtarlar_yaz(yol, &ayar)
+    if v4_tarz {
+        // Gimzzy V4: Shift, A düğmesidir (basılı tutarak koşma); ayrı Sprint satırı yok, Enter korunur.
+        ayar.push(("A", Some(birlestir_benzersiz(&[al("sprint"), al("confirm")]))));
+        ayar.push(("Sprint", None));
+    } else {
+        ayar.push(("Sprint", Some(al("sprint"))));
+        ayar.push(("A", Some(al("confirm"))));
+    }
+    bindings_anahtarlar_yaz_opt(yol, &ayar)
 }
 
 fn bindings_anahtarlar_yaz(yol: &Path, ayar: &[(&str, String)]) -> std::io::Result<()> {
+    let opt: Vec<(&str, Option<String>)> = ayar.iter().map(|(k, v)| (*k, Some(v.clone()))).collect();
+    bindings_anahtarlar_yaz_opt(yol, &opt)
+}
+
+fn bindings_anahtarlar_yaz_opt(yol: &Path, ayar: &[(&str, Option<String>)]) -> std::io::Result<()> {
     let eski = fs::read(yol)?;
     let yedek = yol.with_file_name("bindings.ini.rampa-yedek");
     if !yedek.exists() {
@@ -527,11 +604,19 @@ fn bindings_anahtarlar_yaz(yol: &Path, ayar: &[(&str, String)]) -> std::io::Resu
         let t = l.split(['#', ';']).next().unwrap_or("").trim();
         let Some((k, _)) = t.split_once('=') else { continue };
         let Some(i) = ayar.iter().position(|a| a.0.eq_ignore_ascii_case(k.trim())) else { continue };
-        *s = (!yazildi[i]).then(|| format!("{} = {}", ayar[i].0, ayar[i].1));
+        *s = match (&ayar[i].1, yazildi[i]) {
+            (Some(val), false) => Some(format!("{} = {}", ayar[i].0, val)),
+            _ => None,
+        };
         yazildi[i] = true;
     }
     let mut m: Vec<String> = satir.into_iter().flatten().collect();
-    m.extend(ayar.iter().zip(&yazildi).filter(|(_, y)| !**y).map(|(a, _)| format!("{} = {}", a.0, a.1)));
+    m.extend(
+        ayar.iter()
+            .zip(&yazildi)
+            .filter(|(_, y)| !**y)
+            .filter_map(|(a, _)| a.1.as_ref().map(|v| format!("{} = {}", a.0, v))),
+    );
     let mut out = m.join("\r\n");
     out.push_str("\r\n");
     fs::write(yol, out)
@@ -660,6 +745,34 @@ pub fn cakisma_duzelt(d: &mut Duzen) -> usize {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn klavye_surus_larp_124_classic_varsayilaninda_acik() {
+        let d = std::env::temp_dir().join(format!("rampa-tus-surus-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        // eski larp (1.2.3, Modern varsayılan): satır yoksa kapalı
+        fs::write(d.join("BUILD.txt"), "larp v1.2.3 [Windows NVIDIA / Stable] - main x - y
+").unwrap();
+        assert!(!oku(&d).klavye_surus);
+        // 1.2.4: satır yoksa Classic PC → açık; açık hâliyle yazınca satır eklenmez (larp'ın varsayılanı)
+        fs::write(d.join("BUILD.txt"), "LARP v1.2.4 [Windows NVIDIA / Stable] - main x - y
+").unwrap();
+        let mut t = oku(&d);
+        assert!(t.klavye_surus);
+        yaz(&d, &t).unwrap();
+        assert!(!fs::read_to_string(d.join("controls.ini")).unwrap().contains("keyboard_driving"));
+        // kapatınca yazılır
+        t.klavye_surus = false;
+        yaz(&d, &t).unwrap();
+        assert!(fs::read_to_string(d.join("controls.ini")).unwrap().contains("keyboard_driving = 0"));
+        assert!(!oku(&d).klavye_surus);
+        // Modern düzende satır yoksa kapalı
+        fs::write(d.join("controls.ini"), "profile = modern
+").unwrap();
+        assert!(!oku(&d).klavye_surus);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn yaz_oku_ve_f10_dosyasi() {
@@ -843,6 +956,71 @@ MenuMouse = 0
         assert!(m.contains("prompts = keys") && !m.contains("controls"), "kolda Rampa'nın mnk'si kalkar: {m}");
         fs::write(&menu, "controls = pad\r\n").unwrap();
         assert!(!kontrol_modu_yaz(&ayar, false).unwrap(), "kullanıcının F10 seçimi korunur");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn gimzzy_v4_bindings_korunur_ve_bozulmus_olan_onarilir() {
+        let d = std::env::temp_dir().join(format!("rampa-tus-v4-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("bin")).unwrap();
+        let stok_v4 = "\
+# Darner's keys
+MoveUp = W
+MoveLeft = A
+MoveDown = S
+MoveRight = D
+LookUp = I
+LookDown = K
+LookLeft = J
+LookRight = L
+RT = Mouse1
+LT = Mouse2
+A = Shift, Enter
+B = R, Backspace
+X = Space
+Y = F
+LB = Tab
+RB = Q
+LS = Ctrl
+RS = Mouse3
+Menu = Esc
+View = V
+DpadUp = Up
+DpadDown = Down
+DpadLeft = Left
+DpadRight = Right
+Sensitivity = 0.045
+NativeAim = 1
+InvertY = 0
+MenuMouse = 0
+";
+        let by = d.join("bin").join("bindings.ini");
+        fs::write(&by, stok_v4).unwrap();
+        assert!(!gimzzy_eksik_baglar_var(&d), "stok Gimzzy V4 dosyası tamdır, gereksiz yere yazılmaz");
+        let o = oku(&d);
+        assert_eq!(cakisma(&o), None, "V4 stok düzeninde çakışma olmamalı");
+        assert_eq!(o.tuslar[tus_idx("sprint").unwrap()], "SHIFT");
+        assert_eq!(o.tuslar[tus_idx("confirm").unwrap()], "ENTER");
+        assert_eq!(o.tuslar[tus_idx("dpad_right").unwrap()], "RIGHT");
+        yaz(&d, &o).unwrap();
+        let m = fs::read_to_string(&by).unwrap();
+        assert!(m.contains("A = Shift, Enter\r\n"), "A = Shift, Enter korunmalı:\n{m}");
+        assert!(m.contains("DpadRight = Right\r\n"), "DpadRight = Right korunmalı:\n{m}");
+        assert!(!m.contains("Sprint ="), "V4'te kullanılmayan Sprint satırı yazılmamalı:\n{m}");
+
+        // Eski Rampa (v0.6.6) tarafından bozulmuş V4 dosyası: A = Shift, sona Sprint = Shift eklenmiş
+        let bozuk = stok_v4.replace("A = Shift, Enter", "A = Shift") + "Sprint = Shift\n";
+        fs::write(&by, &bozuk).unwrap();
+        assert!(gimzzy_eksik_baglar_var(&d), "Enter kayıp V4 dosyası onarım için yakalanmalı");
+        let o2 = oku(&d);
+        assert_eq!(cakisma(&o2), None, "onarım okumasında çakışma olmamalı");
+        assert_eq!(o2.tuslar[tus_idx("sprint").unwrap()], "SHIFT");
+        assert_eq!(o2.tuslar[tus_idx("confirm").unwrap()], "ENTER");
+        yaz(&d, &o2).unwrap();
+        let m2 = fs::read_to_string(&by).unwrap();
+        assert!(m2.contains("A = Shift, Enter\r\n"), "Enter geri gelmeli:\n{m2}");
+        assert!(!m2.contains("Sprint ="), "artık Sprint satırı silinmeli:\n{m2}");
         let _ = fs::remove_dir_all(d);
     }
 }

@@ -579,6 +579,14 @@ pub fn amd_kart_mi(kart: &str, nvidia: bool) -> bool {
 pub fn amd_paket_kontrol(p: &Paket, kart: &str, nvidia: bool) -> Option<Madde> {
     if amd_kart_mi(kart, nvidia) {
         if p.gimzzy_tabani() {
+            if p.gimzzy_v4() {
+                return Some(Madde {
+                    durum: Durum::Uyari,
+                    ad: t!("Gimzzy V4 AMD (deneysel)", "Gimzzy V4 AMD (experimental)").into(),
+                    deger: t!("AMD desteği henüz denenmedi · sorun çıkarsa larp-amd önerilir", "AMD support is untested · use larp-amd if issues occur").into(),
+                    eylem: Some((t!("larp-amd indir", "Get larp-amd").into(), "larp_amd_kur".into())),
+                });
+            }
             return Some(Madde {
                 durum: Durum::Uyari,
                 ad: t!("Gimzzy AMD desteklemez", "Gimzzy doesn't support AMD").into(),
@@ -747,10 +755,14 @@ mod surucu_ve_runtime_test {
         // NVIDIA kartta AMD larp paketi kuruluysa uyarır
         let nv_u = amd_paket_kontrol(&p, "NVIDIA GeForce RTX 4070", true).expect("NVIDIA kartta AMD larp uyarısı");
         assert_eq!(nv_u.eylem.as_ref().map(|e| e.1.as_str()), Some("larp_nv"));
-        // AMD kartta Gimzzy kuruluysa "Gimzzy AMD desteklemez" uyarısı verir
+        // AMD kartta Gimzzy V3 "desteklemez", V4 "deneysel" uyarısı verir
         std::fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
         let g_u = amd_paket_kontrol(&p, "AMD Radeon RX 9060 XT", false).expect("AMD kartta Gimzzy uyarısı");
         assert_eq!(g_u.eylem.as_ref().map(|e| e.1.as_str()), Some("larp_amd_kur"));
+        assert!(g_u.ad.contains("desteklemez") || g_u.ad.contains("doesn't support"));
+        std::fs::write(d.join("CHANGES.txt"), "GIMZZY larp V4 - CHANGES (2026-12-07)\r\n").unwrap();
+        let g4_u = amd_paket_kontrol(&p, "AMD Radeon RX 9060 XT", false).expect("AMD kartta Gimzzy V4 uyarısı");
+        assert!(g4_u.ad.contains("V4") && (g4_u.ad.contains("deneysel") || g4_u.ad.contains("experimental")));
         assert!(amd_paket_kontrol(&p, "NVIDIA GeForce RTX 4070", true).is_none());
         let _ = std::fs::remove_dir_all(d);
     }

@@ -352,27 +352,34 @@ pub struct Satir {
 pub fn satirlar(dosya: &Path) -> Vec<Satir> {
     let dosyadan = oku(dosya);
     let en = crate::dil::en();
-    crate::tablo::TUM
+    let cevir = |t: &'static crate::tablo::Tanim, d: Option<&Ayar>| {
+        let degerler = d.map(|d| d.degerler.clone()).filter(|v| v.len() >= 2).unwrap_or_else(|| crate::tablo::degerler(t));
+        Satir {
+            anahtar: t.anahtar,
+            bolum: t.bolum,
+            ad: if en { t.en.to_string() } else { t.ad.to_string() },
+            aciklama: if en {
+                d.map(|d| d.aciklama.split(". ").next().unwrap_or("").trim_end_matches('.').to_string()).filter(|s| !s.is_empty())
+                    .unwrap_or_default()
+            } else {
+                t.aciklama.to_string()
+            },
+            deger: d.map(|d| d.deger.clone()).unwrap_or_else(|| "default".into()),
+            degerler,
+            grup: t.grup,
+        }
+    };
+    let mut v: Vec<Satir> = crate::tablo::TUM
         .iter()
-        .map(|t| {
-            let d = dosyadan.iter().find(|a| anahtar_eslesir(&a.anahtar, t.anahtar));
-            let degerler = d.map(|d| d.degerler.clone()).filter(|v| v.len() >= 2).unwrap_or_else(|| crate::tablo::degerler(t));
-            Satir {
-                anahtar: t.anahtar,
-                bolum: t.bolum,
-                ad: if en { t.en.to_string() } else { t.ad.to_string() },
-                aciklama: if en {
-                    d.map(|d| d.aciklama.split(". ").next().unwrap_or("").trim_end_matches('.').to_string()).filter(|s| !s.is_empty())
-                        .unwrap_or_default()
-                } else {
-                    t.aciklama.to_string()
-                },
-                deger: d.map(|d| d.deger.clone()).unwrap_or_else(|| "default".into()),
-                degerler,
-                grup: t.grup,
-            }
-        })
-        .collect()
+        .map(|t| cevir(t, dosyadan.iter().find(|a| anahtar_eslesir(&a.anahtar, t.anahtar))))
+        .collect();
+    // Gimzzy V4'e özel ayarlar: yalnız settings.ini'de varsa (veya Gimzzy V4 ise) listelenir
+    for t in crate::tablo::GIMZZY_TUM {
+        if let Some(d) = dosyadan.iter().find(|a| a.anahtar == t.anahtar) {
+            v.push(cevir(t, Some(d)));
+        }
+    }
+    v
 }
 
 /// Değerin ekranda okunuşu.
@@ -384,9 +391,19 @@ pub fn deger_adi(v: &str) -> String {
         "on" => if en { "On" } else { "Açık" }.into(),
         "boost" => if en { "Boost" } else { "Güçlü" }.into(),
         "dlss" => "DLSS".into(),
+        "dlss-rr" => "DLSS RR".into(),
         "fsr" => "FSR".into(),
         "dittosr" | "ditto" => "DittoSR".into(),
         "mvfg" => "MVFG".into(),
+        "skodar" => "Skodar (DLSS)".into(),
+        "auto" => if en { "Auto" } else { "Otomatik" }.into(),
+        "keyboard" => if en { "Keyboard" } else { "Klavye" }.into(),
+        "playstation" => "PlayStation".into(),
+        "no cap" => if en { "No cap" } else { "Sınırsız" }.into(),
+        "2gb" => "2 GB".into(),
+        "3gb" => "3 GB".into(),
+        "4gb" => "4 GB".into(),
+        "6gb" => "6 GB".into(),
         "native" => if en { "Native" } else { "Doğal (1:1)" }.into(),
         "ultra quality" => if en { "Ultra quality" } else { "Ultra kalite" }.into(),
         "quality" => if en { "Quality" } else { "Kalite" }.into(),
@@ -426,7 +443,7 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
             duzeltme: vec![("picture", "upscaler", iyi_olc.into())],
         });
     }
-    if fg != "off" && fg != "default" && uretici == "dlss" && kart != Kart::RtxYeni && !matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x") {
+    if fg != "off" && fg != "default" && matches!(uretici.as_str(), "dlss" | "skodar") && kart != Kart::RtxYeni && !matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x") {
         v.push(Sorun {
             metin: t!("Kare üretici DLSS seçili ama DLSS kare üretimi yalnız RTX 40/50'de çalışır. FSR'a geçmeli.",
                       "The frame generator is DLSS, but DLSS frame generation only works on RTX 40/50. Switch to FSR."),
@@ -436,7 +453,7 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
     // 2x'ten fazlası: RTX 40/50 (ya da MFG Unlocker) dışında yalnız larp'ın MVFG'si yapar; FSR en çok 2x,
     // varsayılan da RTX 30'da FSR'a düşer → oyuncu 6x seçse de 2x görür
     let cok = matches!(fg.as_str(), "3x" | "4x" | "5x" | "6x");
-    if cok && kart != Kart::RtxYeni && matches!(uretici.as_str(), "default" | "fsr" | "dlss") {
+    if cok && kart != Kart::RtxYeni && matches!(uretici.as_str(), "default" | "fsr" | "dlss" | "skodar") {
         v.push(Sorun {
             metin: t!("Kare üretimi {} ama bu kartta FSR/DLSS en çok 2x yapar: üretici MVFG yapıldı.",
                       "Frame generation is {} but FSR/DLSS does at most 2x on this card: switched the generator to MVFG.", fg),
@@ -444,7 +461,7 @@ pub fn tutarlilik(dosya: &Path, kart: Kart) -> Vec<Sorun> {
         });
         return v;
     }
-    if olc == "dlss" && kart == Kart::Diger {
+    if matches!(olc.as_str(), "dlss" | "dlss-rr") && kart == Kart::Diger {
         v.push(Sorun {
             metin: t!("Ölçekleyici DLSS ama ekran kartın DLSS desteklemiyor. FSR'a geçmeli.",
                       "The upscaler is DLSS but your card doesn't support DLSS. Switch to FSR."),
