@@ -12,7 +12,25 @@ use std::path::{Component, Path, PathBuf};
 
 pub const REPO: &str = "emretascii/gta6-tr-yama";
 pub const VARLIK: &str = "GTA6-TR-Yama.zip";
+pub const MOD_DLL: &str = "gta6-tr-yama.dll";
 const ISARET: &str = ".rampa-kurulum";
+
+fn mods_yolu(bin: &Path) -> (PathBuf, PathBuf) {
+    let m = bin.join("mods");
+    (m.join(MOD_DLL), m.join("tr_yama"))
+}
+
+/// Türkçe yamanın etkin `tr_yama` klasörü: `bin\mods\gta6-tr-yama.dll` kuruluysa `bin\mods\tr_yama`, değilse `bin\tr_yama`.
+pub fn aktif_tr_yama_dir(bin: &Path) -> PathBuf {
+    let (mdll, mdir) = mods_yolu(bin);
+    if mdll.is_file() && mdir.is_dir() { mdir } else { bin.join("tr_yama") }
+}
+
+/// Türkçe yama `bin\mods\gta6-tr-yama.dll` üzerinden mi kurulu?
+pub fn mods_kurulu(bin: &Path) -> bool {
+    let (mdll, mdir) = mods_yolu(bin);
+    mdll.is_file() && mdir.is_dir()
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Calisma {
@@ -143,6 +161,20 @@ fn log_oku(log: &Path) -> Calisma {
 }
 
 pub fn durum(bin: &Path) -> Durum {
+    let (mdll, mdir) = mods_yolu(bin);
+    if mdll.is_file() && mdir.is_dir() {
+        let isaret = fs::read_to_string(mdir.join(ISARET)).ok();
+        let ini = fs::read_to_string(mdir.join("tr_yama.ini")).unwrap_or_default();
+        return Durum {
+            kurulu: true,
+            surum: isaret.as_deref().and_then(|m| m.lines().next()).map(str::to_string),
+            acik: ini_deger(&ini, "enabled").as_deref() != Some("0"),
+            guvenli_harf: ini_deger(&ini, "safe_font").as_deref() != Some("0"),
+            calisma: log_oku(&mdir.join("tr_yama.log")),
+            yabanci_winmm: false,
+            kalinti: false,
+        };
+    }
     let dll = bin.join("winmm.dll");
     let dir = bin.join("tr_yama");
     let isaret = fs::read_to_string(dir.join(ISARET)).ok();
@@ -164,21 +196,52 @@ pub fn durum(bin: &Path) -> Durum {
     }
 }
 
+/// Eski `bin\winmm.dll` + `bin\tr_yama\` kurulumunu (resmi larp'ta) otomatik olarak
+/// `bin\mods\gta6-tr-yama.dll` + `bin\mods\tr_yama\` altına taşır.
+/// Böylece XeMFG, RTX 40/50 yerleşik açıcı ve OptiScaler ile hiç çakışmaz (kullanıcı ayarları korunur).
+pub fn mods_a_tasi(bin: &Path) -> bool {
+    let (mdll, mdir) = mods_yolu(bin);
+    if mdll.is_file() && mdir.is_dir() {
+        return false;
+    }
+    let dll = bin.join("winmm.dll");
+    let dir = bin.join("tr_yama");
+    if !dll.is_file() || !dir.is_dir() || !tr_yama_dll_mi(&dll) {
+        return false;
+    }
+    let mods = bin.join("mods");
+    if fs::create_dir_all(&mods).is_err() {
+        return false;
+    }
+    if fs::rename(&dir, &mdir).is_err() {
+        return false;
+    }
+    if fs::rename(&dll, &mdll).is_err() {
+        let _ = fs::rename(&mdir, &dir);
+        return false;
+    }
+    true
+}
+
 /// Zip yolunu güvenli göreli yola çevirir: `..`, kök ya da sürücü içeren girdi reddedilir (zip-slip).
 fn guvenli(ad: &str) -> Option<PathBuf> {
     let p = Path::new(ad);
     p.components().all(|c| matches!(c, Component::Normal(_))).then(|| p.to_path_buf())
 }
 
-/// Zip'ten yalnız `winmm.dll` ve `tr_yama/` altını `bin`'e açar. Kullanıcının tr_yama.ini ayarları korunur.
-/// bin\winmm.dll elle kurulmuş OptiScaler ise ve dxgi.dll boşsa OptiScaler önce dxgi.dll adına taşınır (Modlar'dan
-/// kurulan OptiScaler'ın adı; OptiScaler `dllmain.cpp` dxgi.dll adını tanır): döner `Ok(Some(not))`.
+/// Zip'ten yalnız `winmm.dll` ve `tr_yama/` altını `bin`'e açar (eski/Gimzzy modu).
 pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<Option<String>, String> {
-    let dll_hedef = bin.join("winmm.dll");
-    let dir = bin.join("tr_yama");
+    kur_yer(bin, zip_yol, surum, false)
+}
+
+/// `mods_klasorune == true` (resmi larp / larp-amd / SAS-CNF): yamayı `bin\mods\gta6-tr-yama.dll` + `bin\mods\tr_yama\`
+/// olarak kurar (`larp` `load_mods` ile yükler; `winmm.dll` hiç kullanılmaz, XeMFG / RTX 40-50 / OptiScaler ile sıfır çakışma).
+/// `mods_klasorune == false` (Gimzzy): `bin\winmm.dll` + `bin\tr_yama\` olarak kurar.
+pub fn kur_yer(bin: &Path, zip_yol: &Path, surum: &str, mods_klasorune: bool) -> Result<Option<String>, String> {
+    let (dll_hedef, dir) = if mods_klasorune { mods_yolu(bin) } else { (bin.join("winmm.dll"), bin.join("tr_yama")) };
     let eski = durum(bin);
-    let optiscaler_tasi = eski.yabanci_winmm && winmm_optiscaler(bin) && !bin.join("dxgi.dll").exists();
-    if eski.yabanci_winmm && !optiscaler_tasi {
+    let optiscaler_tasi = !mods_klasorune && eski.yabanci_winmm && winmm_optiscaler(bin) && !bin.join("dxgi.dll").exists();
+    if !mods_klasorune && eski.yabanci_winmm && !optiscaler_tasi {
         return Err(yabanci_mesaj(bin));
     }
     let f = fs::File::open(zip_yol).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
@@ -240,14 +303,24 @@ pub fn kur(bin: &Path, zip_yol: &Path, surum: &str) -> Result<Option<String>, St
     // Rampa'nın kurduğunu işaretle (kaldırırken yalnız kendi kurduğumuzu sileriz)
     fs::write(dir.join(ISARET), format!("{surum}\r\n{}\r\n", crate::indir::sha256_dosya(&dll_hedef).unwrap_or_default()))
         .map_err(|e| t!("İşaret yazılamadı: {e}", "Could not write the marker: {e}"))?;
+    // mods'a kurulduysa eski bin\winmm.dll (yalnız Türkçe yamanın kendisiyse) ve bin\tr_yama\ kalıntısını temizle (çift yüklenmesin)
+    if mods_klasorune {
+        let eski_dll = bin.join("winmm.dll");
+        if eski_dll.is_file() && tr_yama_dll_mi(&eski_dll) {
+            let _ = fs::remove_file(&eski_dll);
+        }
+        let eski_dir = bin.join("tr_yama");
+        if eski_dir.is_dir() && eski_dir.join(ISARET).is_file() {
+            let _ = fs::remove_dir_all(&eski_dir);
+        }
+    }
     Ok(not)
 }
 
-/// Yeni larp paketine geçerken: eskisinde Rampa'nın kurduğu yama varsa ve yenisinin `bin\`'inde winmm.dll
-/// yoksa `winmm.dll` + `tr_yama\` (kullanıcının ayarlarıyla) kopyalanır. Döner: taşındıysa true.
+/// Yeni larp paketine geçerken: eskisinde Rampa'nın kurduğu yama varsa (mods\ veya bin\) yeni pakete kopyalanır.
 pub fn pakete_tasi(eski_bin: &Path, yeni_bin: &Path) -> bool {
     let d = durum(eski_bin);
-    if !d.kurulu || d.yabanci_winmm || eski_bin == yeni_bin || !yeni_bin.is_dir() || yeni_bin.join("winmm.dll").exists() {
+    if !d.kurulu || d.yabanci_winmm || eski_bin == yeni_bin || !yeni_bin.is_dir() {
         return false;
     }
     fn kopyala(k: &Path, h: &Path) -> std::io::Result<()> {
@@ -261,6 +334,24 @@ pub fn pakete_tasi(eski_bin: &Path, yeni_bin: &Path) -> bool {
         }
         Ok(())
     }
+    if mods_kurulu(eski_bin) {
+        let (eski_dll, eski_dir) = mods_yolu(eski_bin);
+        let (yeni_dll, yeni_dir) = mods_yolu(yeni_bin);
+        if yeni_dll.exists() {
+            return false;
+        }
+        let tamam = fs::create_dir_all(yeni_bin.join("mods")).is_ok()
+            && kopyala(&eski_dir, &yeni_dir).is_ok()
+            && fs::copy(&eski_dll, &yeni_dll).is_ok();
+        if !tamam {
+            let _ = fs::remove_file(&yeni_dll);
+            let _ = fs::remove_dir_all(&yeni_dir);
+        }
+        return tamam;
+    }
+    if yeni_bin.join("winmm.dll").exists() {
+        return false;
+    }
     let tamam = kopyala(&eski_bin.join("tr_yama"), &yeni_bin.join("tr_yama")).is_ok()
         && fs::copy(eski_bin.join("winmm.dll"), yeni_bin.join("winmm.dll")).is_ok();
     if !tamam {
@@ -270,9 +361,26 @@ pub fn pakete_tasi(eski_bin: &Path, yeni_bin: &Path) -> bool {
     tamam
 }
 
-/// Yalnız Rampa'nın kurduğu yamayı kaldırır: winmm.dll (özeti işaretle aynıysa) ve tr_yama\. winmm.dll sonradan
-/// başka bir modunsa (ör. elle kurulan OptiScaler) ona dokunulmaz, yalnız tr_yama\ silinir: `Ok(Some(not))`.
+/// Yalnız Rampa'nın kurduğu yamayı kaldırır (hem `bin\mods\` hem eski `bin\` konumu).
 pub fn kaldir(bin: &Path) -> Result<Option<String>, String> {
+    let (mdll, mdir) = mods_yolu(bin);
+    if mdll.is_file() || mdir.join(ISARET).is_file() {
+        if mdll.is_file() {
+            fs::remove_file(&mdll).map_err(|e| t!("gta6-tr-yama.dll silinemedi (oyun açık mı?): {e}", "Could not delete gta6-tr-yama.dll (is the game running?): {e}"))?;
+        }
+        if mdir.is_dir() {
+            fs::remove_dir_all(&mdir).map_err(|e| t!("tr_yama silinemedi: {e}", "Could not delete tr_yama: {e}"))?;
+        }
+        // varsa eski bin\ kalıntısını da sessizce temizle
+        let eski_dll = bin.join("winmm.dll");
+        if eski_dll.is_file() && tr_yama_dll_mi(&eski_dll) {
+            let _ = fs::remove_file(&eski_dll);
+        }
+        if bin.join("tr_yama").join(ISARET).is_file() {
+            let _ = fs::remove_dir_all(bin.join("tr_yama"));
+        }
+        return Ok(None);
+    }
     let dir = bin.join("tr_yama");
     let dll = bin.join("winmm.dll");
     let isaret = fs::read_to_string(dir.join(ISARET)).map_err(|_| t!("Bu yamayı Rampa kurmamış; elle kaldır.", "Rampa didn't install this patch; remove it by hand.").to_string())?;
@@ -467,6 +575,47 @@ mod test {
         fs::write(&l, "[gta6-tr-yama] active\n[gta6-tr-yama] hook installed\n[gta6-tr-yama] first Turkish translation served (hash=1)\n[gta6-tr-yama] active\n[gta6-tr-yama] skipped large module base=0x1 size=0x2 (bytes differ)\n").unwrap();
         assert_eq!(log_oku(&l), Calisma::SurumUyusmadi, "son oturum sayılır");
         assert_eq!(log_oku(&k.join("yok.log")), Calisma::Bilinmiyor);
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn mods_klasorune_kurulur_eski_kurulum_tasinir_ve_kaldirilir() {
+        let k = gecici("mods-tr");
+        let bin = k.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        // OptiScaler bin\winmm.dll'de dursa bile mods'a kurulum ona dokunmaz
+        fs::write(bin.join("winmm.dll"), b"MZ OptiScaler v0.9.5").unwrap();
+        let zp = k.join("y.zip");
+        zip_yap(&zp, &[
+            ("GTA6-TR-Yama/winmm.dll", b"MZ [gta6-tr-yama] v1"),
+            ("GTA6-TR-Yama/tr_yama/tr_yama.ini", b"[tr_yama]\r\nenabled = 1\r\nsafe_font = 1\r\n"),
+            ("GTA6-TR-Yama/tr_yama/01.tsv", b"AA\tMerhaba\n"),
+        ]);
+        kur_yer(&bin, &zp, "v1.2.0", true).unwrap();
+        assert!(bin.join("mods").join(MOD_DLL).is_file());
+        assert!(bin.join("mods").join("tr_yama").join("01.tsv").is_file());
+        assert_eq!(fs::read(bin.join("winmm.dll")).unwrap(), b"MZ OptiScaler v0.9.5", "OptiScaler korunur");
+        let d = durum(&bin);
+        assert!(d.kurulu && !d.yabanci_winmm && mods_kurulu(&bin));
+        assert_eq!(aktif_tr_yama_dir(&bin), bin.join("mods").join("tr_yama"));
+        // yeni pakete taşınır
+        let yeni = k.join("yeni_bin");
+        fs::create_dir_all(&yeni).unwrap();
+        assert!(pakete_tasi(&bin, &yeni));
+        assert!(yeni.join("mods").join(MOD_DLL).is_file());
+        // kaldırılır (OptiScaler'a yine dokunmaz)
+        kaldir(&bin).unwrap();
+        assert!(!mods_kurulu(&bin));
+        assert_eq!(fs::read(bin.join("winmm.dll")).unwrap(), b"MZ OptiScaler v0.9.5");
+
+        // Eski bin\winmm.dll (TR yama) -> mods_a_tasi ile otomatik taşınır
+        let eski = k.join("eski_bin");
+        fs::create_dir_all(&eski).unwrap();
+        kur(&eski, &zp, "v1.1.0").unwrap();
+        assert!(!mods_kurulu(&eski));
+        assert!(mods_a_tasi(&eski));
+        assert!(mods_kurulu(&eski) && !eski.join("winmm.dll").exists() && !eski.join("tr_yama").exists());
+        assert!(durum(&eski).kurulu);
         let _ = fs::remove_dir_all(&k);
     }
 }

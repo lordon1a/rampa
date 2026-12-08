@@ -250,8 +250,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "Intel XeSS 3.0.2 çoklu kare üretimini (2x–6x ve Dynamic) AMD, NVIDIA ve Intel kartlarda açar. FSR/DLSS titremesi olmadan daha akıcı 3x–6x kare üretimi.",
         aciklama_en: "Unlocks Intel XeSS 3.0.2 Multi-Frame Generation (2x–6x & Dynamic) on AMD, NVIDIA and Intel GPUs. Smooth 3x–6x frame generation without FSR/DLSS artifacts.",
-        uyari_tr: "Menüsü End ile açılır (Gimzzy paketinde Gimzzy'nin seçtiği F7). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken End → XeMFG standalone → 2x–6x. OptiScaler kuruluyken çalışmaz; larp'ta açıkken Türkçe Yama yüklenmez; HelixSR FG ile aynı anda olmaz.",
-        uyari_en: "Its menu opens with End (F7 on Gimzzy, Gimzzy's own pick). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then End → XeMFG standalone → 2x–6x. Does not work while OptiScaler is installed; on larp the Turkish Patch is not loaded while it is on; cannot run with HelixSR FG.",
+        uyari_tr: "Menüsü End ile açılır (Gimzzy paketinde Gimzzy'nin seçtiği F7). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken End → XeMFG standalone → 2x–6x. Türkçe Yama ile uyumludur; OptiScaler veya HelixSR FG ile aynı anda çalışmaz.",
+        uyari_en: "Its menu opens with End (F7 on Gimzzy, Gimzzy's own pick). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then End → XeMFG standalone → 2x–6x. Compatible with the Turkish Patch; does not work alongside OptiScaler or HelixSR FG.",
     },
 ];
 

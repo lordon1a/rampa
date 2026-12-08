@@ -2247,6 +2247,11 @@ fn oyunu_baslat(ui: &AppWindow) {
         // F10'da kare üretimi taktı "Streamline" seçili ama Streamline'ın DLL'leri yok: larp FG'yi o oturum kapatır
         // (yeni larp ayarı `settings.ini` yerine `menu_style.ini`'ye yazar — ikisi de temizlenir)
         let bin = p.dir.join("bin");
+        // Resmi larp / larp-amd / SAS-CNF: eski bin\winmm.dll Türkçe yamasını bin\mods\gta6-tr-yama.dll'e taşı
+        // (XeMFG, RTX 40/50 yerleşik açıcı ve OptiScaler ile sıfır çakışma)
+        if !p.gimzzy() {
+            yama::mods_a_tasi(&bin);
+        }
         if baslat::streamline_eksik_temizle(&dosya, &bin) {
             ui.set_bildirim(t!("Kare üretimi taktı Streamline'dı ama Streamline kurulu değil (FG çalışmazdı): larp'ın kendi taktına alındı.",
                                "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
@@ -5117,13 +5122,16 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
         return;
     };
     let bin = p.dir.join("bin");
+    if !p.gimzzy() && !larp_acik() {
+        yama::mods_a_tasi(&bin);
+    }
     let y = yama::durum(&bin);
     ui.set_yama_kurulu(y.kurulu);
     ui.set_yama_kalinti(y.kalinti);
     ui.set_yama_kurulu_surum(y.surum.clone().unwrap_or_else(|| t!("elle kurulmuş", "installed by hand").into()).into());
     ui.set_yama_acik(y.acik);
     ui.set_yama_guvenli_harf(y.guvenli_harf);
-    ui.set_yama_yer(format!("{}\\tr_yama", kisalt(&bin)).into());
+    ui.set_yama_yer(kisalt(&yama::aktif_tr_yama_dir(&bin)).into());
     let (k, metin) = match (&y.calisma, y.kurulu) {
         (_, false) => (0, "—".to_string()),
         (yama::Calisma::Calisti, _) => (1, t!("Evet, Türkçe metin geldi", "Yes, Turkish text came through").into()),
@@ -5142,11 +5150,11 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
     if y.yabanci_winmm && !y.kurulu {
         ui.set_yama_mesaj(yama::yabanci_mesaj(&bin).into());
         ui.set_yama_mesaj_hata(true);
-    } else if y.kurulu && y.acik && !p.gimzzy() && baslat::dis_mfg_dll(&bin) {
-        // larp, dış MFG Unlocker DLL'ini yükleyince bin\winmm.dll'i hiç yüklemiyor (larp-src mods.rs load_winmm)
+    } else if y.kurulu && y.acik && !p.gimzzy() && !yama::mods_kurulu(&bin) && baslat::dis_mfg_dll(&bin) {
+        // Yalnız eski bin\winmm.dll yerindeyse uyar (bin\mods\gta6-tr-yama.dll iken XeMFG ile birlikte çalışır)
         ui.set_yama_mesaj(t!(
-            "XeSS MFG Unlocker / MFG Unlocker açıkken larp bin\\winmm.dll'i yüklemiyor, yani Türkçe yama devreye girmez. Türkçe için Modlar'dan MFG Unlocker'ı kapat.",
-            "While XeSS MFG Unlocker / MFG Unlocker is on, larp does not load bin\\winmm.dll, so the Turkish patch stays off. For Turkish, turn MFG Unlocker off on the Mods page."
+            "XeSS MFG Unlocker / MFG Unlocker açıkken larp bin\\winmm.dll'i yüklemiyor. Yamayı yeniden kurunca bin\\mods\\ altına taşınır ve birlikte çalışır.",
+            "While XeSS MFG Unlocker / MFG Unlocker is on, larp does not load bin\\winmm.dll. Reinstalling moves the patch into bin\\mods\\ so both work together."
         ).into());
         ui.set_yama_mesaj_hata(true);
     }
@@ -5237,6 +5245,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                 return;
             };
             let bin = p.dir.join("bin");
+            let mods_modu = !p.gimzzy();
             let iptal = dd.yama_iptal.clone();
             iptal.store(false, Ordering::Relaxed);
             ui.set_yama_mesaj(SharedString::new());
@@ -5269,7 +5278,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                             ui.set_yama_ilerleme_metin(t!("Doğrulandı, kuruluyor…", "Verified, installing…").into());
                         }
                     });
-                    let r = yama::kur(&bin, &zip, &surum.tag_name);
+                    let r = yama::kur_yer(&bin, &zip, &surum.tag_name, mods_modu);
                     let _ = std::fs::remove_file(&zip);
                     r
                 });
@@ -5328,7 +5337,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let ui = z.unwrap();
             let dd = d.borrow();
             let Some(p) = &dd.paket else { return };
-            let ini = p.dir.join("bin").join("tr_yama").join("tr_yama.ini");
+            let ini = yama::aktif_tr_yama_dir(&p.dir.join("bin")).join("tr_yama.ini");
             if let Err(e) = yama::ini_yaz(&ini, k.as_str(), if v { "1" } else { "0" }) {
                 ui.set_yama_mesaj_hata(true);
                 ui.set_yama_mesaj(t!("Ayar yazılamadı: {e}", "Could not save the setting: {e}").into());

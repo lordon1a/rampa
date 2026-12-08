@@ -17,6 +17,13 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6, M1 ve M3 08.12'de koda karşı kontrol edilip güncellendi). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor. Sürüm numarası **v0.6.20** olacak (v0.6.15–v0.6.16 Klasik düzeltmesine, v0.6.17 Türkçe yama/OptiScaler düzeltmesine, v0.6.18 XeMFG menü tuşu + TR yama/OptiScaler taşımasına, v0.6.19 ayar dosyası izin hatasına gitti). Rampa'yı aynı anda tek oturum kodlar.
 
+## v0.6.21 (08.12) — Türkçe Yama + XeMFG / RTX 40-50 / OptiScaler sıfır çakışma (`bin\mods\gta6-tr-yama.dll`)
+- **Türkçe Yama artık resmi `larp` / `larp-amd` / `SAS-CNF`'de `bin\mods\gta6-tr-yama.dll` + `bin\mods\tr_yama\` olarak kurulur (`src/yama.rs`, `src/main.rs`, `src/modlar.rs`)**:
+  - `emretascii/gta6-tr-yama` kaynağı (`src/lib.rs`, `src/hook.rs`) doğrulandı: `DllMain` ad olarak `winmm.dll` istemez, `LdrRegisterDllNotification` ile bağlanır ve `tr_yama\`'yı kendi DLL klasöründe (`GetModuleFileNameW`) arar.
+  - Resmi `larp` (`apps/larp/src/mods.rs` `load_mods`) `bin\mods\*.dll` dosyalarını XeMFG açıkken de yükler; `bin\winmm.dll` hiç kullanılmadığı için XeMFG, RTX 40/50 yerleşik açıcı ve OptiScaler ile sıfır çakışma olur (ekstra port/fork seçimi gerekmez).
+  - Mevcut kullanıcıların `bin\winmm.dll` + `bin\tr_yama\` kurulumu `yama::mods_a_tasi` ile oyun açılışında / Türkçe sekmesinde otomatik taşınır (ayarlar korunur; Gimzzy `bin\winmm.dll` düzenini korur).
+- **Doğrulama**: `cargo test --profile hizli` → 126/126 geçti (`mods_klasorune_kurulur_eski_kurulum_tasinir_ve_kaldirilir` dahil).
+
 ## v0.6.20 (08.12) — AMD/GTX için HelixSR FG + TrueKeys v0.1.6 zip kurulumu
 - **AMD / Intel / GTX için HelixSR FG (`src/helix.rs`, `src/grafik.rs`, `src/main.rs`, `ui/modlar.slint`)**:
   - `helix_uygun` artık yalnız RTX 40/50'yi ayırır; AMD Radeon (RX 9070 XT vb.), Intel ve GTX kartlarda kurulum açıldı.
