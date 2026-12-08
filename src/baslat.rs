@@ -252,7 +252,9 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
     if s.kayit_is != "default" {
         v.push(("LARP_SUBRENDER_WORKERS".into(), s.kayit_is.clone()));
     }
-    if !a.kol && !truekeys && s.klavye == "on" {
+    // TrueKeys aktifken de LARP_MNK_BINDINGS verilmeli: Gimzzy fare yakalamayı (WM_INPUT) yalnız bu açıkken
+    // açar; TrueKeys'in varsayılan `host_pad = ignore` ayarı Gimzzy'nin sahte kol tuşlarını zaten yok sayar.
+    if !a.kol && s.klavye == "on" {
         v.push(("LARP_MNK_BINDINGS".into(), bin.join("bindings.ini").display().to_string()));
     }
     if s.shader_bekle == "skip" {
@@ -1271,12 +1273,12 @@ Scale=1
         assert_eq!(bul(&o, "LARP_PROMPTS"), Some("xbox"));
         assert!(bul(&o, "LARP_CONTROLS").is_none());
 
-        // Gimzzy: TrueKeys aktifken LARP_KEY_ICONS/PROMPTS=off ve LARP_MNK_BINDINGS yok
+        // Gimzzy: TrueKeys aktifken LARP_KEY_ICONS/PROMPTS=off ama LARP_MNK_BINDINGS verilir (WM_INPUT fare yakalama için)
         fs::write(d.join("COPYRIGHT-GIMZZY.txt"), "g").unwrap();
         fs::write(d.join("bin").join("larp.exe"), b"MZ...LARP_KEY_ICONS...").unwrap();
         let og = larp_ortam(&p, &a, &s);
         assert_eq!(bul(&og, "LARP_KEY_ICONS"), Some("off"));
-        assert!(bul(&og, "LARP_MNK_BINDINGS").is_none());
+        assert!(bul(&og, "LARP_MNK_BINDINGS").is_some());
 
         let _ = fs::remove_dir_all(d);
     }

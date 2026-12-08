@@ -1,5 +1,11 @@
 # Rampa — STATUS
 
+## v0.6.9 (08.12) — TrueKeys + Gimzzy fare kamerası (`WM_INPUT`) hotfix
+- **TrueKeys + Gimzzy fare yakalama düzeltmesi (`src/baslat.rs`)**:
+  - Kök sebep (`truekeys-run1.log`: `no WM_INPUT has reached the mod's window hook in 15 s`): v0.6.8 Gimzzy'de TrueKeys aktifken `LARP_MNK_BINDINGS` göndermeyi kapatmıştı; Gimzzy bu değişken olmadan fare yakalamayı (`WM_INPUT` + imleç kilidi) kapatıyor, bu yüzden klavye ve sol/sağ tık çalışırken kamera hiç dönmüyordu.
+  - Düzeltme: Gimzzy'de TrueKeys aktifken `LARP_KEY_ICONS=off` / `key_icons=off` korunur ama `LARP_MNK_BINDINGS` açık bırakılır (TrueKeys zaten varsayılan `host_pad = ignore` ile host'un sahte pad girişini yok sayar; `WM_INPUT` artık doğrudan TrueKeys'e akar).
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 110/110 geçti; yayında `lordon1a/rampa-surumler` `v0.6.9`, imzalı, sha256 `2449d247…` indirilenle birebir aynı.
+
 ## v0.6.8 (08.12) — TrueKeys + SAS-CNF + Oto-güncelleme + Titreşmesiz Presetler + `stream_budget = 3800` + Gimzzy V4 720p F10 uyarısı
 - **Titreşmesiz yeni Grafik presetleri (`src/grafik.rs`, `src/secenek.rs`)**:
   - Kök sebep: eski `Patates`/`Performans` presetleri 38 `[untested]` anahtarının tamamını `low` yapıyordu (`rt_directional_shadows = low` bloklu/titreyen gölge ve Gimzzy V4 hatası; `bvh_quality`/`global_illumination_quality`/`alpha_transmission` = `low` shader & gömlek titremesi; `texture_streaming_quality`/`ped_max_texture_quality` = `low` yol & gömlek bulanıklığı; Gimzzy `ray_tracing = off` RT titremesi).
