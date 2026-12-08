@@ -161,6 +161,14 @@ fn gimzzy_simge_degeri(oz: &ExeOzellik, a: &Ayar) -> Option<&'static str> {
     }
 }
 
+/// Rampa resmi larp'a `LARP_MFG_UNLOCKER_DLL` ile dış bir MFG Unlocker DLL'i verecek mi (`larp_ortam`'daki dallar).
+/// Veriyorsa larp o DLL'i yükledikten sonra `bin\winmm.dll`'i hiç yüklemez (larp-src `apps/larp/src/mods.rs`
+/// `load_winmm`: `if larp_hle::mfg::external_loaded() { … return; }`), yani Türkçe yama devreye girmez.
+pub fn dis_mfg_dll(bin: &Path) -> bool {
+    let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
+    crate::modlar::xemfg_aktif(bin) || (!yeni && crate::mfg::durum(bin).kurulu && crate::mfg::streamline_var(bin))
+}
+
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
     let bin = p.dir.join("bin");
     let yol = |q: PathBuf| q.display().to_string();
@@ -552,6 +560,10 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
+    if !p.gimzzy() {
+        // Resmi larp: eski Rampa'nın XeMFG için yazdığı F7 (larp'ın birinci şahıs tuşu) → End
+        crate::modlar::xemfg_menu_tusu_duzelt(&p.dir.join("bin"));
+    }
     if let Some(oyun_dir) = p.oyun_dir() {
         if crate::modlar::truekeys_aktif(&oyun_dir) {
             crate::modlar::truekeys_ini_hazirla(&oyun_dir);
@@ -1414,6 +1426,8 @@ Scale=1
         assert_eq!(bul(&o, "LARP_MFG_UNLOCKER"), Some("1"));
         assert!(bul(&o, "LARP_MFG_UNLOCKER_DLL").is_some_and(|x| x.ends_with("MFGUnlocker.dll")));
         assert_eq!(bul(&o, "LARP_FG_BACKEND"), Some("ngx"));
+        // DLL veriliyor: larp bin\winmm.dll'i (Türkçe yama) yüklemez, Türkçe sayfası bunu söyler
+        assert!(dis_mfg_dll(&bin));
 
         // Streamline varken: LARP_FG_BACKEND=streamline
         fs::create_dir_all(bin.join("dlss")).unwrap();

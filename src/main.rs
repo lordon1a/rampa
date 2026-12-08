@@ -808,10 +808,11 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                         )
                     } else if t.id == "xemfg" {
                         t!(
-                            "{} {} + Intel XeSS 3.0.2 kuruldu. Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyun FG kapalıyken F7/Backspace → XeMFG standalone → 3x/4x seç.",
-                            "{} {} + Intel XeSS 3.0.2 installed. Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then press F7/Backspace → XeMFG standalone → 3x/4x.",
+                            "{} {} + Intel XeSS 3.0.2 kuruldu. Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken {} → XeMFG standalone → 2x–6x seç.",
+                            "{} {} + Intel XeSS 3.0.2 installed. Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then press {} → XeMFG standalone → 2x–6x.",
                             t.ad,
-                            s.tag_name
+                            s.tag_name,
+                            if hedef.port_ad == "Gimzzy" { "F7" } else { "End" }
                         )
                     } else {
                         t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
@@ -5135,6 +5136,13 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
     if y.yabanci_winmm && !y.kurulu {
         ui.set_yama_mesaj(yama::yabanci_mesaj(&bin).into());
         ui.set_yama_mesaj_hata(true);
+    } else if y.kurulu && y.acik && !p.gimzzy() && baslat::dis_mfg_dll(&bin) {
+        // larp, dış MFG Unlocker DLL'ini yükleyince bin\winmm.dll'i hiç yüklemiyor (larp-src mods.rs load_winmm)
+        ui.set_yama_mesaj(t!(
+            "XeSS MFG Unlocker / MFG Unlocker açıkken larp bin\\winmm.dll'i yüklemiyor, yani Türkçe yama devreye girmez. Türkçe için Modlar'dan MFG Unlocker'ı kapat.",
+            "While XeSS MFG Unlocker / MFG Unlocker is on, larp does not load bin\\winmm.dll, so the Turkish patch stays off. For Turkish, turn MFG Unlocker off on the Mods page."
+        ).into());
+        ui.set_yama_mesaj_hata(true);
     }
     let son = d.yama_surum.as_ref().map(|s| s.tag_name.clone()).unwrap_or_default();
     ui.set_yama_guncel(y.kurulu && !son.is_empty() && y.surum.as_deref() == Some(son.as_str()));
@@ -5263,9 +5271,10 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                     let Some(ui) = z2.upgrade() else { return };
                     ui.set_yama_indiriliyor(false);
                     match sonuc {
-                        Ok(()) => {
+                        Ok(not) => {
                             ui.set_yama_mesaj_hata(false);
-                            ui.set_yama_mesaj(t!("Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek.", "Installed and verified with SHA-256. Start the game; whether it worked shows up here.").into());
+                            let tamam = t!("Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek.", "Installed and verified with SHA-256. Start the game; whether it worked shows up here.");
+                            ui.set_yama_mesaj(match not { Some(n) => format!("{n} {tamam}"), None => tamam }.into());
                         }
                         Err(e) => {
                             ui.set_yama_mesaj_hata(true);

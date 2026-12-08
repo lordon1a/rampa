@@ -244,14 +244,14 @@ pub const KATALOG: &[ModTanim] = &[
         repo: "dashdogy/MFG-Unlocker",
         besleme_env: "RAMPA_MOD_XEMFG_BESLEME",
         lisans: "MIT / Intel",
-        tus: "F7 / Backspace",
+        tus: "End (Gimzzy: F7)",
         kategori: 3,
         renk_hex: "#00c8ff",
         yer: Yer::BinDir,
         aciklama_tr: "Intel XeSS 3.0.2 çoklu kare üretimini (2x–6x ve Dynamic) AMD, NVIDIA ve Intel kartlarda açar. FSR/DLSS titremesi olmadan daha akıcı 3x–6x kare üretimi.",
         aciklama_en: "Unlocks Intel XeSS 3.0.2 Multi-Frame Generation (2x–6x & Dynamic) on AMD, NVIDIA and Intel GPUs. Smooth 3x–6x frame generation without FSR/DLSS artifacts.",
-        uyari_tr: "dxgi.dll kullanmaz (Menyoo, Türkçe Yama ve TrueKeys ile uyumlu; HelixSR FG ile aynı anda olmaz). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken F7 veya Backspace menüsünden XeMFG standalone → 3x/4x seç.",
-        uyari_en: "Does not use dxgi.dll (compatible with Menyoo, Turkish Patch and TrueKeys; conflicts with HelixSR FG). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then press F7 or Backspace and enable XeMFG standalone → 3x/4x.",
+        uyari_tr: "Menüsü End ile açılır (Gimzzy paketinde Gimzzy'nin seçtiği F7). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken End → XeMFG standalone → 2x–6x. OptiScaler kuruluyken çalışmaz; larp'ta açıkken Türkçe Yama yüklenmez; HelixSR FG ile aynı anda olmaz.",
+        uyari_en: "Its menu opens with End (F7 on Gimzzy, Gimzzy's own pick). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then End → XeMFG standalone → 2x–6x. Does not work while OptiScaler is installed; on larp the Turkish Patch is not loaded while it is on; cannot run with HelixSR FG.",
     },
 ];
 
@@ -303,6 +303,115 @@ pub fn xemfg_aktif(bin: &Path) -> bool {
     !iz.pasif
         && bin.join("mfg").join("MFGUnlocker.dll").is_file()
         && bin.join("mfg").join("RTXMFG-XeSS").join("libxess_fg.dll").is_file()
+}
+
+/// XeSS MFG Unlocker'ın menü tuşu, resmi larp / larp-amd paketinde: End (sanal tuş 35).
+/// - MFG Unlocker'ın kendi varsayılanı Backspace (v1.7.3 `docs/menu.md`): larp'ın klavye düzeninde "cancel"
+///   (larp-src `gameinput/mouse.rs` CLASSIC_PRESET).
+/// - F7 larp'ın birinci şahıs tuşu (larp-src `modules/gameinput.rs` KEYS: `0x76 → menu::FIRST_PERSON`); F5 Kerosene /
+///   Protagonist Swap, F6 ve F8 larp, F9 larp'ın performans paneli, F10 larp menüsü, Insert OptiScaler.
+/// Gimzzy V4 menüyü kendisi F7'ye ayarlar (Gimzzy `larp-gpu/src/mfg_unlocker.rs` MENU_KEY); onun seçimine dokunulmaz.
+pub const XEMFG_MENU_TUSU: u32 = 35;
+/// Rampa v0.6.14–v0.6.17'nin XeMFG kurarken yazdığı tuş (F7): larp'ta birinci şahıs kamerasıyla çakışıyordu.
+const XEMFG_ESKI_TUS: u32 = 118;
+
+/// `RTX40MFG-UI.ini` metninde `ToggleKey`'i `tus` yapar; `[Overlay]` yoksa ekler. Diğer satırlar kalır.
+fn mfg_ui_tus_yaz(metin: &str, tus: u32) -> String {
+    let mut satir: Vec<String> = metin
+        .lines()
+        .filter(|l| !l.trim_start().split('=').next().unwrap_or("").trim().eq_ignore_ascii_case("ToggleKey"))
+        .map(str::to_string)
+        .collect();
+    let overlay = match satir.iter().position(|l| l.trim().eq_ignore_ascii_case("[Overlay]")) {
+        Some(i) => i,
+        None => {
+            satir.push("[Overlay]".into());
+            satir.len() - 1
+        }
+    };
+    satir.insert(overlay + 1, format!("ToggleKey={tus}"));
+    let mut out = satir.join("\r\n");
+    out.push_str("\r\n");
+    out
+}
+
+/// `RTX40MFG-UI.ini`'deki `ToggleKey` (yoksa `None`).
+fn mfg_ui_tus(metin: &str) -> Option<u32> {
+    metin.lines().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        k.trim().eq_ignore_ascii_case("ToggleKey").then(|| v.trim().parse().ok()).flatten()
+    })
+}
+
+/// Resmi larp'ta Rampa'nın XeMFG'si: menü tuşu eski Rampa'nın yazdığı F7 ise (ya da hiç yoksa) End yapılır.
+/// Oyuncunun menüden seçtiği başka bir tuş kalır. Gimzzy paketinde çağrılmaz (`baslat::larp`).
+pub fn xemfg_menu_tusu_duzelt(bin: &Path) {
+    if !xemfg_aktif(bin) {
+        return;
+    }
+    let ini = bin.join("RTX40MFG-UI.ini");
+    let metin = fs::read_to_string(&ini).unwrap_or_default();
+    match mfg_ui_tus(&metin) {
+        Some(t) if t != XEMFG_ESKI_TUS => {}
+        _ => {
+            let mut yeni = mfg_ui_tus_yaz(&metin, XEMFG_MENU_TUSU);
+            if !yeni.to_ascii_lowercase().contains("firstlaunchmenushown") {
+                yeni = yeni.replacen("[Overlay]\r\n", "[Overlay]\r\nFirstLaunchMenuShown=1\r\n", 1);
+            }
+            let _ = fs::write(&ini, yeni);
+        }
+    }
+}
+
+/// Dosya OptiScaler'ın DLL'i mi (sürüm bilgisindeki / metinlerindeki "OptiScaler" adı). Türkçe yamanın winmm.dll'i
+/// sayılmaz. Büyük dosyayı her yenilemede okumamak için boyut + değişme zamanına göre önbelleklenir.
+pub fn optiscaler_dll_mi(yol: &Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static ONBELLEK: Mutex<Option<HashMap<PathBuf, (u64, Option<std::time::SystemTime>, bool)>>> = Mutex::new(None);
+    let Ok(md) = fs::metadata(yol) else { return false };
+    if !md.is_file() {
+        return false;
+    }
+    let anahtar = (md.len(), md.modified().ok());
+    if let Ok(k) = ONBELLEK.lock() {
+        if let Some(&(b, z, v)) = k.as_ref().and_then(|m| m.get(yol)) {
+            if (b, z) == anahtar {
+                return v;
+            }
+        }
+    }
+    let v = fs::read(yol).is_ok_and(|b| {
+        let ara = |igne: &[u8]| b.windows(igne.len()).any(|w| w == igne);
+        let genis: Vec<u8> = "OptiScaler".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        !ara(b"gta6-tr-yama") && (ara(b"OptiScaler") || ara(&genis))
+    });
+    if let Ok(mut k) = ONBELLEK.lock() {
+        k.get_or_insert_with(HashMap::new).insert(yol.to_path_buf(), (anahtar.0, anahtar.1, v));
+    }
+    v
+}
+
+/// `bin`'de devrede bir OptiScaler var mı: Rampa'nın kurduğu (dxgi.dll, kapatılınca `.kapali` olur) ya da elle
+/// kurulmuş (OptiScaler'ın girebildiği proxy adlarından birinde OptiScaler'ın kendi DLL'i).
+pub fn optiscaler_aktif(bin: &Path) -> bool {
+    if !bin.join("OptiScaler.ini").is_file() && !bin.join(".rampa-mod-optiscaler.json").is_file() {
+        return false;
+    }
+    ["dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "winhttp.dll", "wininet.dll", "d3d12.dll"]
+        .iter()
+        .any(|ad| optiscaler_dll_mi(&bin.join(ad)))
+}
+
+/// MFG Unlocker v1.7.3: OptiScaler süreçteyken XeMFG standalone kapalı kalır (kaynak `xess/d3d12_host.cpp`
+/// `optiscaler_host::Detected()` → "optiscaler"; `patcher.cpp` ConfigureXemfg) ve kendi menüsü OptiScaler'a bırakılır
+/// (yalnız DLSS SR/DLAA/RR çalışırken görünür, kare üretimi OptiScaler'ın menüsünde: `optiscaler_host.h`, `docs/optiscaler.md`).
+fn xemfg_optiscaler_uyarisi() -> String {
+    t!(
+        "OptiScaler kurulu: OptiScaler varken XeSS MFG Unlocker'ın XeMFG standalone'u çalışmaz ve kendi menüsü açılmaz (kare üretimi OptiScaler'ın Insert menüsüne geçer). XeMFG için OptiScaler'ı Modlar'dan kapat ya da kaldır.",
+        "OptiScaler is installed: with OptiScaler present, XeSS MFG Unlocker's XeMFG standalone does not run and its own menu does not open (frame generation moves to OptiScaler's Insert menu). For XeMFG, turn OptiScaler off or remove it on the Mods page."
+    )
+    .into()
 }
 
 /// Oyun klasöründe TrueKeys kurulu ve aktif mi (çift simge koruması için `baslat.rs` okur).
@@ -413,11 +522,19 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     let iz = iz_yolu(t, h);
     if let Ok(m) = fs::read_to_string(&iz) {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
+            // Kurulu kartta uyarı (düğmeyi kilitlemez): XeMFG ile OptiScaler birlikte devredeyse XeMFG çalışmaz
+            let cakisma = if !k.pasif
+                && ((t.id == "xemfg" && optiscaler_aktif(&h.bin_dir)) || (t.id == "optiscaler" && xemfg_aktif(&h.bin_dir)))
+            {
+                xemfg_optiscaler_uyarisi()
+            } else {
+                String::new()
+            };
             return ModDurum {
                 kurulu: true,
                 pasif: k.pasif,
                 surum: k.surum,
-                cakisma: String::new(),
+                cakisma,
                 ayar_dosyasi: ayar_dosyasi(t, h),
             };
         }
@@ -432,6 +549,13 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         cakisma = t!(
             "HelixSR FG kurulu: XeSS MFG Unlocker ile aynı anda çalışmaz. Önce HelixSR FG'yi kaldır.",
             "HelixSR FG is installed: it cannot run alongside XeSS MFG Unlocker. Remove HelixSR FG first."
+        );
+    } else if t.id == "xemfg" && optiscaler_aktif(&h.bin_dir) {
+        cakisma = xemfg_optiscaler_uyarisi();
+    } else if t.id == "optiscaler" && xemfg_aktif(&h.bin_dir) {
+        cakisma = t!(
+            "XeSS MFG Unlocker kurulu: OptiScaler varken XeMFG standalone çalışmaz ve menüsü açılmaz. OptiScaler için önce XeSS MFG Unlocker'ı kapat ya da kaldır.",
+            "XeSS MFG Unlocker is installed: with OptiScaler present, XeMFG standalone does not run and its menu does not open. Turn XeSS MFG Unlocker off or remove it before installing OptiScaler."
         );
     } else if matches!(t.id, "menyoo" | "optiscaler") {
         if crate::helix::durum(&h.bin_dir).kurulu {
@@ -1200,10 +1324,12 @@ pub fn xemfg_kur(mfg_zip: &Path, xess_zip: &Path, h: &ModHedef, surum: &str) -> 
         dosyalar.push(rel.into());
     }
 
-    // Menü tuşu (F7) + ilk açılışta kendiliğinden açılmasın (mevcut kullanıcı dosyasına dokunulmaz)
+    // Menü tuşu + ilk açılışta kendiliğinden açılmasın (mevcut kullanıcı dosyasına dokunulmaz). Resmi larp'ta End:
+    // F7 larp'ın birinci şahıs tuşu, Backspace geri tuşu. Gimzzy'de Gimzzy'nin kendi seçimi F7 (`baslat::gimzzy_mfg_menu`).
     let ui_ini = bin.join("RTX40MFG-UI.ini");
     if !ui_ini.is_file() {
-        let _ = fs::write(&ui_ini, "[Overlay]\r\nToggleKey=118\r\nFirstLaunchMenuShown=1\r\n");
+        let tus = if h.port_ad == "Gimzzy" { XEMFG_ESKI_TUS } else { XEMFG_MENU_TUSU };
+        let _ = fs::write(&ui_ini, format!("[Overlay]\r\nToggleKey={tus}\r\nFirstLaunchMenuShown=1\r\n"));
         dosyalar.push("RTX40MFG-UI.ini".into());
     }
 
@@ -2002,6 +2128,82 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert_eq!(fs::read(h.bin_dir.join("mfg").join("MFGUnlocker.dll")).unwrap(), b"MZ_GIMZZY_OWN", "yabancı DLL korunur");
         assert!(!h.bin_dir.join("RTXMFG-XeSS").exists());
 
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn xemfg_menu_tusu_end_ve_optiscaler_cakismasi() {
+        // Discord 08.12 (tt): menü F7/Backspace ile açılmıyordu. F7 larp'ın birinci şahıs tuşu; OptiScaler varken
+        // MFG Unlocker XeMFG standalone'u kapatır ve menüsünü OptiScaler'a bırakır.
+        let d = std::env::temp_dir().join(format!("rampa-xemfg-tus-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef {
+            bin_dir: d.join("bin"),
+            mods_dir: d.join("mods"),
+            oyun_dir: None,
+            port_ad: "larp".into(),
+            rampa_yukleyici: true,
+        };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let mz = d.join("MFGUnlocker-v1.7.3.zip");
+        let xz = d.join("XeSS_SDK_3.0.2.zip");
+        sahte_zip(&mz, &[("MFGUnlocker.dll", b"MZ_MFG_173")]);
+        sahte_zip(&xz, &[("bin/libxess_fg.dll", b"MZ_XESS_FG"), ("bin/libxell.dll", b"MZ_XELL")]);
+        let ui = h.bin_dir.join("RTX40MFG-UI.ini");
+
+        // resmi larp: yeni kurulum End (35)
+        xemfg_kur(&mz, &xz, &h, "v1.7.3").unwrap();
+        assert_eq!(mfg_ui_tus(&fs::read_to_string(&ui).unwrap()), Some(XEMFG_MENU_TUSU));
+        assert_eq!(XEMFG_MENU_TUSU, 35);
+
+        // eski Rampa'nın F7'si (118) açılışta End olur, diğer satırlar kalır
+        fs::write(&ui, "[Overlay]\r\nToggleKey=118\r\nFirstLaunchMenuShown=1\r\nScale=1.25\r\n").unwrap();
+        xemfg_menu_tusu_duzelt(&h.bin_dir);
+        let m = fs::read_to_string(&ui).unwrap();
+        assert_eq!(mfg_ui_tus(&m), Some(35));
+        assert!(m.contains("Scale=1.25") && m.contains("FirstLaunchMenuShown=1"), "{m}");
+        assert_eq!(m.matches("ToggleKey").count(), 1);
+        // oyuncunun menüden seçtiği tuş (Insert = 45) kalır
+        fs::write(&ui, "[Overlay]\r\nToggleKey=45\r\n").unwrap();
+        xemfg_menu_tusu_duzelt(&h.bin_dir);
+        assert_eq!(mfg_ui_tus(&fs::read_to_string(&ui).unwrap()), Some(45));
+        // dosya hiç yoksa End ile yazılır
+        fs::remove_file(&ui).unwrap();
+        xemfg_menu_tusu_duzelt(&h.bin_dir);
+        assert_eq!(mfg_ui_tus(&fs::read_to_string(&ui).unwrap()), Some(35));
+
+        // OptiScaler (dxgi.dll) devredeyken kurulu XeMFG kartı uyarır, kurulu değilken XeMFG kurulamaz
+        let xt = bul("xemfg").unwrap();
+        let ot = bul("optiscaler").unwrap();
+        assert!(durum(xt, &h).cakisma.is_empty());
+        fs::write(h.bin_dir.join("dxgi.dll"), b"MZ OptiScaler").unwrap();
+        fs::write(h.bin_dir.join("OptiScaler.ini"), b"[Menu]\r\n").unwrap();
+        assert!(optiscaler_aktif(&h.bin_dir));
+        let c = durum(xt, &h).cakisma;
+        assert!(c.contains("OptiScaler") && durum(xt, &h).kurulu, "{c}");
+        // elle winmm.dll olarak kurulan OptiScaler da sayılır; Türkçe yamanın winmm.dll'i sayılmaz
+        fs::remove_file(h.bin_dir.join("dxgi.dll")).unwrap();
+        fs::write(h.bin_dir.join("winmm.dll"), b"MZ [gta6-tr-yama]").unwrap();
+        assert!(!optiscaler_aktif(&h.bin_dir));
+        fs::write(h.bin_dir.join("winmm.dll"), b"MZ OptiScaler as winmm").unwrap();
+        assert!(optiscaler_aktif(&h.bin_dir));
+        // XeMFG kurulu ve açıkken OptiScaler kurulmaz; XeMFG kapalıysa kurulabilir
+        fs::remove_file(h.bin_dir.join("winmm.dll")).unwrap();
+        assert!(!durum(ot, &h).cakisma.is_empty());
+        ac_kapa(xt, &h, false).unwrap();
+        assert!(durum(ot, &h).cakisma.is_empty());
+        ac_kapa(xt, &h, true).unwrap();
+        kaldir(xt, &h).unwrap();
+        // OptiScaler devredeyken XeMFG kurulamaz (kurma düğmesi kilitli)
+        fs::write(h.bin_dir.join("dxgi.dll"), b"MZ OptiScaler").unwrap();
+        assert!(!durum(xt, &h).kurulu && !durum(xt, &h).cakisma.is_empty());
+
+        // Gimzzy paketinde Gimzzy'nin kendi seçimi F7 kalır
+        fs::remove_file(h.bin_dir.join("dxgi.dll")).unwrap();
+        let _ = fs::remove_file(&ui);
+        let hg = ModHedef { port_ad: "Gimzzy".into(), ..h.clone() };
+        xemfg_kur(&mz, &xz, &hg, "v1.7.3").unwrap();
+        assert_eq!(mfg_ui_tus(&fs::read_to_string(&ui).unwrap()), Some(118));
         let _ = fs::remove_dir_all(&d);
     }
 }
