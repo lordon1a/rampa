@@ -139,9 +139,6 @@ pub fn eski_elle_temizle(dosya: &Path) -> bool {
     !kv.is_empty()
 }
 
-/// Klasik'in ayrıca varsayılana aldığı (hazır ayarın dokunmadığı) ölçekleyici ve kare üretimi anahtarları.
-const KLASIK_EK: &[&str] = &["upscaler", "frame_generation", "frame_generator", "reflex"];
-
 // ---------------------------------------------------------------- settings.ini
 
 /// Bir ayarın bilgisi: dosyadaki yorumlardan.
@@ -322,28 +319,79 @@ pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
         .all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str()))
 }
 
-/// Gimzzy V4'ün yeni settings.ini'ye yazdığı kendi F10 seçimlerinden Klasik'in de yazdığı anahtarlar
-/// (Gimzzy kaynağı `crates/larp-hle/src/settings/file.rs` `GIMZZY`). Gimzzy paketinde Klasik bunları "default"
-/// yaparsa kare üretimini ve Reflex'i kapatır, RT hareketli gölgeleri açar: Gimzzy'nin "kendi ayarı" bunlar.
-const GIMZZY_KLASIK: &[(&str, &str)] = &[("frame_generation", "2x"), ("reflex", "on"), ("rt_dynamic_shadows", "off")];
+/// Gimzzy V4'ün yeni settings.ini'ye yazdığı kendi F10 seçimleri, bölümleriyle: Gimzzy kaynağı
+/// `crates/larp-hle/src/settings/file.rs` `GIMZZY` (V4.0.4, birebir). Taze dosyada gerisi "default"; resmi larp'ın
+/// taze dosyasında her anahtar "default" (`larp-src` aynı dosya, `{} = default`).
+const GIMZZY_TAZE: &[(&str, &str, &str)] = &[
+    ("picture", "frame_rate", "60"),
+    ("picture", "frame_generation", "2x"),
+    ("picture", "reflex", "on"),
+    ("picture", "motion_blur", "off"),
+    ("picture", "motion_blur_scale", "0.25"),
+    ("picture", "fullscreen", "on"),
+    ("picture", "mfg_unlocker", "on"),
+    ("controls", "vehicle_camera", "on"),
+    ("picture", "speckle_filter", "off"),
+    ("picture", "ray_tracing", "full"),
+    ("controls", "key_icons", "playstation"),
+    ("untested", "desired_fps", "60"),
+    ("untested", "rt_dynamic_shadows", "off"),
+    ("misc", "intro_video", "off"),
+    ("extras", "no_vignette", "on"),
+];
 
-/// Klasik: Rampa'nın hazır ayarlarda değiştirdiği her anahtar oyunun/larp'ın kendi değerine: "default", Gimzzy
-/// V4 paketinde ([`GIMZZY_KLASIK`]) Gimzzy'nin yeni dosyaya yazdığı değer.
-pub fn klasik_degerleri(gimzzy_v4: bool) -> Vec<(&'static str, &'static str, String)> {
-    let deger = |k: &str| {
-        GIMZZY_KLASIK.iter().find(|(g, _)| gimzzy_v4 && *g == k).map_or("default", |(_, v)| *v).to_string()
-    };
-    onayar_degerleri(0, Kart::Rtx, 8.0)
-        .into_iter()
-        .map(|(b, k, _)| (b, k, deger(k)))
-        .chain(KLASIK_EK.iter().map(|k| ("picture", *k, deger(k))))
+/// Rampa'nın her açılışta kendisi yazdığı anahtarlar (TrueKeys / Rampa'daki tuş simgesi seçimi,
+/// `baslat::gimzzy_tus_simgesi`): Klasik sayılırken bunlara bakılmaz, yoksa Klasik bir açılışta bozulmuş görünür.
+const ACILISTA_RAMPA: &[&str] = &["key_icons", "keyboard_prompts"];
+
+/// Bir anahtarın paketin taze settings.ini'sindeki değeri.
+fn taze_deger(k: &str, gimzzy_v4: bool) -> &'static str {
+    GIMZZY_TAZE.iter().find(|(_, g, _)| gimzzy_v4 && *g == k).map_or("default", |(_, _, v)| *v)
+}
+
+/// Dosyadaki ayar satırları: (anahtar, değer); değerin sonundaki `;`/`#` yorumu atılır.
+fn satir_degerleri(m: &str) -> Vec<(String, String)> {
+    m.lines()
+        .filter_map(|l| {
+            let t = l.trim();
+            if t.starts_with(';') || t.starts_with('#') || t.starts_with('[') {
+                return None;
+            }
+            let (k, v) = t.split_once('=')?;
+            let v = v.split(|c| c == ';' || c == '#').next().unwrap_or("").trim();
+            Some((k.trim().to_string(), v.to_string()))
+        })
+        .filter(|(k, _)| !k.is_empty())
         .collect()
 }
 
-/// Dosya Klasik mi: her Klasik anahtarı Klasik'in değerinde (dosyada olmayan anahtar "default" sayılır).
+/// Klasik: settings.ini paketin kutudan çıktığı hale döner, hiçbir ayar korunmaz (08.12, Yiğit). Resmi larp'ta her
+/// anahtar "default"; Gimzzy V4'te Gimzzy'nin kendi seçimleri ([`GIMZZY_TAZE`]) ve gerisi "default". Yorumlar ve
+/// sıra kalır; önceki dosya her seferinde settings.ini.klasik-oncesi'ne yazılır. Dosya yoksa dokunulmaz: oyun ilk
+/// açılışta taze olanı kendisi yazar.
+pub fn klasik_yaz(dosya: &Path, gimzzy_v4: bool) -> std::io::Result<()> {
+    let Ok(m) = fs::read_to_string(dosya) else { return Ok(()) };
+    fs::write(dosya.with_extension("ini.klasik-oncesi"), &m)?;
+    let anahtarlar = satir_degerleri(&m);
+    let mut kv: Vec<(&str, &str, String)> =
+        anahtarlar.iter().map(|(k, _)| ("picture", k.as_str(), taze_deger(k, gimzzy_v4).to_string())).collect();
+    if gimzzy_v4 {
+        kv.extend(GIMZZY_TAZE.iter().map(|(b, k, v)| (*b, *k, v.to_string())));
+    }
+    yaz(dosya, &kv)
+}
+
+/// Dosya Klasik mi (paketin taze hali): her satır taze değerinde, Gimzzy V4'te Gimzzy'nin her seçimi yerinde.
+/// Rampa'nın açılışta yazdıkları ([`ACILISTA_RAMPA`]) sayılmaz. Dosya yoksa Klasik (oyun taze olanı yazacak).
 pub fn klasik_mi(dosya: &Path, gimzzy_v4: bool) -> bool {
-    let m = fs::read_to_string(dosya).unwrap_or_default();
-    klasik_degerleri(gimzzy_v4).iter().all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str())
+    let Ok(m) = fs::read_to_string(dosya) else { return true };
+    let satirlar = satir_degerleri(&m);
+    let sayilir = |k: &str| !ACILISTA_RAMPA.iter().any(|a| anahtar_eslesir(a, k));
+    satirlar.iter().filter(|(k, _)| sayilir(k)).all(|(k, v)| v == taze_deger(k, gimzzy_v4))
+        && (!gimzzy_v4
+            || GIMZZY_TAZE.iter().filter(|(_, k, _)| sayilir(k)).all(|(_, k, v)| {
+                satirlar.iter().find(|(a, _)| anahtar_eslesir(a, k)).map_or("default", |(_, d)| d.as_str()) == *v
+            }))
 }
 
 pub fn onayar_yaz(dosya: &Path, i: usize, kart: Kart, vram_gb: f32) -> std::io::Result<()> {
@@ -675,7 +723,7 @@ pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, gimz
         return Err(t!("Bu ayar kodu daha yeni bir Rampa sürümünden.", "This settings code is from a newer Rampa version."));
     }
     // Önce temiz taban: eski özel ayarlar kalmasın
-    yaz(dosya, &klasik_degerleri(gimzzy_v4)).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
+    klasik_yaz(dosya, gimzzy_v4).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
     let mut ciftler: Vec<(&str, &str, String)> = Vec::new();
     for (k, v) in &paket.s {
         if let Some(t) = crate::tablo::TUM.iter().find(|t| anahtar_eslesir(t.anahtar, k.as_str())) {
@@ -734,33 +782,67 @@ mod test {
     }
 
     #[test]
-    fn klasik_her_seyi_varsayilana_alir() {
+    fn klasik_resmi_larpta_her_anahtar_default() {
         let f = gecici("klasik");
+        fs::write(&f, "; Ayarlar
+[picture]
+; ölçekleyici
+upscaler = dlss
+frame_generation = 2x ; benim
+motion_blur = on
+[controls]
+key_icons = keyboard
+first_person = on
+").unwrap();
         onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
         assert!(!klasik_mi(&f, false));
-        yaz(&f, &klasik_degerleri(false)).unwrap();
+        let once = fs::read_to_string(&f).unwrap();
+        klasik_yaz(&f, false).unwrap();
         assert!(klasik_mi(&f, false));
+        let m = fs::read_to_string(&f).unwrap();
+        assert!(satir_degerleri(&m).iter().all(|(_, v)| v == "default"), "hiçbir ayar korunmaz: {m}");
+        assert!(m.contains("; ölçekleyici"), "yorumlar kalır");
+        assert_eq!(fs::read_to_string(f.with_extension("ini.klasik-oncesi")).unwrap(), once, "önceki dosya yedekte");
         assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none(), "Klasik hiçbir hazır ayara benzemez");
-        assert_eq!(deger(&f, "frame_generation"), "default");
     }
 
     #[test]
-    fn gimzzy_klasik_gimzzynin_kendi_secimleri() {
-        // Gimzzy V4'ün yeni dosyası (file.rs GIMZZY): Klasik sayılır, Klasik onu bozmaz.
+    fn klasik_gimzzyde_gimzzynin_taze_dosyasi() {
+        // V4 öncesinden taşınmış, patates + kişisel ayarlı dosya (Gimzzy'nin seçimleri hiç yazılmamış)
         let f = gecici("gimzzy-klasik");
-        fs::write(&f, "[picture]\nframe_generation = 2x\nreflex = on\nupscaler_mode = default\n[untested]\nrt_dynamic_shadows = off\nwater_quality = default\n").unwrap();
+        fs::write(&f, "[picture]
+upscaler_mode = ultra performance
+frame_generation = 3x
+dlss_mfg_unlock = on
+[controls]
+key_icons = off
+first_person = off
+[untested]
+water_quality = low
+").unwrap();
+        assert!(!klasik_mi(&f, true));
+        klasik_yaz(&f, true).unwrap();
         assert!(klasik_mi(&f, true));
-        assert!(!klasik_mi(&f, false), "resmi larp'ta 2x/on/off Klasik değil");
-        // Patatesten Klasik'e: Gimzzy'nin değerleri yazılır, gerisi default
-        onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
-        yaz(&f, &klasik_degerleri(true)).unwrap();
+        assert!(!klasik_mi(&f, false), "Gimzzy'nin seçimleri resmi larp'ta Klasik değil");
+        for (_, k, v) in GIMZZY_TAZE {
+            assert_eq!(deger(&f, k), *v, "{k}");
+        }
+        for k in ["upscaler_mode", "dlss_mfg_unlock", "first_person", "water_quality"] {
+            assert_eq!(deger(&f, k), "default", "{k}: kişisel de olsa korunmaz");
+        }
+        // Rampa'nın açılışta yazdığı tuş simgesi (TrueKeys) Klasik'i bozmaz; başka bir ayar bozar
+        yaz(&f, &[("controls", "key_icons", "off".into())]).unwrap();
         assert!(klasik_mi(&f, true));
-        assert_eq!(deger(&f, "frame_generation"), "2x");
-        assert_eq!(deger(&f, "reflex"), "on");
-        assert_eq!(deger(&f, "rt_dynamic_shadows"), "off");
-        assert_eq!(deger(&f, "water_quality"), "default");
-        assert_eq!(deger(&f, "upscaler_mode"), "default");
-        assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none());
+        yaz(&f, &[("picture", "reflex", "off".into())]).unwrap();
+        assert!(!klasik_mi(&f, true));
+    }
+
+    #[test]
+    fn klasik_dosya_yoksa_dokunmaz() {
+        let f = gecici("klasik-yok");
+        klasik_yaz(&f, true).unwrap();
+        assert!(!f.exists(), "oyun taze dosyayı kendisi yazar");
+        assert!(klasik_mi(&f, true) && klasik_mi(&f, false));
     }
 
     #[test]

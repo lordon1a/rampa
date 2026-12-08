@@ -2546,14 +2546,25 @@ fn klasik_uygula(ui: &AppWindow) {
     let d = durum();
     let dd = d.borrow();
     let Some(p) = &dd.paket else { return };
+    // Klasik = paket kutudan çıktığı gibi (08.12, Yiğit): Gimzzy'nin options.ini'si de stok değerlerine döner
+    // (Gimzzy V4.0.4 paketindeki options.ini; keyboard girişe bağlı, Rampa'nın giriş ayarı yönetir).
     if p.gimzzy() {
-        let _ = baslat::secenek_yaz(&p.dir, "ray_tracing", "full");
-        let _ = baslat::secenek_yaz(&p.dir, "graphics", "default");
+        for (k, v) in [
+            ("frame_rate", "60"),
+            ("stream_budget", "default"),
+            ("recording_threads", "default"),
+            ("shader_wait", "full"),
+            ("ray_tracing", "full"),
+            ("graphics", "default"),
+            ("detailed_log", "off"),
+        ] {
+            let _ = baslat::secenek_yaz(&p.dir, k, v);
+        }
     }
-    match grafik::yaz(&p.ayar_dosyasi(), &grafik::klasik_degerleri(p.gimzzy_v4())) {
+    match grafik::klasik_yaz(&p.ayar_dosyasi(), p.gimzzy_v4()) {
         Ok(()) => {
-            let m = t!("Klasik seçildi: oyunun kendi grafik ayarları. Önceki ayarların settings.ini.rampa-yedek'te.",
-                       "Classic selected: the game's own graphics settings. Your old settings are in settings.ini.rampa-yedek.");
+            let m = t!("Klasik seçildi: oyun paketin kutudan çıktığı ayarlarla açılır. Önceki ayarların settings.ini.klasik-oncesi'nde.",
+                       "Classic selected: the game runs with the package's out-of-the-box settings. Your old settings are in settings.ini.klasik-oncesi.");
             ui.set_grafik_mesaj(m.clone().into());
             ui.set_grafik_mesaj_hata(false);
             ui.set_bildirim(m.into());
@@ -2863,7 +2874,7 @@ fn optimize(ui: &AppWindow) {
             // 4) grafik: Klasik (oyunun kendi ayarları) temel ayar, en kararlısı (07.12, Yiğit) + çakışan ayar düzeltme
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
-                if grafik::yaz(&dosya, &grafik::klasik_degerleri(p.gimzzy_v4())).is_ok() {
+                if grafik::klasik_yaz(&dosya, p.gimzzy_v4()).is_ok() {
                     let sorun = grafik::tutarlilik(&dosya, kart_turu(&dd));
                     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                     if !duz.is_empty() {

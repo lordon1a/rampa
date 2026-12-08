@@ -10,6 +10,14 @@
 - **M6 Bellek bütünlüğü (VBS/HVCI):** yalnız bilgi satırı ("Açık · kapatmak biraz CPU kazandırabilir, güvenliği azaltır") + Windows Güvenliği çekirdek yalıtımı sayfasını açan düğme. Rampa kendisi kapatmaz.
 - Liste bitti (M1–M6). Kodlamaya geçmek için Yiğit'in "başla"sı bekleniyor.
 
+## v0.6.16 (08.12) — Klasik = paket kutudan çıktığı gibi (Gimzzy ve larp)
+- **Yiğit'in kuralı (08.12):** Klasik'e basınca paketin asıl geldiği hali; hiçbir ayara dokunulmuş olmayacak (Rampa'nın hazır ayarları ayrı). v0.6.15'in anahtar listesi yaklaşımı yetmedi: V4 öncesinden taşınan dosyada Gimzzy'nin görüntü seçimleri ve kişisel ayarlar eski kalıyordu.
+- **`grafik::klasik_yaz(dosya, gimzzy_v4)`**: dosyadaki HER anahtar paketin taze değerine: resmi larp'ta hepsi `default` (larp-src `settings/file.rs`: `{} = default`), Gimzzy V4'te Gimzzy'nin `GIMZZY` listesi (15 anahtar, V4.0.4 birebir: FG 2x, reflex on, RT full, fullscreen on, motion blur off, key_icons playstation …) + gerisi `default`. Yorumlar/sıra kalır; önceki dosya her basışta `settings.ini.klasik-oncesi`. Dosya yoksa dokunulmaz (oyun tazeyi kendi yazar).
+- **`klasik_mi`**: her satır taze değerinde mi; yalnız Rampa'nın açılışta kendisi yazdığı `key_icons`/`keyboard_prompts` (TrueKeys) sayılmaz.
+- **Gimzzy options.ini** Klasik'te stok değerlerine: frame_rate 60, stream_budget/recording_threads default, shader_wait full, ray_tracing full, graphics default, detailed_log off (keyboard giriş ayarına bağlı, dokunulmaz).
+- Sistemi hazırla ve ayar kodu tabanı da aynı sıfırlamayı kullanır (Sistemi hazırla ardından eskisi gibi çakışan ayar düzeltmesini uygular).
+- **Kanıt**: Yiğit'in gerçek settings.ini'sine Klasik → Gimzzy'nin taze dosyasıyla ortak 100+ anahtarda 0 fark (tazedeki fazla anahtarlar V4'ün yeni, hepsi default). Taze Gimzzy dosyası Klasik sayılıyor. `cargo test --profile hizli` → 118/118.
+
 ## v0.6.15 (08.12) — Gimzzy V4'te Klasik = Gimzzy'nin kendi ayarları
 - **Klasik, Gimzzy V4 paketinde FG'yi ve Reflex'i kapatıyordu (`src/grafik.rs`, `src/main.rs`)**:
   - Kök sebep: Gimzzy V4 yeni `settings.ini`'yi kendi F10 seçimleriyle başlatır (Gimzzy kaynağı `crates/larp-hle/src/settings/file.rs` `GIMZZY`: `frame_generation = 2x`, `reflex = on`, `rt_dynamic_shadows = off` …). Rampa Klasik bu üç anahtarı `default` yapıyordu → Gimzzy'de kare üretimi ve Reflex kapanıyor, RT hareketli gölgeler açılıyordu; "oyunun kendi ayarı" değildi (08.12 Yiğit: Rampa'dan açılan oyun, bench'teki Gimzzy taze ayarıyla aynı değildi).
