@@ -1,5 +1,11 @@
 # Rampa — STATUS
 
+## v0.6.13 (08.12) — Streamline eksikliğinde `menu_style.ini` DLSS FG kilitlenme hotfix'i
+- **DLSS Frame Generation sessiz kapanma düzeltmesi (`src/baslat.rs`, `src/main.rs`)**:
+  - Kök sebep (`Streamline: no sl.interposer.dll found`): yeni resmi `larp` (1.2.x) F10'dan seçilen `fg_backend = streamline` ayarını `settings.ini` yerine `data\7952987A\menu_style.ini`'ye yazıyor; Rampa'nın eski koruması yalnız `settings.ini`'yi temizlediği için `menu_style.ini`'de kalan `streamline` satırı `sl.interposer.dll` yokken DLSS FG'yi her açılışta kapatıyordu.
+  - Düzeltme: Streamline DLL'leri kurulu değilse `baslat::streamline_eksik_temizle()` hem `settings.ini` hem `menu_style.ini`'deki `fg_backend = streamline` satırını `ngx`/varsayılana döndürür, `baslat::larp_ortam()` da resmi `larp`'ta `LARP_FG_BACKEND=ngx` geçerek FG'nin asla sessizce kapanmamasını garantiler.
+- **Doğrulama & Yayın**: `cargo test --profile hizli` → 114/114 geçti (`streamline_eksik_menu_style_korumasi` dahil); yayında `lordon1a/rampa-surumler` `v0.6.13`, imzalı, sha256 `3163e9c0…` indirilenle birebir aynı.
+
 ## v0.6.12 (08.12) — +18 yamaları (`packs.rpf`) salt okunur & kilit düzeltmesi (Discord `ALFA` bildirimi)
 - **`packs.rpf` yanlış "kullanımda" hatası düzeltildi (`src/yetiskin.rs`, `src/main.rs`)**:
   - Kök sebep: `yaz_ac()` hem `PermissionDenied` (`os 5` — salt okunur dosya/izin) hem de `os 32` (dosya kilidi) hatalarının tümünü `"packs.rpf kullanımda: oyunu kapatıp tekrar dene."` diye gösteriyordu. Torrent / Xbox dump'larından çıkan `packs.rpf` sık sık **salt okunur (`Read-Only`)** geldiği için oyun kapalı olsa bile Mandy/Lucia kurulumu sürekli bu hatada takılıyordu.

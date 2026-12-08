@@ -200,16 +200,22 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     }
     // MFG Unlocker (Rampa'nın ya da paketin): larp kendi mod yolundan yükler; kare üretimi NVIDIA Streamline
     // üstünden (mod onu ister). RTX 40/50'de larp 1.1.10+ kendi kilit açıcısını kullanır: dış DLL ve Streamline
-    // verilirse larp onları seçer ve yerleşik yol devre dışı kalır → yalnız LARP_MFG_UNLOCKER=1
+    // verilirse larp onları seçer ve yerleşik yol devre dışı kalır → yalnız LARP_MFG_UNLOCKER=1.
+    // Streamline DLL'leri kurulu değilse LARP_FG_BACKEND=ngx açıkça verilir ki menu_style.ini içindeki eski
+    // `fg_backend = streamline` satırı DLSS kare üretimini sessizce kapatmasın.
     let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
+    let sl_hazir = crate::mfg::streamline_var(&bin) || bin.join("dlss").join("sl.interposer.dll").is_file();
     if yeni && (crate::mfg::yerlesik(&bin) || crate::mfg::durum(&bin).kurulu) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        if !sl_hazir {
+            v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
+        }
     } else if !yeni && crate::mfg::durum(&bin).kurulu && crate::mfg::streamline_var(&bin) {
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
-    } else if crate::helix::durum(&bin).kurulu {
-        // HelixSR FG larp'ın NGX yolundaki DLSS-G isteğini yakalar (FGInput=nvngxfg): Streamline yolu seçilmesin
+    } else if crate::helix::durum(&bin).kurulu || !sl_hazir {
+        // HelixSR FG veya Streamline DLL'i yokken: NGX yolu zorlanır
         v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
     }
     v
@@ -317,6 +323,49 @@ fn ek_ortam(dosya: &Path) -> Vec<(String, String)> {
             ad_ok.then(|| (k.to_string(), d.trim().to_string()))
         })
         .collect()
+}
+
+/// Streamline DLL'leri kurulu değilken `settings.ini` veya yeni `larp`'ın `menu_style.ini` dosyasında
+/// `fg_backend = streamline` kalmışsa NGX/varsayılana döndürür (yoksa larp FG'yi o oturum kapatır).
+pub fn streamline_eksik_temizle(dosya: &Path, bin: &Path) -> bool {
+    if crate::mfg::streamline_var(bin) || bin.join("dlss").join("sl.interposer.dll").is_file() {
+        return false;
+    }
+    let mut degisti = false;
+    if crate::grafik::deger(dosya, "fg_backend").eq_ignore_ascii_case("streamline")
+        && crate::grafik::yaz(dosya, &[("start", "fg_backend", "default".to_string())]).is_ok()
+    {
+        degisti = true;
+    }
+    let menu = dosya.with_file_name("menu_style.ini");
+    if let Ok(m) = fs::read_to_string(&menu) {
+        let nl = if m.contains("\r\n") { "\r\n" } else { "\n" };
+        let mut bulundu = false;
+        let satirlar: Vec<String> = m
+            .lines()
+            .map(|l| {
+                if let Some((k, v)) = l.split_once('=') {
+                    if k.trim().eq_ignore_ascii_case("fg_backend")
+                        && matches!(v.trim().to_ascii_lowercase().as_str(), "streamline" | "sl")
+                    {
+                        bulundu = true;
+                        return "fg_backend = ngx".to_string();
+                    }
+                }
+                l.to_string()
+            })
+            .collect();
+        if bulundu {
+            let mut yeni = satirlar.join(nl);
+            if m.ends_with('\n') {
+                yeni.push_str(nl);
+            }
+            if fs::write(&menu, yeni).is_ok() {
+                degisti = true;
+            }
+        }
+    }
+    degisti
 }
 
 fn klavye_simgesi(v: &[(String, String)]) -> bool {
@@ -1296,6 +1345,46 @@ Scale=1
         let og_off = larp_ortam(&p, &a, &s_off);
         assert_eq!(bul(&og_off, "LARP_KEY_ICONS"), Some("off"));
         assert!(bul(&og_off, "LARP_MNK_BINDINGS").is_some(), "keyboard=off olsa da TrueKeys için WM_INPUT açık kalır");
+
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn streamline_eksik_menu_style_korumasi() {
+        let (d, p) = paket("sl-menu-style");
+        let bin = d.join("bin");
+        let veri = d.join("data").join("7952987A");
+        fs::create_dir_all(&veri).unwrap();
+        let settings = veri.join("settings.ini");
+        let menu = veri.join("menu_style.ini");
+        fs::write(&settings, "[start]\r\nfg_backend = streamline\r\n").unwrap();
+        fs::write(&menu, "style = new\r\nfg_backend = streamline\r\nconsole = series-s\r\n").unwrap();
+
+        let a = Ayar::default();
+        let s = secenekler(&d);
+        let o = larp_ortam(&p, &a, &s);
+        assert_eq!(
+            o.iter().find(|(k, _)| k == "LARP_FG_BACKEND").map(|(_, v)| v.as_str()),
+            Some("ngx"),
+            "Streamline DLL yokken LARP_FG_BACKEND=ngx verilir"
+        );
+
+        assert!(streamline_eksik_temizle(&settings, &bin));
+        assert_eq!(crate::grafik::deger(&settings, "fg_backend"), "default");
+        let m = fs::read_to_string(&menu).unwrap();
+        assert!(m.contains("fg_backend = ngx"));
+        assert!(m.contains("style = new") && m.contains("console = series-s"));
+        // İkinci çağrı idempotent
+        assert!(!streamline_eksik_temizle(&settings, &bin));
+
+        // Streamline DLL varken dokunulmaz ve ngx zorlanmaz
+        fs::create_dir_all(bin.join("dlss")).unwrap();
+        fs::write(bin.join("dlss").join("sl.interposer.dll"), b"MZ").unwrap();
+        fs::write(&menu, "fg_backend = streamline\r\n").unwrap();
+        assert!(!streamline_eksik_temizle(&settings, &bin));
+        assert!(fs::read_to_string(&menu).unwrap().contains("fg_backend = streamline"));
+        let o2 = larp_ortam(&p, &a, &s);
+        assert!(o2.iter().all(|(k, _)| k != "LARP_FG_BACKEND"));
 
         let _ = fs::remove_dir_all(d);
     }

@@ -2177,14 +2177,11 @@ fn oyunu_baslat(ui: &AppWindow) {
         // ilk açılış: Klasik (oyunun/larp'ın kendi ayarları) temel ayardır, en kararlısı (07.12, Yiğit).
         // Rampa hazır ayar yazmaz; hazır ayarı oyuncu Grafik sekmesinden kendisi seçer.
         // F10'da kare üretimi taktı "Streamline" seçili ama Streamline'ın DLL'leri yok: larp FG'yi o oturum kapatır
+        // (yeni larp ayarı `settings.ini` yerine `menu_style.ini`'ye yazar — ikisi de temizlenir)
         let bin = p.dir.join("bin");
-        if grafik::deger(&dosya, "fg_backend") == "streamline" && !mfg::streamline_var(&bin)
-            && !bin.join("dlss").join("sl.interposer.dll").is_file()
-        {
-            if grafik::yaz(&dosya, &[("start", "fg_backend", "default".to_string())]).is_ok() {
-                ui.set_bildirim(t!("Kare üretimi taktı Streamline'dı ama Streamline kurulu değil (FG çalışmazdı): larp'ın kendi taktına alındı.",
-                                   "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
-            }
+        if baslat::streamline_eksik_temizle(&dosya, &bin) {
+            ui.set_bildirim(t!("Kare üretimi taktı Streamline'dı ama Streamline kurulu değil (FG çalışmazdı): larp'ın kendi taktına alındı.",
+                               "Frame generation pacing was Streamline but Streamline isn't installed (FG would stay off): switched to larp's own.").into());
         }
         // RTX 40/50: Rampa'nın eskiden kurduğu dış MFG Unlocker larp'ın yerleşik açıcısını kapatır (larp bin\mfg'deki
         // DLL'i görünce onu yükler; Discord: "MFG kullanılamıyor"): kaldır, yerleşik açıcıyı aç
