@@ -266,18 +266,26 @@ pub fn surum_sayi(etiket: &str) -> Vec<u32> {
         .collect()
 }
 
-/// Tam sürüm önceliği: (temel sayı, kararlı mı [1=kararlı, 0=ön-sürüm], ön-sürüm sayıları).
+/// Tam sürüm önceliği: (temel sayı, kararlı mı [1=kararlı, 0=ön-sürüm], ön-sürüm sayıları, test değil mi, test no).
 /// Örnek sıra: v1.2.3 > v1.2.3-amd.2 > v1.2.3-amd.1 > v1.2.3-amd > v1.2.2.
-pub fn surum_oncelik(etiket: &str) -> (Vec<u32>, u8, Vec<u32>) {
+/// Test derlemesi kendi sürümünden önce gelir: v1.3.1-rc.3 > v1.3.1-rc.3-test2 > v1.3.1-rc.3-test1 > v1.3.1-rc.2.
+pub fn surum_oncelik(etiket: &str) -> (Vec<u32>, u8, Vec<u32>, u8, u32) {
     let temel = surum_sayi(etiket);
     match etiket.trim().split_once('-') {
-        None => (temel, 1, Vec::new()),
+        None => (temel, 1, Vec::new(), 1, 0),
         Some((_, ek)) => {
-            let sayilar: Vec<u32> = ek
-                .split(['.', '-', '_', '+'])
-                .filter_map(|p| p.parse::<u32>().ok())
-                .collect();
-            (temel, 0, sayilar)
+            let mut sayilar = Vec::new();
+            let mut test = None;
+            for p in ek.split(['.', '-', '_', '+']) {
+                if let Some(n) = p.to_ascii_lowercase().strip_prefix("test") {
+                    test = Some(n.parse::<u32>().unwrap_or(0));
+                    break;
+                }
+                if let Ok(n) = p.parse::<u32>() {
+                    sayilar.push(n);
+                }
+            }
+            (temel, 0, sayilar, u8::from(test.is_none()), test.unwrap_or(0))
         }
     }
 }
@@ -415,6 +423,11 @@ mod test {
         assert!(yeni_mi("v1.2.3-amd.1", "v1.2.3-amd"));
         assert!(yeni_mi("v1.2.3", "v1.2.3-amd.2"));
         assert!(!yeni_mi("v1.2.3-amd.1", "v1.2.3-amd.2"));
+        assert!(yeni_mi("v1.3.1-rc.3-test1", "v1.3.1-rc.2"));
+        assert!(yeni_mi("v1.3.1-rc.3", "v1.3.1-rc.3-test1"));
+        assert!(yeni_mi("v1.3.1-rc.3-test2", "v1.3.1-rc.3-test1"));
+        assert!(!yeni_mi("v1.3.1-rc.3-test1", "v1.3.1-rc.3-test1"));
+        assert!(yeni_mi("v1.3.1", "v1.3.1-rc.3-test1"));
     }
 
     #[test]

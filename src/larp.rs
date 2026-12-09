@@ -130,10 +130,19 @@ impl Paket {
                 return s;
             }
         }
-        fs::read_to_string(self.dir.join("BUILD.txt"))
-            .ok()
-            .and_then(|s| build_surumu(s.lines().next().unwrap_or("")))
-            .unwrap_or_else(|| "?".into())
+        // Test derlemeleri (ör. v1.3.1-rc.3-test1) yalnız bin\larp.exe + TEST-BUILD.txt getirir, BUILD.txt eski
+        // sürümde kalır: ikisinden yenisi geçerli, yoksa kurulan test sürümü hep "güncelleme var" görünür.
+        let oku = |ad: &str| {
+            fs::read_to_string(self.dir.join(ad))
+                .ok()
+                .and_then(|s| build_surumu(s.trim_start_matches('\u{feff}').lines().next().unwrap_or("")))
+        };
+        match (oku("BUILD.txt"), oku("TEST-BUILD.txt")) {
+            (Some(b), Some(t)) if crate::indir::yeni_mi(&t, &b) => t,
+            (Some(b), _) => b,
+            (None, Some(t)) => t,
+            (None, None) => "?".into(),
+        }
     }
 
     pub fn oyun_dir(&self) -> Option<PathBuf> {
@@ -566,6 +575,23 @@ mod test {
         assert_eq!(build_surumu("larp v1.1.11-amd [Windows AMD]").as_deref(), Some("v1.1.11-amd"));
         assert_eq!(build_surumu("Larp vendor build"), None);
         assert!(crate::indir::yeni_mi("v1.1.12", "v1.1.11") && !crate::indir::yeni_mi("v1.1.12", "v1.1.12"));
+    }
+
+    #[test]
+    fn test_derlemesi_surumu_test_build_txt_den_okunur() {
+        let k = gecici("larp-test-build");
+        fs::create_dir_all(k.join("bin")).unwrap();
+        fs::write(k.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(k.join("bin").join("launch.ps1"), b"").unwrap();
+        fs::write(k.join("BUILD.txt"), "LarpCity v1.3.1-rc.2 (Windows NVIDIA)\r\n").unwrap();
+        let p = Paket::ac(&k).unwrap();
+        assert_eq!(p.surum(), "v1.3.1-rc.2");
+        fs::write(k.join("TEST-BUILD.txt"), "LarpCity v1.3.1-rc.3-test1 (Windows NVIDIA) - TEST BUILD, not a release.\r\n").unwrap();
+        assert_eq!(p.surum(), "v1.3.1-rc.3-test1");
+        // sonra kararlı sürüm kurulursa BUILD.txt yenidir, kalan TEST-BUILD.txt geçmez
+        fs::write(k.join("BUILD.txt"), "LarpCity v1.3.1 (Windows NVIDIA)\r\n").unwrap();
+        assert_eq!(p.surum(), "v1.3.1");
+        let _ = fs::remove_dir_all(&k);
     }
 
     #[test]

@@ -385,7 +385,15 @@ pub fn guncelle_ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
         let _ = fs::remove_dir_all(&eski);
         fs::rename(&sr, &eski).is_ok()
     };
+    let test_var = fs::File::open(zip_yol)
+        .ok()
+        .and_then(|f| zip::ZipArchive::new(f).ok())
+        .map_or(false, |z| z.file_names().any(|n| n.to_ascii_lowercase().ends_with("test-build.txt")));
     let r = ac_ic(zip_yol, hedef, true);
+    // test derlemesinden normal sürüme (ya da eskiye) geçişte eski TEST-BUILD.txt sürümü yanlış göstermesin
+    if r.is_ok() && !test_var {
+        let _ = fs::remove_file(hedef.join("TEST-BUILD.txt"));
+    }
     if kenara {
         if r.is_ok() && sr.is_dir() {
             let _ = fs::remove_dir_all(&eski);
