@@ -29,6 +29,7 @@ mod tablo;
 mod tahmin;
 mod takilma;
 mod tus;
+mod vodka;
 mod yama;
 mod yenilik;
 mod yetiskin;
@@ -99,7 +100,7 @@ fn larp_acik() -> bool {
     if test_modu() || std::env::var_os("RAMPA_TEST_ACIK_YOK").is_some() {
         return false;
     }
-    sistem::surec_var("larp.exe")
+    sistem::surec_var("larp.exe") || sistem::surec_var("vodka.exe")
 }
 
 /// Ayardaki klasör, yoksa RAMPA_LARP, yoksa exe'nin yanındaki "Larp" klasörü.
@@ -312,13 +313,13 @@ fn dlss_fg_destekli(d: &Durum) -> bool {
 
 /// HelixSR FG kuruluysa RTX 20/30 veya AMD/GTX'te DLSS kare üretimi (2x-6x) HelixSR-FG'ye gider
 fn helix_kurulu(d: &Durum) -> bool {
-    d.ayar.port == Port::Larp && d.paket.as_ref().map_or(false, |p| helix::durum(&p.dir.join("bin")).kurulu)
+    d.ayar.port == Port::Larp && d.paket.as_ref().map_or(false, |p| helix::durum(&p.bin()).kurulu)
 }
 
 fn mfg_kurulu(d: &Durum) -> bool {
     d.ayar.port == Port::Larp
         && d.paket.as_ref().map_or(false, |p| {
-            let bin = p.dir.join("bin");
+            let bin = p.bin();
             mfg::etkin(&bin) && mfg::streamline_var(&bin)
         })
 }
@@ -347,7 +348,7 @@ fn mfg_yaz(ui: &AppWindow, d: &Durum) {
         ui.set_mfg_3x_hazir(false);
         return;
     };
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let m = mfg::durum(&bin);
     // tam kurulum: mod + NVIDIA Streamline; biri eksikse "Kur" yeniden tamamlar
     // 1 Rampa kurdu (mod + Streamline), 3 paketle geldi; biri eksikse 0: "Kur" tamamlar
@@ -383,7 +384,7 @@ fn helix_yaz(ui: &AppWindow, d: &Durum) {
         ui.set_helix_hazir(false);
         return;
     };
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let h = helix::durum(&bin);
     // 0 kurulu değil, 1 kurulu, 2 başka bir dxgi.dll var, 3 MFG Unlocker kurulu (ikisi birden olmaz)
     ui.set_helix_durum(if h.kurulu { 1 } else if h.yabanci_dxgi { 2 } else if mfg::durum(&bin).kurulu && !mfg::dilih_kopyasi(&bin) { 3 } else { 0 });
@@ -571,7 +572,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
 
     // FPS modları kurulu sayısını da toplam "Kurulu (N)" rozetine ekle
     if let Some(p) = d.paket.as_ref().filter(|_| d.ayar.port == Port::Larp) {
-        let bin = p.dir.join("bin");
+        let bin = p.bin();
         let yerlesik = baslat::YENI_KART.load(Ordering::Relaxed) && !p.gimzzy();
         let m = mfg::durum(&bin);
         if (m.kurulu && m.yabanci) || (if yerlesik { mfg::yerlesik(&bin) || (m.kurulu && !m.yabanci) } else { m.kurulu && mfg::streamline_var(&bin) }) {
@@ -1770,7 +1771,7 @@ fn varsayilan_mi(d: &Durum) -> bool {
 
 fn tus_yaz(ui: &AppWindow, d: &Durum) {
     // Gimzzy ve KeyboardFix: klavyesi Darner'dan (bin/bindings.ini); larp'ın araç ayarları orada yok
-    ui.set_paket_bindings(d.paket.as_ref().map_or(false, |p| p.gimzzy() || p.dir.join("bin").join("bindings.ini").is_file()));
+    ui.set_paket_bindings(d.paket.as_ref().map_or(false, |p| p.gimzzy() || p.bin().join("bindings.ini").is_file()));
     let a = &d.ayar;
     ui.set_kol(a.kol);
     ui.set_istem_metin(istem_adi(&a.istem).into());
@@ -1955,7 +1956,7 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
          0, t!("hassasiyet {:.2}", "sensitivity {:.2}", d.tus.hassasiyet), t!("Tuşlar'a git", "Go to Controls"), "sayfa:3");
     // 6. Türkçe (yalnız Türkçe arayüzde: yabancı oyuncu için Türkçe yama sorusu gürültü)
     if !dil::en() {
-    let y = p.map(|p| yama::durum(&p.dir.join("bin")));
+    let y = p.map(|p| yama::durum(&p.bin()));
     let (yd, yb) = match y.as_ref() {
         Some(y) if y.kurulu && matches!(y.calisma, yama::Calisma::Calisti) => (0, t!("çalışıyor", "working")),
         Some(y) if y.kurulu && matches!(y.calisma, yama::Calisma::SurumUyusmadi) => (2, t!("oyun sürümü uymuyor", "game version mismatch")),
@@ -1995,7 +1996,7 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
          grafik::deger_adi(if mod_.is_empty() { "default" } else { &mod_ }),
          t!("Grafik'e git", "Go to Graphics"), "sayfa:2");
     // 10. klavyeyle araç sürme (Discord'da en sık sorulan: Gimzzy'de W/S yok, resmi larp'ta ayar kapalı geliyor)
-    let gimzzy_klavye = p.map_or(false, |p| p.gimzzy() || p.dir.join("bin").join("bindings.ini").is_file());
+    let gimzzy_klavye = p.map_or(false, |p| p.gimzzy() || p.bin().join("bindings.ini").is_file());
     if gimzzy_klavye {
         ekle(t!("Klavyeyle araba nasıl sürülür?", "How do I drive with the keyboard?"),
              t!("Gimzzy klavyeyi kol gibi okur, araçta W/S yerine fare tuşları çalışır: sol tık gaz, sağ tık fren ve geri, A/D direksiyon, Space el freni, F in/bin. W ile gaz, S ile fren istiyorsan resmi larp'a geç: Paket değiştir → larp (tek tık iner; ayarların, kayıtların, modların ve Türkçe yaman yeni pakete taşınır), sonra burada \"Aç\".",
@@ -2446,7 +2447,7 @@ fn oyunu_baslat(ui: &AppWindow) {
         // Rampa hazır ayar yazmaz; hazır ayarı oyuncu Grafik sekmesinden kendisi seçer.
         // F10'da kare üretimi taktı "Streamline" seçili ama Streamline'ın DLL'leri yok: larp FG'yi o oturum kapatır
         // (yeni larp ayarı `settings.ini` yerine `menu_style.ini`'ye yazar — ikisi de temizlenir)
-        let bin = p.dir.join("bin");
+        let bin = p.bin();
         // Resmi larp / larp-amd / SAS-CNF: eski bin\winmm.dll Türkçe yamasını bin\mods\gta6-tr-yama.dll'e taşı
         // (XeMFG, RTX 40/50 yerleşik açıcı ve OptiScaler ile sıfır çakışma)
         if !p.gimzzy() {
@@ -3296,6 +3297,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
     ui.set_gunc_durum(t!("bakıyorum…", "checking…").into());
     let sas_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.sas_cnf());
     let dilih_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.dilih());
+    let vodka_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.vodka());
     let z = ui.as_weak();
     std::thread::spawn(move || {
         if taze {
@@ -3306,6 +3308,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         // larp-dilih kendi deposundan güncellenir; resmi larp'ın sürümü dilih'e asla önerilmez (09.12: v0.6.31 resmi
         // v1.3.0-rc.1 UPDATE'ini dilih klasörüne açtı, 1.3.0 > 1.2.4.2 sanıldı)
         let dilih_l = if dilih_kurulu { indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME").ok() } else { None };
+        let vodka_l = if vodka_kurulu { indir::surumler(vodka::REPO, "RAMPA_VODKA_BESLEME").ok() } else { None };
         let sas_l = if sas_kurulu {
             indir::surumler(larp_indir::SAS_REPO, "RAMPA_SAS_BESLEME").ok()
         } else {
@@ -3334,6 +3337,8 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             let sas = dd.paket.as_ref().map_or(false, |p| p.sas_cnf()) || mevcut.starts_with("SAS-CNF");
             let dilih = dd.paket.as_ref().map_or(false, |p| p.dilih()) || mevcut.starts_with("larp-dilih");
             let dilih_bozuk = dd.paket.as_ref().map_or(false, |p| p.dilih_bozuk());
+            // VODKA kendi deposundan güncellenir: resmi larp sürümü asla önerilmez
+            let vodka = dd.paket.as_ref().map_or(false, |p| p.vodka()) || mevcut.starts_with("VODKA");
             match l {
                 Ok(v) => {
                     let paket_amd = dd.paket.as_ref().and_then(|p| larp_indir::amd_mi(&p.dir));
@@ -3341,7 +3346,13 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                     let amd = paket_amd.unwrap_or(false) || gpu_amd;
                     // AMD ekran kartında yanlışlıkla NVIDIA larp kuruluysa doğrudan larp-amd'ye geçiş önerilir
                     let yanlis_tur = gpu_amd && paket_amd == Some(false);
-                    let yeni = if dilih {
+                    let yeni = if vodka {
+                        vodka_l
+                            .as_ref()
+                            .and_then(|vv| larp_indir::vodka_sec(vv))
+                            .map(|(t, _)| t)
+                            .filter(|t| indir::yeni_mi(t, mevcut.trim_start_matches("VODKA").trim()))
+                    } else if dilih {
                         // dilih: yalnız dilih deposu; resmi larp güncellemesiyle bozulmuşsa aynı sürüm de "onar" için önerilir
                         dilih_l
                             .as_ref()
@@ -3556,6 +3567,12 @@ fn larp_guncelle(ui: &AppWindow) {
         sas_paket_indir(ui);
         return;
     }
+    // VODKA: kendi deposundan yeni klasöre (ayarlar taşınır, runtime'lar VODKA'nın indiricisiyle)
+    if dd.paket.as_ref().is_some_and(|p| p.vodka()) {
+        drop(dd);
+        vodka_paket_indir(ui);
+        return;
+    }
     // larp-dilih: kendi deposundan yeni klasöre kurulur (ayarlar, kayıtlar, modlar taşınır); resmi paket asla açılmaz
     if dd.paket.as_ref().is_some_and(|p| p.dilih()) {
         drop(dd);
@@ -3570,8 +3587,8 @@ fn larp_guncelle(ui: &AppWindow) {
     let gpu_amd = dd.bilgi.as_ref().map_or(false, |b| sistem::amd_kart_mi(&b.kart, b.nvidia));
     let amd = larp_indir::amd_mi(&p.dir).unwrap_or(false) || gpu_amd;
     // AMD geçişinde veya eksik FSR/D3D12 DLL durumunda FULL paketi (kullanıcı ini'lerini koruyarak) açılır
-    let fsr_eksik = amd && !p.dir.join("bin").join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file();
-    let d3d_eksik = !p.dir.join("bin").join("D3D12").join("D3D12Core.dll").is_file();
+    let fsr_eksik = amd && !p.bin().join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file();
+    let d3d_eksik = !p.bin().join("D3D12").join("D3D12Core.dll").is_file();
     let tur = if fsr_eksik || d3d_eksik { "FULL" } else { "UPDATE" };
     let Some((tag, varlik)) = larp_indir::sec(v, amd, tur)
         .or_else(|| larp_indir::sec(v, amd, "UPDATE"))
@@ -3647,7 +3664,136 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         dilih_paket_indir(ui);
         return;
     }
+    if fork == 5 {
+        vodka_paket_indir(ui);
+        return;
+    }
     larp_paket_indir(ui, fork == 1, None);
+}
+
+/// VODKA (`skuza-oss/vodka`) paketini tek tıkla indirir (GitHub SHA-256 özetiyle doğrular), açar, VODKA'nın kendi
+/// runtime indiricisini çalıştırır (D3D12/DLSS/Streamline/MFG/FSR/SDL3, SHA + imza doğrulamalı) ve bağlar.
+fn vodka_paket_indir(ui: &AppWindow) {
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
+    let ust = larp_indir::otomatik_ust();
+    if ui.get_kurulum() == 0 {
+        ui.set_kurulum_fork(5);
+        kurulum_ac(ui, 1);
+    }
+    let d = durum();
+    let eski_oyun = d.borrow().paket.as_ref().and_then(|p| p.oyun_dir());
+    let eski_dir = d.borrow().paket.as_ref().map(|p| p.dir.clone());
+    let adaylar = d.borrow().adaylar.clone();
+    let iptal = d.borrow().indir_iptal.clone();
+    iptal.store(false, Ordering::Relaxed);
+    d.borrow_mut().indiriyor = true;
+    ui.set_kurulum_indiriyor(true);
+    ui.set_kurulum_ilerleme(0.0);
+    ui.set_kurulum_hata(false);
+    ui.set_kurulum_bilgi("".into());
+    ui.set_kurulum_ilerleme_metin(t!("VODKA sürümü kontrol ediliyor…", "Checking VODKA release…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        let sonuc = (|| -> Result<(PathBuf, String, Option<bul::Aday>), String> {
+            let v = indir::surumler(vodka::REPO, "RAMPA_VODKA_BESLEME")?;
+            let (tag, varlik) = larp_indir::vodka_sec(&v)
+                .ok_or_else(|| t!("VODKA sürümünde vodka-win64.zip bulunamadı.", "No vodka-win64.zip in the VODKA release."))?;
+            if let Some(i) = larp_indir::vodka_hazir_aday(&adaylar, &tag) {
+                if let Some(a) = adaylar.get(i).cloned() {
+                    return Ok((a.yol.clone(), tag, Some(a)));
+                }
+            }
+            let mut son = Instant::now();
+            let zip = indir::indir(&varlik, &indir::indirme_dir(), |al, top| {
+                if son.elapsed() < Duration::from_millis(120) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                let tag = tag.clone();
+                ana(&z2, move |ui| {
+                    let o = if top > 0 { al as f32 / top as f32 } else { 0.0 };
+                    ui.set_kurulum_ilerleme(o);
+                    ui.set_kurulum_ilerleme_metin(t!(
+                        "VODKA {tag} indiriliyor · {} / {} · %{:.0}",
+                        "Downloading VODKA {tag} · {} / {} · {:.0}%",
+                        sistem::gb(al), sistem::gb(top), o * 100.0
+                    ).into());
+                });
+            }, || iptal.load(Ordering::Relaxed))?;
+            ana(&z2, |ui| ui.set_kurulum_ilerleme_metin(t!("Doğrulandı, açılıyor…", "Verified, unpacking…").into()));
+            let kok = format!("VODKA-{tag}");
+            let mut hedef = larp_indir::yeni_klasor_ad(&ust, &kok);
+            if std::fs::create_dir_all(&hedef).is_err() {
+                hedef = larp_indir::yeni_klasor_ad(&larp_indir::yedek_ust(), &kok);
+            }
+            let r = larp_indir::vodka_ac(&zip, &hedef);
+            let _ = std::fs::remove_file(&zip);
+            if r.is_err() {
+                let _ = std::fs::remove_dir_all(&hedef);
+            }
+            r?;
+            ana(&z2, |ui| {
+                ui.set_kurulum_ilerleme(0.97);
+                ui.set_kurulum_ilerleme_metin(t!(
+                    "VODKA'nın runtime'ları indiriliyor (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…",
+                    "Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
+                ).into())
+            });
+            vodka::runtime_kur(&hedef)?;
+            Ok((hedef, tag, None))
+        })();
+        ana(&z, move |ui| {
+            let d = durum();
+            d.borrow_mut().indiriyor = false;
+            ui.set_kurulum_indiriyor(false);
+            match sonuc {
+                Ok((dir, tag, Some(hazir_aday))) => {
+                    ui.set_kurulum(0);
+                    if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) == Some(dir) && !hazir_aday.zip {
+                        ui.set_bildirim(t!("VODKA {tag} zaten kurulu ve seçili.", "VODKA {tag} is already installed and selected.").into());
+                    } else {
+                        aday_kur(&ui, hazir_aday);
+                    }
+                }
+                Ok((dir, tag, None)) => {
+                    let yeni_p = Paket::ac(&dir);
+                    if let (Some(np), Some(oyun)) = (&yeni_p, &eski_oyun) {
+                        if !np.oyun_var() {
+                            let _ = np.oyun_yaz(oyun);
+                        }
+                    }
+                    if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
+                        let _ = larp::ayar_tasi(&ed, np);
+                    }
+                    let mut dd = d.borrow_mut();
+                    dd.ayar.larp = Some(dir.clone());
+                    dd.ayar.larp_sabit = None;
+                    dd.ayar.yaz();
+                    dd.paket = yeni_p;
+                    dd.tus = tus::oku(&dir);
+                    paket_yaz(&ui, &dd);
+                    ui.set_larp_yeni("".into());
+                    let sonraki = eksik_adim(&dd);
+                    drop(dd);
+                    kurulum_ac(&ui, if sonraki == 0 { 3 } else { sonraki });
+                    ui.set_kurulum_bilgi(t!("VODKA {tag} kuruldu: {}", "VODKA {tag} installed: {}", kisalt(&dir)).into());
+                    ui.set_bildirim(t!(
+                        "VODKA {tag} hazır. Rampa onu kendi başlatıcısı gibi açar; ayarların ve kayıtların taşındı.",
+                        "VODKA {tag} ready. Rampa starts it like its own launcher does; your settings and saves moved over."
+                    ).into());
+                    kontrol_baslat(&ui);
+                }
+                Err(e) => {
+                    ui.set_kurulum_hata(true);
+                    ui.set_kurulum_bilgi(e.into());
+                }
+            }
+        });
+    });
 }
 
 /// larp-dilih (`RicerBoy/DropItLikeItsHot`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
@@ -4107,7 +4253,7 @@ fn mfg_kur(ui: &AppWindow) {
         ui.set_mfg_mesaj_hata(true);
         return;
     }
-    let Some(bin) = dd.paket.as_ref().map(|p| p.dir.join("bin")) else {
+    let Some(bin) = dd.paket.as_ref().map(|p| p.bin()) else {
         kurulum_ac(ui, 1);
         return;
     };
@@ -4221,7 +4367,7 @@ fn helix_kur(ui: &AppWindow) {
         ui.set_helix_mesaj_hata(true);
         return;
     }
-    let Some(bin) = dd.paket.as_ref().map(|p| p.dir.join("bin")) else {
+    let Some(bin) = dd.paket.as_ref().map(|p| p.bin()) else {
         kurulum_ac(ui, 1);
         return;
     };
@@ -4314,7 +4460,7 @@ fn teshis_kopyala(ui: &AppWindow) {
         }
     }
     if let Some(p) = dd.paket.as_ref() {
-        let bin = p.dir.join("bin");
+        let bin = p.bin();
         if yama::durum(&bin).kurulu {
             modlar_aktif.push("Türkçe Yama".into());
         }
@@ -4425,15 +4571,30 @@ fn eski_kurulum_yenile(ui: &AppWindow, ac_pencere: bool) {
 
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
-    let Some((dir, loglar, ortam, ayar_dosyasi)) = d.borrow().paket.as_ref().map(|p| {
+    let Some((dir, loglar, ortam, ayar_dosyasi, vodka)) = d.borrow().paket.as_ref().map(|p| {
         let o = vec![("LARP_DATA_DIR", p.data_dir()), ("LARP_CACHE_DIR", p.cache_dir())];
-        (p.dir.clone(), p.log_dir(), o, p.ayar_dosyasi())
+        (p.dir.clone(), p.log_dir(), o, p.ayar_dosyasi(), p.vodka())
     }) else { return };
     let basla = std::time::SystemTime::now();
     ui.set_paket_hazirlaniyor(true);
     ui.set_paket_mesaj("".into());
     let z = ui.as_weak();
     std::thread::spawn(move || {
+        // VODKA'da zip-logs yok ve klasörüne Rampa dosyası konmaz: paketi Rampa yapar
+        if vodka {
+            let sonuc = bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi);
+            ana(&z, move |ui| {
+                ui.set_paket_hazirlaniyor(false);
+                match sonuc {
+                    Ok(z) => {
+                        ui.set_paket_mesaj(t!("Hazır: {}. Klasörü açtım.", "Ready: {}. Opened the folder.", z.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).into());
+                        let _ = Command::new("explorer").arg(format!("/select,{}", z.display())).spawn();
+                    }
+                    Err(e) => ui.set_paket_mesaj(t!("Hata paketi yapılamadı: {e}", "Couldn't make the bug report: {e}").into()),
+                }
+            });
+            return;
+        }
         // Gimzzy logları %APPDATA%'da: larp zip-logs paketin logs'una bakar, önce oraya kopyalanır
         if loglar != dir.join("logs") {
             let _ = std::fs::create_dir_all(dir.join("logs"));
@@ -5082,7 +5243,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let dd = d.borrow();
         let Some(p) = dd.paket.as_ref() else { return };
         let kod = grafik::ayar_kodu_olustur(&p.ayar_dosyasi(), dd.ayar.series_x, &dd.ayar.ek);
-        match bakim::panoya_kopyala(&kod) {
+        // ters tırnak içinde: Discord kod bloğu olarak gösterir, hiçbir karakteri biçimlendirmeye çevirmez
+        match bakim::panoya_kopyala(&format!("`{kod}`")) {
             Ok(()) => {
                 ui.set_grafik_mesaj_hata(false);
                 ui.set_grafik_mesaj(t!("Ayar kodu panoya kopyalandı: Discord'da paylaşınca başkası Yapıştır ile uygulayabilir.",
@@ -5308,8 +5470,8 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         }
         let Some(p) = &dd.paket else { return };
-        mfg::yerlesik_kapat(&p.dir.join("bin"));
-        match mfg::kaldir(&p.dir.join("bin")) {
+        mfg::yerlesik_kapat(&p.bin());
+        match mfg::kaldir(&p.bin()) {
             Ok(()) => {
                 // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: uyumlu hale getir
                 let dosya = p.ayar_dosyasi();
@@ -5368,7 +5530,7 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         }
         let Some(p) = &dd.paket else { return };
-        match helix::kaldir(&p.dir.join("bin")) {
+        match helix::kaldir(&p.bin()) {
             Ok(()) => {
                 // RTX 20/30'da DLSS kare üretimi modsuz çalışmaz: kartına uygun hale getir
                 let dosya = p.ayar_dosyasi();
@@ -5944,7 +6106,7 @@ fn yama_yenile(ui: &AppWindow, d: &Durum) {
         ui.set_yama_ozet(t!("Türkçe yama yok", "No Turkish patch").into());
         return;
     };
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     if !p.gimzzy() && !larp_acik() {
         yama::mods_a_tasi(&bin);
     }
@@ -6071,7 +6233,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                 ui.set_yama_mesaj(t!("{} sürümünde {} yok.", "Release {} has no {}.", surum.tag_name, yama::VARLIK).into());
                 return;
             };
-            let bin = p.dir.join("bin");
+            let bin = p.bin();
             let mods_modu = !p.gimzzy();
             let iptal = dd.yama_iptal.clone();
             iptal.store(false, Ordering::Relaxed);
@@ -6144,7 +6306,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             }
             let dd = d.borrow();
             let Some(p) = &dd.paket else { return };
-            match yama::kaldir(&p.dir.join("bin")) {
+            match yama::kaldir(&p.bin()) {
                 Ok(not) => {
                     ui.set_yama_mesaj_hata(false);
                     ui.set_yama_mesaj(not.unwrap_or_else(|| t!("Yama kaldırıldı. Oyun İngilizce açılır.", "Patch removed. The game starts in English.")).into());
@@ -6164,7 +6326,7 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             let ui = z.unwrap();
             let dd = d.borrow();
             let Some(p) = &dd.paket else { return };
-            let ini = yama::aktif_tr_yama_dir(&p.dir.join("bin")).join("tr_yama.ini");
+            let ini = yama::aktif_tr_yama_dir(&p.bin()).join("tr_yama.ini");
             if let Err(e) = yama::ini_yaz(&ini, k.as_str(), if v { "1" } else { "0" }) {
                 ui.set_yama_mesaj_hata(true);
                 ui.set_yama_mesaj(t!("Ayar yazılamadı: {e}", "Could not save the setting: {e}").into());

@@ -359,6 +359,11 @@ msgstr "The open world wasn't reached: fps is measured only in the world (menus 
 msgid "Açılan zip'te larp yok."
 msgstr "No larp in the unpacked zip."
 
+#. EN: The unpacked zip has no vodka.exe or shader-replace.
+#. ceviri: yok
+msgid "Açılan zip'te vodka.exe ya da shader-replace yok."
+msgstr "The unpacked zip has no vodka.exe or shader-replace."
+
 #. EN: On: larp's own unlocker, frame generation DLSS 3x. In game, pick 2x-6x in F10 → Frame generation.
 #. ceviri: yok
 msgid "Açıldı: larp'ın kendi kilit açıcısı, kare üretimi DLSS 3x. Oyunda F10 → Kare üretimi'nden 2x-6x seç."
@@ -3244,6 +3249,16 @@ msgstr "Official · AMD Radeon"
 msgid "Resmi · RTX/GTX"
 msgstr "Official · RTX/GTX"
 
+#. EN: Could not start the runtime downloader: {e}
+#. ceviri: yok
+msgid "Runtime indirici açılamadı: {e}"
+msgstr "Could not start the runtime downloader: {e}"
+
+#. EN: Runtimes downloaded but D3D12\\D3D12Core.dll is missing.
+#. ceviri: yok
+msgid "Runtime indirildi ama D3D12\\D3D12Core.dll yok."
+msgstr "Runtimes downloaded but D3D12\\D3D12Core.dll is missing."
+
 #. EN: Download SAS-CNF
 #. ceviri: yok
 msgid "SAS-CNF indir"
@@ -3669,6 +3684,11 @@ msgstr "One click · DualSense + DLSS/memory fix"
 msgid "Tek tık · Telefon YT/TikTok"
 msgstr "One click · Phone YT/TikTok"
 
+#. EN: One click · speed-focused CNF fork
+#. ceviri: yok
+msgid "Tek tık · hız odaklı CNF çatalı"
+msgstr "One click · speed-focused CNF fork"
+
 #. EN: One click · latest version
 #. ceviri: yok
 msgid "Tek tık · son sürüm iner"
@@ -3893,6 +3913,56 @@ msgstr "Go to Turkish"
 #. ceviri: yok
 msgid "UYGULANIYOR…"
 msgstr "APPLYING…"
+
+#. EN: Download VODKA
+#. ceviri: yok
+msgid "VODKA indir"
+msgstr "Download VODKA"
+
+#. EN: scripts\\get-runtimes.ps1 is missing in the VODKA folder: extract the whole zip or install runtimes from the VODKA launcher.
+#. ceviri: yok
+msgid "VODKA klasöründe scripts\\get-runtimes.ps1 yok: zip'in tamamını aç ya da VODKA'nın başlatıcısından runtime'ları kur."
+msgstr "scripts\\get-runtimes.ps1 is missing in the VODKA folder: extract the whole zip or install runtimes from the VODKA launcher."
+
+#. EN: Could not download the VODKA runtimes: {son}
+#. ceviri: yok
+msgid "VODKA runtime'ları indirilemedi: {son}"
+msgstr "Could not download the VODKA runtimes: {son}"
+
+#. EN: Checking VODKA release…
+#. ceviri: yok
+msgid "VODKA sürümü kontrol ediliyor…"
+msgstr "Checking VODKA release…"
+
+#. EN: No vodka-win64.zip in the VODKA release.
+#. ceviri: yok
+msgid "VODKA sürümünde vodka-win64.zip bulunamadı."
+msgstr "No vodka-win64.zip in the VODKA release."
+
+#. EN: VODKA {tag} ready. Rampa starts it like its own launcher does; your settings and saves moved over.
+#. ceviri: yok
+msgid "VODKA {tag} hazır. Rampa onu kendi başlatıcısı gibi açar; ayarların ve kayıtların taşındı."
+msgstr "VODKA {tag} ready. Rampa starts it like its own launcher does; your settings and saves moved over."
+
+#. EN: Downloading VODKA {tag} · {} / {} · {:.0}%
+#. ceviri: yok
+msgid "VODKA {tag} indiriliyor · {} / {} · %{:.0}"
+msgstr "Downloading VODKA {tag} · {} / {} · {:.0}%"
+
+#. EN: VODKA {tag} installed: {}
+#. ceviri: yok
+msgid "VODKA {tag} kuruldu: {}"
+msgstr "VODKA {tag} installed: {}"
+
+#. EN: VODKA {tag} is already installed and selected.
+#. ceviri: yok
+msgid "VODKA {tag} zaten kurulu ve seçili."
+msgstr "VODKA {tag} is already installed and selected."
+
+#. EN: Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…
+#. ceviri: yok
+msgid "VODKA'nın runtime'ları indiriliyor (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
+msgstr "Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
 
 #. EN: VRAM warning: these settings need about {} GB on your {:.0} GB card (over 90%). If it stutters, switch to Series S, lower resolution, or 1 level down textures.
 #. ceviri: yok
@@ -4744,6 +4814,11 @@ msgstr "larp-dilih {tag} installed: {}"
 msgid "larp-dilih {tag} zaten kurulu ve seçili."
 msgstr "larp-dilih {tag} is already installed and selected."
 
+#. EN: XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher).
+#. ceviri: yok
+msgid "larp-dilih'te XeSS MFG oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'in kendi MFG Unlocker'ını (dilih başlatıcısı) kullan."
+msgstr "XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher)."
+
 #. EN: Could not start larp.exe: {e}
 #. ceviri: yok
 msgid "larp.exe açılamadı: {e}"
@@ -4933,6 +5008,11 @@ msgstr "mismatch found"
 #. ceviri: yok
 msgid "vcruntime140.dll eksik"
 msgstr "vcruntime140.dll missing"
+
+#. EN: Could not start vodka.exe: {e}
+#. ceviri: yok
+msgid "vodka.exe açılamadı: {e}"
+msgstr "Could not start vodka.exe: {e}"
 
 #. EN: Could not delete winmm.dll (is the game running?): {e}
 #. ceviri: yok

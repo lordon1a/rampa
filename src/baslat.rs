@@ -170,7 +170,7 @@ pub fn dis_mfg_dll(bin: &Path) -> bool {
 }
 
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let yol = |q: PathBuf| q.display().to_string();
     // TrueKeys aktifse host kendi klavye simgelerini çizmez (çift simge olmasın); TrueKeys Xbox yuvalarına çizer.
     let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
@@ -245,7 +245,7 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
 /// gerektirdikleri. Resmi larp'ın dalları (LARP_MOUSE_CAMERA, LARP_DS_TRIGGERS, Streamline'a zorlama) dilih'te
 /// yok ya da dilih'in kendi ayarını ezerdi: verilmez.
 fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool) -> Vec<(String, String)> {
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let ini = crate::dilih::baslatici_ayar();
     let mut v = crate::dilih::baslatici_ortami(&ini);
     let koy = |v: &mut Vec<(String, String)>, k: &str, d: String| {
@@ -306,7 +306,7 @@ fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool
 /// kilitlenmez), `LARP_KEY_ICONS` `keyboard|playstation|off` alır, shader işçisi `LARP_PIPELINE_THREADS`,
 /// Intel Core Ultra işlemcide varsayılan kayıt işçisi 5 olur.
 fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)>) -> Vec<(String, String)> {
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let oz = exe_ozellik(&bin.join("larp.exe"));
     let v4 = p.gimzzy_v4();
     v.retain(|(k, _)| k != "LARP_TRAINER" && k != "LARP_DS_TRIGGERS" && k != "LARP_PROMPTS" && k != "LARP_PIPELINE_WAIT_MS");
@@ -506,7 +506,7 @@ fn xinput_dll_yerlestir_veya_sil(bin: &Path, gerekli: bool) {
 /// Dönen değer: klavye tuş simgesi kancası açılmalı mı (`RAMPA_TUSLAR=1|0`).
 #[cfg(windows)]
 pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     let mods = p.dir.join("mods");
     let truekeys = p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let tus_gerekli = !truekeys && klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
@@ -515,6 +515,12 @@ pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
     // "adamın buildine dokunmuyoruz"). Bizimki önceden konduysa silinir, yabancıya dokunulmaz
     if p.dilih() {
         xinput_dll_yerlestir_veya_sil(&bin, false);
+        return false;
+    }
+    // VODKA: tuş simgelerini kendisi çizer (klavye/PS/Xbox canlı), mod yükleyicisi yok. Rampa'nın DLL'i yalnız oyuncu
+    // Modlar'dan yükleyici isteyen bir mod kurduysa konur (VISE eklentileri, mods\ DLL'leri); değilse silinir
+    if p.vodka() {
+        xinput_dll_yerlestir_veya_sil(&bin, mod_gerekli);
         return false;
     }
     xinput_dll_yerlestir_veya_sil(&bin, tus_gerekli || mod_gerekli);
@@ -531,7 +537,7 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, _s: &Secenekler) {
     if !p.gimzzy_tabani() {
         return;
     }
-    let oz = exe_ozellik(&p.dir.join("bin").join("larp.exe"));
+    let oz = exe_ozellik(&p.bin().join("larp.exe"));
     let truekeys = !a.kol && p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let Some(istenen) = (if truekeys { Some("off") } else { gimzzy_simge_degeri(&oz, a) }) else { return };
     let dosya = p.ayar_dosyasi();
@@ -554,7 +560,7 @@ fn gimzzy_tus_simgesi(p: &Paket, a: &Ayar, _s: &Secenekler) {
 /// Gimzzy MFG'li paket: modun menü tuşu F7 (larp'ın kendisi de F7 der; eski Rampa F24 yazıyordu, mod onu
 /// "0x87 tuşuna basın" diye gösteriyordu), ilk açılışta menü kendiliğinden açılmaz.
 pub fn gimzzy_mfg_menu(p: &Paket) -> std::io::Result<()> {
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     if !p.gimzzy() || !crate::mfg::dll_yolu(&bin).is_file() {
         return Ok(());
     }
@@ -624,7 +630,58 @@ impl Oyun {
     }
 }
 
+/// VODKA'yı kendi başlatıcısı gibi açar (bkz. vodka.rs). Direct3D 12 runtime'ı yoksa önce VODKA'nın kendi
+/// indiricisi çalışır (başlatıcının "Install runtimes"ı ile aynı dosyalar).
+fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
+    let Some(oyun) = p.oyun_dir() else {
+        return Err(t!("Oyun klasörü seçilmemiş.", "The game folder isn't set."));
+    };
+    if !p.oyun_var() {
+        return Err(t!("Oyun klasöründe game_scarlett_master.exe yok.", "There's no game_scarlett_master.exe in the game folder."));
+    }
+    if !crate::vodka::d3d12_var(&p.dir) {
+        crate::vodka::runtime_kur(&p.dir)?;
+    }
+    if crate::modlar::truekeys_aktif(&oyun) {
+        crate::modlar::truekeys_ini_hazirla(&oyun);
+    }
+    crate::secenek::kart_uygula(a, &p.larp_exe());
+    let cfg = crate::vodka::ayar(&p.dir);
+    let args = crate::vodka::argumanlar(&oyun, &cfg, a.series_x, a.intro);
+    let mut rampa = crate::secenek::ortam(a);
+    // Rampa'nın otomatik derleyici sayısı yalnız açıkça seçildiyse (VODKA başlatıcısı vermez)
+    if a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
+        rampa.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
+    }
+    let ortam = crate::vodka::ortam(&p.dir, rampa);
+    let tus_etkin = tus_simgesi_dll_hazirla(p, &ortam);
+    let logs = p.log_dir();
+    for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
+        let _ = fs::create_dir_all(d);
+    }
+    let cikti = fs::File::create(logs.join("play.log")).map_err(|e| t!("Log yazılamadı: {e}", "Could not write the log: {e}"))?;
+    let hata = fs::File::create(logs.join("play.log.err")).map_err(|e| t!("Log yazılamadı: {e}", "Could not write the log: {e}"))?;
+    let mut c = Command::new(p.larp_exe());
+    c.args(&args).current_dir(&p.dir).stdin(Stdio::null()).stdout(cikti).stderr(hata);
+    // başlatıcı gibi: dışarıdan gelen LARP_* silinir, sonra başlatıcının ve Rampa'nın değişkenleri
+    for (k, _) in std::env::vars_os() {
+        if k.to_string_lossy().to_ascii_uppercase().starts_with("LARP_") {
+            c.env_remove(&k);
+        }
+    }
+    c.envs(ortam);
+    c.env("RAMPA_TUSLAR", if tus_etkin { "1" } else { "0" });
+    c.env("RAMPA_MODS_DIR", p.dir.join("mods"));
+    #[cfg(windows)]
+    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    let cocuk = c.spawn().map_err(|e| t!("vodka.exe açılamadı: {e}", "Could not start vodka.exe: {e}"))?;
+    Ok(Oyun { cocuk, log_dir: Some(logs) })
+}
+
 pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
+    if p.vodka() {
+        return vodka(p, a);
+    }
     let s = secenekler(&p.dir);
     let Some(args) = larp_argumanlar(p, a, &s) else {
         return Err(t!("Oyun klasörü seçilmemiş.", "The game folder isn't set."));
@@ -634,9 +691,15 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
+    // larp-dilih + XeSS MFG = oyundan atıyor (Discord 09.12): açıksa önce kapatılır
+    if p.dilih() {
+        if let Some(h) = crate::modlar::hedef_bul(Some(p), a) {
+            crate::modlar::dilih_xemfg_kapat(&h);
+        }
+    }
     if !p.gimzzy() {
         // Resmi larp: eski Rampa'nın XeMFG için yazdığı F7 (larp'ın birinci şahıs tuşu) → End
-        crate::modlar::xemfg_menu_tusu_duzelt(&p.dir.join("bin"));
+        crate::modlar::xemfg_menu_tusu_duzelt(&p.bin());
     }
     if let Some(oyun_dir) = p.oyun_dir() {
         if crate::modlar::truekeys_aktif(&oyun_dir) {

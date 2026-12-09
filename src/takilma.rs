@@ -51,7 +51,7 @@ const SISTEM: &[&str] = &[
     "system", "registry", "memory compression", "svchost.exe", "dwm.exe", "csrss.exe", "lsass.exe", "smss.exe",
     "wininit.exe", "services.exe", "winlogon.exe", "explorer.exe", "msmpeng.exe", "audiodg.exe", "fontdrvhost.exe",
     "sihost.exe", "ctfmon.exe", "searchhost.exe", "startmenuexperiencehost.exe", "runtimebroker.exe",
-    "shellexperiencehost.exe", "textinputhost.exe", "rampa.exe", "larp.exe", "game_scarlett_master.exe",
+    "shellexperiencehost.exe", "textinputhost.exe", "rampa.exe", "larp.exe", "vodka.exe", "game_scarlett_master.exe",
     "nvcontainer.exe", "nvdisplay.container.exe", "system idle process", "secure system", "vmmem", "vmmemwsl",
 ];
 

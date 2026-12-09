@@ -289,7 +289,7 @@ pub fn eski_kurulum_sil(yol: &Path, aktif: Option<&Path>) -> Result<u64, String>
         fs::remove_file(yol).map_err(|e| t!("Silinemedi: {e}", "Could not delete: {e}"))?;
         return Ok(boyut);
     }
-    if !yol.is_dir() || !yol.join("bin").join("larp.exe").is_file() {
+    if !yol.is_dir() || !(yol.join("bin").join("larp.exe").is_file() || crate::vodka::klasoru(yol)) {
         return Err(t!(
             "Bu klasör geçerli bir eski larp paketi değil.",
             "That folder is not a valid old larp package."

@@ -1284,13 +1284,14 @@ export component AppWindow inherits Window {
                 { ad: "Gimzzy (NVIDIA)", alt: @tr("NVIDIA · .zip seç"), renk: #9fd4ff },
                 { ad: "SAS-CNF (AMD/NV)", alt: @tr("Tek tık · Telefon YT/TikTok"), renk: #52f2b8 },
                 { ad: "larp-dilih (NVIDIA)", alt: @tr("Tek tık · DualSense + DLSS/bellek fix"), renk: #b88cff },
+                { ad: "VODKA (NVIDIA)", alt: @tr("Tek tık · hız odaklı CNF çatalı"), renk: #ffd25e },
             ]: Rectangle {
                 property <bool> secili: kurulum-fork == i;
                 property <int> sutun: Math.mod(i, 2);
                 property <int> satir: Math.floor(i / 2);
-                x: i == 4 ? 0px : sutun * ((parent.width - 8px) / 2 + 8px);
+                x: sutun * ((parent.width - 8px) / 2 + 8px);
                 y: satir * 60px;
-                width: i == 4 ? parent.width : (parent.width - 8px) / 2;
+                width: (parent.width - 8px) / 2;
                 height: 52px;
                 border-radius: 12px;
                 background: secili ? fk.renk.with-alpha(0.18) : fta.has-hover ? #ffffff10 : #ffffff06;
@@ -1328,7 +1329,7 @@ export component AppWindow inherits Window {
                 drop-shadow-blur: kta2.has-hover ? 26px : 16px; drop-shadow-offset-y: 8px; drop-shadow-color: #ff2d7590;
                 animate drop-shadow-blur { duration: 200ms; }
                 bt := Text { text: kurulum == 3 ? @tr("OYNA")
-                        : kurulum == 1 ? (kurulum-fork == 4 ? @tr("larp-dilih indir") : kurulum-fork == 3 ? @tr("SAS-CNF indir") : kurulum-fork == 2 ? @tr("Gimzzy .zip seç") : kurulum-fork == 1 ? @tr("larp-amd indir") : @tr("larp'ı indir"))
+                        : kurulum == 1 ? (kurulum-fork == 5 ? @tr("VODKA indir") : kurulum-fork == 4 ? @tr("larp-dilih indir") : kurulum-fork == 3 ? @tr("SAS-CNF indir") : kurulum-fork == 2 ? @tr("Gimzzy .zip seç") : kurulum-fork == 1 ? @tr("larp-amd indir") : @tr("larp'ı indir"))
                         : @tr("Klasörü seç"); color: white; font-size: kurulum == 3 ? 17px : 15px;
                     font-weight: 700; letter-spacing: kurulum == 3 ? 2.5px : 0.3px; font-family: kurulum == 3 ? T.sayi : "Segoe UI"; }
                 opacity: kurulum-indiriyor ? 0.4 : 1;
@@ -1457,12 +1458,13 @@ export component AppWindow inherits Window {
                 { ad: "Gimzzy (NVIDIA)", alt: @tr("NVIDIA · .zip seç"), renk: #9fd4ff },
                 { ad: "SAS-CNF (AMD/NV)", alt: @tr("Tek tık · Telefon YT/TikTok"), renk: #52f2b8 },
                 { ad: "larp-dilih (NVIDIA)", alt: @tr("Tek tık · DualSense + DLSS/bellek fix"), renk: #b88cff },
+                { ad: "VODKA (NVIDIA)", alt: @tr("Tek tık · hız odaklı CNF çatalı"), renk: #ffd25e },
             ]: Rectangle {
                 property <int> sutun: Math.mod(i, 2);
                 property <int> satir: Math.floor(i / 2);
-                x: i == 4 ? 0px : sutun * ((parent.width - 8px) / 2 + 8px);
+                x: sutun * ((parent.width - 8px) / 2 + 8px);
                 y: satir * 64px;
-                width: i == 4 ? parent.width : (parent.width - 8px) / 2;
+                width: (parent.width - 8px) / 2;
                 height: 56px;
                 border-radius: 14px;
                 background: fka.has-hover ? fk.renk.with-alpha(0.20) : fk.renk.with-alpha(0.08);

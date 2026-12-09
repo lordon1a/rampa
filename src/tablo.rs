@@ -162,6 +162,11 @@ pub const GIMZZY_TUM: &[Tanim] = &[
     a!("picture", "vehicle_camera", "Driving camera", "default, on, auto, off", "Araç kamerası", "auto: fareyi bırakınca 1,5 sn sonra ortalar; off: hiç ortalamaz.", 7),
     a!("picture", "rt_fast_trace", "RT structures built for tracing", ACIK, "Hızlı ışın izleme yapısı", "Kurulumu biraz yavaş, çizimi daha hızlı ışın izleme (sonraki açılışta).", 2),
     a!("picture", "rt_struct_cache", "Reuse ray-tracing structures", ACIK, "Işın izleme yapısını yeniden kullan", "Tekrar yüklenen ışın izleme yapılarını önbellekten kullanır.", 2),
+    // VODKA (skuza-oss/vodka): deneysel ekran efekti anahtarları; shader'lar bir kez yeniden çevrilir (sonraki açılışta)
+    a!("picture", "depth_of_field", "Depth of field", ACIK, "Alan derinliği", "Kapalı: alan derinliği bulanıklığı yok, her şey net (deneysel, sonraki açılışta).", 0),
+    a!("picture", "vignette", "Vignette", ACIK, "Kenar karartması", "Kapalı: görüntünün köşeleri karartılmaz (deneysel, sonraki açılışta).", 0),
+    a!("picture", "dark_edges", "Dark screen edges", ACIK, "Ekran kenarı karartması", "Kapalı: üst, alt ve yan kenarlar karartılmaz. Kare kare bloklar görürsen geri aç (deneysel).", 0),
+    a!("picture", "heat_haze", "Heat haze", ACIK, "Sıcak hava titremesi", "Kapalı: sıcak hava dalgalanması olmaz, gökyüzü ve atmosfer aynı kalır (deneysel, sonraki açılışta).", 0),
 ];
 
 pub fn bul(anahtar: &str) -> Option<&'static Tanim> {

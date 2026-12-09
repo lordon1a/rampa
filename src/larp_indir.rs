@@ -231,6 +231,45 @@ pub fn dilih_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
     adaylar.into_iter().next().map(|(s, v)| (s.tag_name.clone(), v.clone()))
 }
 
+/// VODKA (`skuza-oss/vodka`) en yeni sürümün `vodka-win64.zip` varlığı.
+pub fn vodka_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
+    let mut adaylar: Vec<(&Surum, &Varlik)> = surumler
+        .iter()
+        .filter(|s| !s.draft)
+        .filter_map(|s| {
+            s.assets
+                .iter()
+                .find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && n.contains("vodka") && n.contains("win64")
+                })
+                .map(|v| (s, v))
+        })
+        .collect();
+    adaylar.sort_by(|a, b| {
+        let ka = (crate::indir::surum_sayi(&a.0.tag_name), !a.0.prerelease);
+        let kb = (crate::indir::surum_sayi(&b.0.tag_name), !b.0.prerelease);
+        kb.cmp(&ka)
+    });
+    adaylar.into_iter().next().map(|(s, v)| (s.tag_name.clone(), v.clone()))
+}
+
+/// Bilgisayarda en yeni (ya da daha yeni) VODKA zaten varsa indirmeden ona geçilir.
+pub fn vodka_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
+    let uygun = |a: &crate::bul::Aday| a.surum.starts_with("VODKA") && !crate::indir::yeni_mi(son, a.surum.trim_start_matches("VODKA").trim());
+    adaylar.iter().position(|a| !a.zip && uygun(a)).or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
+}
+
+/// VODKA zip'ini `hedef`e açar (zip'in kökü klasörün kökü olur; Rampa etiketi yazılmaz, sürüm CHANGELOG.md'den).
+pub fn vodka_ac(zip_yol: &Path, hedef: &Path) -> Result<usize, String> {
+    let n = sas_ac(zip_yol, hedef, "")?;
+    let _ = fs::remove_file(hedef.join(".rampa-sas-surum"));
+    if !crate::vodka::klasoru(hedef) {
+        return Err(t!("Açılan zip'te vodka.exe ya da shader-replace yok.", "The unpacked zip has no vodka.exe or shader-replace."));
+    }
+    Ok(n)
+}
+
 /// Bilgisayarda zaten en yeni (veya daha yeni) larp-dilih paketi varsa indirmeden ona geç.
 pub fn dilih_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
     let uygun = |a: &crate::bul::Aday| {

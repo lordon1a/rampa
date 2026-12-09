@@ -24,7 +24,8 @@ fn diskler() -> Vec<PathBuf> {
 }
 
 fn larp_zamani(d: &Path) -> std::time::SystemTime {
-    fs::metadata(d.join("bin").join("larp.exe")).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH)
+    let exe = crate::larp::Paket::ac(d).map_or_else(|| d.join("bin").join("larp.exe"), |p| p.larp_exe());
+    fs::metadata(exe).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH)
 }
 
 /// Bilgisayardaki larp paketleri; en yeni larp.exe'li olan.
@@ -44,7 +45,12 @@ pub fn larp_zip_mi(zip: &Path) -> bool {
     let Ok(f) = fs::File::open(zip) else { return false };
     let Ok(z) = zip::ZipArchive::new(f) else { return false };
     let adlar: Vec<String> = z.file_names().map(|n| n.replace('\\', "/").to_ascii_lowercase()).collect();
-    adlar.iter().any(|n| {
+    // VODKA: kökte (ya da tek klasör içinde) vodka.exe + shader-replace\
+    let vodka = adlar.iter().any(|n| {
+        n.ends_with("vodka.exe") && n.matches('/').count() <= 1
+            && adlar.iter().any(|m| m.starts_with(&format!("{}shader-replace/", &n[..n.len() - "vodka.exe".len()])))
+    });
+    vodka || adlar.iter().any(|n| {
         n.ends_with("bin/larp.exe")
             && n.matches('/').count() <= 3
             && adlar.contains(&format!("{}launch.ps1", &n[..n.len() - "larp.exe".len()]))
@@ -127,6 +133,15 @@ fn zip_surumu(zip: &Path) -> String {
         if let Some(l) = ilk_satir(&mut z, "copyright-gimzzy.txt").and_then(|_| ilk_satir(&mut z, "changes.txt")) {
             let i = l.find("larp ")? + 5;
             return l[i..].split_whitespace().next().map(|v| format!("Gimzzy {v}"));
+        }
+        if adlar.iter().any(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("vodka.exe")) {
+            let ad = adlar.iter().find(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("changelog.md") && n.matches(['/', '\\']).count() <= 1)?.clone();
+            let mut m = String::new();
+            z.by_name(&ad).ok()?.take(8192).read_to_string(&mut m).ok()?;
+            return Some(match crate::vodka::changelog_surum(&m) {
+                Some(v) => format!("VODKA {v}"),
+                None => "VODKA".into(),
+            });
         }
         if adlar.iter().any(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("sas-launcher.exe")) {
             let ad = zip.file_stem().and_then(|s| s.to_str()).unwrap_or("");

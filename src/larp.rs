@@ -42,14 +42,32 @@ pub fn sas_ad_surum(metin: &str) -> Option<String> {
 }
 
 impl Paket {
-    /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı.
+    /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı. VODKA: kökte vodka.exe + shader-replace\.
     pub fn ac(dir: &Path) -> Option<Paket> {
         let bin = dir.join("bin");
-        (pe_mi(&bin.join("larp.exe")) && bin.join("launch.ps1").is_file()).then(|| Paket { dir: dir.to_path_buf() })
+        ((pe_mi(&bin.join("larp.exe")) && bin.join("launch.ps1").is_file()) || crate::vodka::klasoru(dir))
+            .then(|| Paket { dir: dir.to_path_buf() })
+    }
+
+    /// VODKA (`skuza-oss/vodka`): bin\ yok, vodka.exe kökte; ortam ve yollar başlatıcısındaki gibi (bkz. vodka.rs).
+    pub fn vodka(&self) -> bool {
+        crate::vodka::klasoru(&self.dir)
+    }
+
+    /// Port exe'sinin, runtime'larının ve mod yükleyicilerinin klasörü: larp paketlerinde bin\, VODKA'da kök.
+    pub fn bin(&self) -> PathBuf {
+        if self.vodka() {
+            self.dir.clone()
+        } else {
+            self.dir.join("bin")
+        }
     }
 
     /// BUILD.txt ilk satırı: "larp v1.1.6 [Windows NVIDIA / Stable] - main c048b3a - ..." -> "v1.1.6"
     pub fn surum(&self) -> String {
+        if self.vodka() {
+            return crate::vodka::surum(&self.dir);
+        }
         if self.dilih() {
             if let Ok(m) = fs::read_to_string(self.dir.join(".rampa-dilih-surum")) {
                 let s = m.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim();
@@ -119,6 +137,9 @@ impl Paket {
     }
 
     pub fn oyun_dir(&self) -> Option<PathBuf> {
+        if self.vodka() {
+            return crate::vodka::oyun_dir(&self.dir);
+        }
         let s = fs::read_to_string(self.dir.join("game-dir.txt")).ok()?;
         // configure.ps1 (PowerShell 5.1 Set-Content -Encoding utf8) dosyanın başına BOM koyar
         let s = s.trim_start_matches('\u{feff}').lines().next()?.trim();
@@ -127,6 +148,9 @@ impl Paket {
 
     /// configure.cmd'nin yaptığını yapar: oyun klasörünü game-dir.txt'ye yazar (BOM'suz; launch.ps1 ikisini de okur).
     pub fn oyun_yaz(&self, oyun: &Path) -> std::io::Result<()> {
+        if self.vodka() {
+            return crate::vodka::oyun_yaz(&self.dir, oyun);
+        }
         fs::write(self.dir.join("game-dir.txt"), format!("{}\r\n", oyun.display()))
     }
 
@@ -182,7 +206,7 @@ impl Paket {
         if v.split('.').next().and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n >= 4) {
             return true;
         }
-        fs::read_to_string(self.dir.join("bin").join("launch.ps1"))
+        fs::read_to_string(self.bin().join("launch.ps1"))
             .map_or(false, |m| m.contains("ExitCode -eq 199") || m.contains("Core\\(TM\\) Ultra"))
     }
 
@@ -203,6 +227,9 @@ impl Paket {
     /// Kayıtlar ve ayarlar (LARP_DATA_DIR). larp-dilih: başlatıcısında Folders'tan başka klasör seçildiyse o
     /// (`launcher.ini` `data_dir`, bütün dilih sürümlerinde ortak; klasör yoksa paketin data\'sı, dilih gibi).
     pub fn data_dir(&self) -> PathBuf {
+        if self.vodka() {
+            return crate::vodka::data_dir(&self.dir);
+        }
         if self.dilih() {
             if let Some(d) = crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "data_dir") {
                 return d;
@@ -213,11 +240,17 @@ impl Paket {
 
     /// play.log ve zip-logs çıktısı.
     pub fn log_dir(&self) -> PathBuf {
+        if self.vodka() {
+            return crate::vodka::log_dir(&self.dir);
+        }
         self.ev_alti("logs")
     }
 
     /// Shader önbelleği (LARP_CACHE_DIR). Gimzzy: cache-dir.txt ('default' = paketin cache\'i).
     pub fn cache_dir(&self) -> PathBuf {
+        if self.vodka() {
+            return crate::vodka::cache_dir(&self.dir);
+        }
         let yerel = self.dir.join("cache");
         if self.dilih() {
             // dilih başlatıcısının Folders → cache_dir'i (Rampa'nın ön derlemesi ve oyun aynı önbelleği kullansın)
@@ -264,7 +297,11 @@ impl Paket {
     }
 
     pub fn larp_exe(&self) -> PathBuf {
-        self.dir.join("bin").join("larp.exe")
+        if self.vodka() {
+            self.dir.join(crate::vodka::EXE)
+        } else {
+            self.bin().join("larp.exe")
+        }
     }
 
     /// NVIDIA shader heap:
@@ -274,6 +311,14 @@ impl Paket {
         // larp-dilih: alt komut `nvprofile` (tiresiz; `nv-profile` dilih'te yok, hata verip "ayarsız" gösteriyordu).
         // Yöneticisiz çalışınca yalnız bakar: 0 = ayarlı, 2 = yazmak için yönetici gerekir (ayarsız), 3 = NVIDIA değil.
         // dilih'in kendi başlatıcısı da önce böyle çalıştırır (MainForm.NvprofileAsking).
+        if self.vodka() {
+            let mut c = Command::new(self.larp_exe());
+            c.arg("nvprofile").current_dir(&self.dir);
+            #[cfg(windows)]
+            c.creation_flags(CREATE_NO_WINDOW);
+            let o = c.output().ok()?;
+            return matches!(o.status.code(), Some(0) | Some(3)).then(|| t!("ayarlı", "set"));
+        }
         if self.dilih() {
             let mut c = Command::new(self.larp_exe());
             c.arg("nvprofile").current_dir(&self.dir);
@@ -290,7 +335,7 @@ impl Paket {
                 None => t!("ayarlı", "set"),
             });
         }
-        let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
+        let ps1 = self.bin().join("nvidia-profile.ps1");
         if ps1.is_file() {
             let mut c = Command::new("powershell");
             c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
@@ -318,8 +363,8 @@ impl Paket {
     /// NVIDIA shader heap'i 1024 MB yapar (Windows UAC yönetici izni sorar).
     /// Gimzzy'de `bin\nvidia-profile.ps1`, resmi larp'ta `larp.exe nv-profile --mb 1024` çalıştırır.
     pub fn shader_heap_ayarla(&self) {
-        let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
-        let cmd = if self.dilih() {
+        let ps1 = self.bin().join("nvidia-profile.ps1");
+        let cmd = if self.dilih() || self.vodka() {
             // dilih'in kendisi boyutu seçer (12 GB+ kartta 2048, altında 1024 MiB; elle büyütülmüşse korur)
             let exe = self.larp_exe().display().to_string().replace('\'', "''");
             format!("Start-Process -FilePath '{exe}' -ArgumentList 'nvprofile' -Verb RunAs -Wait -WindowStyle Hidden")
@@ -394,12 +439,12 @@ pub fn eklenti_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
     if eski.dir == yeni.dir {
         return v;
     }
-    if crate::yama::pakete_tasi(&eski.dir.join("bin"), &yeni.dir.join("bin")) {
+    if crate::yama::pakete_tasi(&eski.bin(), &yeni.bin()) {
         v.push(t!("Türkçe yama", "Turkish patch"));
     }
     v.extend(crate::modlar::pakete_tasi(eski, yeni, hepsi));
     // larp-dilih'in MFG Unlocker'ı: dilih başlatıcısının düğmesi bin\mfg\winmm.dll'e indirir, zip'te yok
-    let (em, ym) = (eski.dir.join("bin").join("mfg"), yeni.dir.join("bin").join("mfg"));
+    let (em, ym) = (eski.bin().join("mfg"), yeni.bin().join("mfg"));
     if eski.dilih() && yeni.dilih() && em.join("winmm.dll").is_file() && !ym.join("winmm.dll").exists() && kopyala(&em, &ym).is_ok() {
         v.push("MFG Unlocker".into());
     }
@@ -547,10 +592,10 @@ mod test {
         let _ = fs::remove_dir_all(&kok);
         let (e, y) = (Paket { dir: kok.join("larp-dilih-v1.2.4.2") }, Paket { dir: kok.join("larp-dilih-v1.2.4.3") });
         for d in [&e, &y] {
-            fs::create_dir_all(d.dir.join("bin")).unwrap();
+            fs::create_dir_all(d.bin()).unwrap();
             fs::write(d.dir.join("larp-launcher.exe"), b"MZ").unwrap();
         }
-        let eb = e.dir.join("bin");
+        let eb = e.bin();
         fs::write(eb.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["OptiScaler.ini","dxgi.dll"],"pasif":false}"#).unwrap();
         fs::write(eb.join("OptiScaler.ini"), b"[Menu]").unwrap();
         fs::write(eb.join("dxgi.dll"), b"MZ_OPTI").unwrap();
@@ -558,7 +603,7 @@ mod test {
         fs::write(eb.join("mfg").join("winmm.dll"), b"MZ_MFG").unwrap();
         fs::write(eb.join("mfg").join("MFGUnlocker-version.txt"), b"v1.7.3").unwrap();
         let tasinan = eklenti_tasi(&e, &y, true);
-        let yb = y.dir.join("bin");
+        let yb = y.bin();
         assert_eq!(fs::read(yb.join("dxgi.dll")).unwrap(), b"MZ_OPTI", "{tasinan:?}");
         assert!(yb.join("OptiScaler.ini").is_file() && yb.join(".rampa-mod-eziogg_xemfg.json").is_file());
         assert_eq!(fs::read(yb.join("mfg").join("winmm.dll")).unwrap(), b"MZ_MFG");
@@ -572,7 +617,7 @@ mod test {
         let _ = fs::remove_dir_all(&kok);
         let (e, y) = (Paket { dir: kok.join("larp-dilih-v1.2.4.2") }, Paket { dir: kok.join("larp-dilih-v1.2.4.3") });
         for d in [&e, &y] {
-            fs::create_dir_all(d.dir.join("bin")).unwrap();
+            fs::create_dir_all(d.bin()).unwrap();
             fs::write(d.dir.join("larp-launcher.exe"), b"MZ").unwrap();
         }
         fs::create_dir_all(e.dir.join("cache").join("pipelines")).unwrap();
@@ -629,40 +674,40 @@ frame_generation = 2x
         yaz(e.dir.join("mods").join("protagonist-swap.dll"), "ps");
         yaz(e.dir.join("mods").join(".rampa-mod-protagonist_swap.json"), r#"{"surum":"v1","dosyalar":["protagonist-swap.dll"],"pasif":false}"#);
         yaz(e.dir.join("mods").join("worldsmith.dll"), "ws");
-        yaz(e.dir.join("bin").join("vise_core.dll.kapali"), "vise");
-        yaz(e.dir.join("bin").join(".rampa-mod-vise.json"), r#"{"surum":"v2","dosyalar":["vise_core.dll"],"pasif":true}"#);
-        yaz(e.dir.join("bin").join("winmm.dll"), "tr");
-        yaz(e.dir.join("bin").join("tr_yama").join(".rampa-kurulum"), "v3
+        yaz(e.bin().join("vise_core.dll.kapali"), "vise");
+        yaz(e.bin().join(".rampa-mod-vise.json"), r#"{"surum":"v2","dosyalar":["vise_core.dll"],"pasif":true}"#);
+        yaz(e.bin().join("winmm.dll"), "tr");
+        yaz(e.bin().join("tr_yama").join(".rampa-kurulum"), "v3
 abc
 ");
-        yaz(e.dir.join("bin").join("tr_yama").join("tr_yama.ini"), "enabled=0");
-        yaz(e.dir.join("bin").join("tr_yama").join("tr_yama.log"), "eski log");
+        yaz(e.bin().join("tr_yama").join("tr_yama.ini"), "enabled=0");
+        yaz(e.bin().join("tr_yama").join("tr_yama.log"), "eski log");
         let ps = crate::modlar::bul("protagonist_swap").unwrap().ad.to_string();
         let vise = crate::modlar::bul("vise").unwrap().ad.to_string();
 
         // kullanıcının kendi eski paketi: her şey gelir
         let y = Paket { dir: kok.join("yeni") };
-        fs::create_dir_all(y.dir.join("bin")).unwrap();
+        fs::create_dir_all(y.bin()).unwrap();
         let t = eklenti_tasi(&e, &y, true);
         assert!(t.iter().any(|x| x == "Türkçe yama" || x == "Turkish patch"), "{t:?}");
         assert!(t.contains(&ps) && t.contains(&vise), "{t:?}");
         assert!(y.dir.join("mods").join("worldsmith.dll").is_file());
         assert!(y.dir.join("mods").join("protagonist-swap.dll").is_file());
-        assert!(y.dir.join("bin").join("vise_core.dll.kapali").is_file(), "kapalı mod kapalı gelir");
-        assert_eq!(fs::read_to_string(y.dir.join("bin").join("tr_yama").join("tr_yama.ini")).unwrap(), "enabled=0");
-        assert!(!y.dir.join("bin").join("tr_yama").join("tr_yama.log").exists(), "eski log taşınmaz");
-        assert!(crate::yama::durum(&y.dir.join("bin")).kurulu);
-        assert!(e.dir.join("bin").join("winmm.dll").is_file(), "eskisi yerinde");
+        assert!(y.bin().join("vise_core.dll.kapali").is_file(), "kapalı mod kapalı gelir");
+        assert_eq!(fs::read_to_string(y.bin().join("tr_yama").join("tr_yama.ini")).unwrap(), "enabled=0");
+        assert!(!y.bin().join("tr_yama").join("tr_yama.log").exists(), "eski log taşınmaz");
+        assert!(crate::yama::durum(&y.bin()).kurulu);
+        assert!(e.bin().join("winmm.dll").is_file(), "eskisi yerinde");
         // ikinci kez: hepsi zaten var, hiçbir şey değişmez
         assert!(eklenti_tasi(&e, &y, true).is_empty());
 
         // açılıştaki kurtarma: yalnız Rampa'nın kurdukları; başka winmm.dll'in üstüne yazılmaz
         let k = Paket { dir: kok.join("kurtar") };
-        yaz(k.dir.join("bin").join("winmm.dll"), "baskasi");
+        yaz(k.bin().join("winmm.dll"), "baskasi");
         let t = eklenti_tasi(&e, &k, false);
         assert!(t.contains(&ps) && t.contains(&vise), "{t:?}");
         assert!(!t.iter().any(|x| x == "Türkçe yama" || x == "Turkish patch"));
-        assert_eq!(fs::read_to_string(k.dir.join("bin").join("winmm.dll")).unwrap(), "baskasi");
+        assert_eq!(fs::read_to_string(k.bin().join("winmm.dll")).unwrap(), "baskasi");
         assert!(!k.dir.join("mods").join("worldsmith.dll").exists(), "elle konan DLL kurtarmada taşınmaz");
         let _ = fs::remove_dir_all(&kok);
     }

@@ -657,7 +657,7 @@ pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
 /// Paketteki kritik çalışma zamanı dosyalarını denetler: D3D12Core.dll, Visual C++, DLSS/FSR.
 pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
     let mut v = Vec::new();
-    let bin = p.dir.join("bin");
+    let bin = p.bin();
     if !bin.join("D3D12").join("D3D12Core.dll").is_file() {
         v.push(Madde {
             durum: Durum::Hata,

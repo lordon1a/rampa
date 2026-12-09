@@ -745,7 +745,9 @@ const PAYLASIM_MAX_BAYT: usize = 65_536;
 const PAYLASIM_EK_IZIN: &[&str] = &["ek_ekran", "ek_cozunurluk", "ek_hdr", "ek_bekleme", "ek_isin", "ek_ultra"];
 
 fn b64_kodla(girdi: &[u8]) -> String {
-    const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    // 63. karakter '.': '_' Discord'da italik işaretidir; kod ters tırnaksız paylaşılınca alt çizgiler kopyalanan
+    // metinden düşüyor, kod bozuluyordu (Discord 09.12 "ayar kodunu yapıştır diyom çalışmıyo"). Çözücü üçünü de okur.
+    const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.";
     let mut out = String::with_capacity((girdi.len() * 4 + 2) / 3);
     for c in girdi.chunks(3) {
         let b0 = c[0] as u32;
@@ -771,7 +773,7 @@ fn b64_coz(s: &str) -> Option<Vec<u8>> {
             b'a'..=b'z' => Some((c - b'a' + 26) as u32),
             b'0'..=b'9' => Some((c - b'0' + 52) as u32),
             b'-' | b'+' => Some(62),
-            b'_' | b'/' => Some(63),
+            b'_' | b'/' | b'.' => Some(63),
             _ => None,
         }
     };
@@ -841,11 +843,20 @@ pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, taba
     use std::io::Read;
 
     let temiz = ham.trim().trim_matches('`').trim();
-    let govde = temiz
+    // önek büyük/küçük harf fark etmez; kod satırlara bölünmüş yapıştırılmış olabilir (telefon, Discord): önekten sonra
+    // kodun alfabesindeki karakterler, aradaki boşluk ve satır sonları atlanarak, ilk başka karakterde biter
+    let govde_s: String = temiz
+        .to_ascii_uppercase()
         .find(PAYLASIM_ONEK)
-        .map(|i| &temiz[i + PAYLASIM_ONEK.len()..])
-        .map(|rest| rest.split_whitespace().next().unwrap_or("").trim_matches('`'))
+        .map(|i| {
+            temiz[i + PAYLASIM_ONEK.len()..]
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+' | '/' | '='))
+                .collect()
+        })
         .ok_or_else(|| t!("Panoda geçerli bir RAMPA1:... ayar kodu yok.", "Clipboard has no valid RAMPA1:... settings code."))?;
+    let govde = govde_s.as_str();
     let sikis = b64_coz(govde)
         .ok_or_else(|| t!("Ayar kodu bozuk (eksik kopyalanmış olabilir).", "The settings code is corrupted (may be truncated)."))?;
     let mut dec = ZlibDecoder::new(&sikis[..]);
@@ -1261,5 +1272,25 @@ rt_local_shadows = low
             assert_eq!(onayar_bul(&f, Kart::Rtx, 8.0), Some(i), "hazır ayar {i} yine tanınır");
         }
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ayar_kodu_discord_ve_bolunmus_yapistirma() {
+        // yeni kodda Discord'un italik yaptığı '_' yok
+        let kod = format!("{PAYLASIM_ONEK}{}", b64_kodla(&(0u8..=255).collect::<Vec<_>>()));
+        assert!(!kod.contains('_'));
+        assert_eq!(b64_coz(&kod[PAYLASIM_ONEK.len()..]).unwrap(), (0u8..=255).collect::<Vec<_>>());
+        // eski koddaki '_' de okunur
+        assert_eq!(b64_coz("__-_"), b64_coz("..-."));
+        // satırlara bölünmüş, küçük harf önekli, ters tırnaklı kod uygulanır
+        let d = gecici("ayar_kodu_bolunmus");
+        let mut a = crate::ayar::Ayar::default();
+        let tam = ayar_kodu_olustur(&d, true, &Default::default());
+        let govde = &tam[PAYLASIM_ONEK.len()..];
+        let (b1, b2) = govde.split_at(govde.len() / 2);
+        let bolunmus = format!("`rampa1:{b1}
+  {b2}` teşekkürler");
+        assert!(ayar_kodu_uygula(&bolunmus, &d, &mut a, Taban::default()).is_ok());
+        assert!(a.series_x);
     }
 }

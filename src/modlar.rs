@@ -32,13 +32,15 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
     if ayar.port == Port::Larp {
         let p = paket?;
         return Some(ModHedef {
-            bin_dir: p.dir.join("bin"),
+            bin_dir: p.bin(),
             mods_dir: p.dir.join("mods"),
             oyun_dir: p.oyun_dir(),
             port_ad: if p.gimzzy() {
                 "Gimzzy".into()
             } else if p.sas_cnf() {
                 "SAS-CNF".into()
+            } else if p.vodka() {
+                "VODKA".into()
             } else if p.dilih() {
                 // ayrı ad: DelusionFix gibi larp.exe'yi değiştiren modlar dilih'in kendi larp.exe'sinin
                 // (ön derleme, dilih düzeltmeleri) üstüne yazmasın
@@ -373,6 +375,33 @@ pub const KATALOG: &[ModTanim] = &[
 
 pub const XESS_REPO: &str = "intel/xess";
 pub const XESS_BESLEME_ENV: &str = "RAMPA_MOD_XESS_BESLEME";
+
+/// XeSS MFG (XeMFG kartı ve eziogg paketi) larp-dilih'te: oyuncuyu oyundan atıyor (Discord 09.12 `Rokulza`: "xemfg
+/// indirdikten sonra oyundan atmaya başladı", larp-dilih). Kök neden bulunana kadar dilih'e kurulmaz; kuruluysa Rampa
+/// oyunu açmadan kapatır (dosyalar .kapali olarak kalır, kart açma anahtarıyla geri açılabilir).
+fn dilih_xemfg(t: &ModTanim, h: &ModHedef) -> bool {
+    matches!(t.id, "xemfg" | "eziogg_xemfg") && h.port_ad == "larp-dilih"
+}
+
+fn dilih_xemfg_uyarisi() -> String {
+    t!(
+        "larp-dilih'te XeSS MFG oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'in kendi MFG Unlocker'ını (dilih başlatıcısı) kullan.",
+        "XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher)."
+    )
+}
+
+/// larp-dilih'te açık XeSS MFG modlarını kapatır (oyun açılmadan). Döner: kapatılanların adları.
+pub fn dilih_xemfg_kapat(h: &ModHedef) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    for id in ["xemfg", "eziogg_xemfg"] {
+        let Some(t) = bul(id) else { continue };
+        let d = durum(t, h);
+        if dilih_xemfg(t, h) && d.kurulu && !d.pasif && ac_kapa(t, h, false).is_ok() {
+            v.push(t.ad);
+        }
+    }
+    v
+}
 
 /// VISE'in bin\plugins ya da bin\scripts klasöründen yüklediği modlar (VISE kurulu değilse kurulmaz).
 pub fn vise_eklentisi(id: &str) -> bool {
@@ -711,7 +740,9 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     if let Ok(m) = fs::read_to_string(&iz) {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
             // Kurulu kartta uyarı (düğmeyi kilitlemez): XeMFG ile OptiScaler birlikte devredeyse XeMFG çalışmaz
-            let cakisma = if !k.pasif
+            let cakisma = if dilih_xemfg(t, h) {
+                dilih_xemfg_uyarisi()
+            } else if !k.pasif
                 && ((t.id == "xemfg" && optiscaler_aktif(&h.bin_dir)) || (t.id == "optiscaler" && xemfg_aktif(&h.bin_dir)))
             {
                 xemfg_optiscaler_uyarisi()
@@ -729,7 +760,9 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         }
     }
     let mut cakisma = String::new();
-    if vise_eklentisi(t.id) && !h.bin_dir.join("vise_core.dll").is_file() {
+    if dilih_xemfg(t, h) {
+        cakisma = dilih_xemfg_uyarisi();
+    } else if vise_eklentisi(t.id) && !h.bin_dir.join("vise_core.dll").is_file() {
         cakisma = t!(
             "Bu bir VISE eklentisi: önce Modlar'dan VISE'i kur (ya da kapalıysa aç).",
             "This is a VISE plugin: install VISE from Mods first (or turn it on if it is off)."
@@ -978,7 +1011,7 @@ pub fn pakete_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
             }
         }
     }
-    let (eb, yb) = (eski.dir.join("bin"), yeni.dir.join("bin"));
+    let (eb, yb) = (eski.bin(), yeni.bin());
     // bin'e kurulan bütün kart modları izleriyle (09.12: XeMFG/OptiScaler taşınmamıştı, dilih'te Insert çalışmadı).
     // Yenisinde dosyalarından biri varsa (paketle geldi) dokunulmaz
     for t in KATALOG.iter().filter(|t| t.yer == Yer::BinDir) {
@@ -1748,8 +1781,8 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
 
     if t.id == "dlss5" {
         let bin = &h.bin_dir;
-        let larp_exe = bin.join("larp.exe");
-        let hedef_arg = if larp_exe.is_file() { larp_exe } else { bin.clone() };
+        let larp_exe = ["larp.exe", crate::vodka::EXE].iter().map(|a| bin.join(a)).find(|e| e.is_file());
+        let hedef_arg = larp_exe.unwrap_or_else(|| bin.clone());
         for ad in ["dxgi.dll", "nvngx_dlssnr.dll"] {
             let p = bin.join(ad);
             let k = pasif_yol(&p);
@@ -2134,8 +2167,8 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
         let eski = bin.join(DLSS5_ESKI_KURUCU);
         let kurucu = if eski.is_file() { Some(eski.clone()) } else { dlss5_kurucu_yeri().filter(|k| k.is_file()) };
         if let Some(kurucu) = kurucu {
-            let larp_exe = bin.join("larp.exe");
-            let hedef_arg = if larp_exe.is_file() { larp_exe } else { bin.clone() };
+            let larp_exe = ["larp.exe", crate::vodka::EXE].iter().map(|a| bin.join(a)).find(|e| e.is_file());
+            let hedef_arg = larp_exe.unwrap_or_else(|| bin.clone());
             // Kurucu bin'den çalışırsa Windows, exe'nin kendi klasöründeki dxgi.dll'i (OptiScaler) ona yükler; kurucu
             // kendi açtığı dosyayı silemez: "Erişim engellendi (os error 5)" (09.12 Yiğit, oyun kapalıyken). Geçici
             // boş bir klasörden çalıştırılır.
@@ -3150,6 +3183,20 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(durum(x, &h).cakisma.is_empty());
         fs::write(h.bin_dir.join("vise_core.dll"), b"MZ").unwrap();
         assert!(durum(m, &h).cakisma.is_empty());
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn dilihte_xemfg_kurulmaz() {
+        let kok = std::env::temp_dir().join(format!("rampa-test-dilih-xemfg-{}", std::process::id()));
+        let mut h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp-dilih".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        for id in ["xemfg", "eziogg_xemfg"] {
+            assert!(!durum(bul(id).unwrap(), &h).cakisma.is_empty(), "{id} dilih'e kurulmamalı");
+        }
+        assert!(dilih_xemfg_kapat(&h).is_empty(), "kurulu değilse kapatacak bir şey yok");
+        h.port_ad = "larp".into();
+        assert!(durum(bul("xemfg").unwrap(), &h).cakisma.is_empty(), "resmi larp'ta engel yok");
         let _ = fs::remove_dir_all(&kok);
     }
 }

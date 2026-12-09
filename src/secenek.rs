@@ -175,7 +175,7 @@ pub fn bul(id: &str) -> Option<&'static Ek> {
 /// Bu pakette görünen satırlar.
 pub fn gorunen(p: &Paket) -> impl Iterator<Item = &'static Ek> {
     let g = p.gimzzy_tabani();
-    let fg = fg_hareket_var(&p.dir.join("bin").join("larp.exe"));
+    let fg = fg_hareket_var(&p.larp_exe());
     EKLER.iter().filter(move |e| match e.yer {
         Yer::Gimzzy(_) => g,
         Yer::Ortam(ad) if ad.starts_with("LARP_SLFG_") => fg,

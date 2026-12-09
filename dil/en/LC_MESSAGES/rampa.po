@@ -1702,3 +1702,9 @@ msgstr "{} sessions"
 
 msgid "düşük fps henüz ölçülmedi"
 msgstr "low fps not measured yet"
+
+msgid "Tek tık · hız odaklı CNF çatalı"
+msgstr "One click · speed-focused CNF fork"
+
+msgid "VODKA indir"
+msgstr "Download VODKA"
