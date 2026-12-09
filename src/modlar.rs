@@ -263,7 +263,7 @@ pub const KATALOG: &[ModTanim] = &[
         id: "delusionfix",
         ad: "DelusionFix (VRAM & CPU)",
         yazar: "DelusionalWizard",
-        repo: "DelusionalWizard/DelusionFix",
+        repo: "DelusionalWizard/Delusion",
         besleme_env: "RAMPA_MOD_DELUSIONFIX_BESLEME",
         lisans: "GPL-3.0",
         tus: "8 GB+",

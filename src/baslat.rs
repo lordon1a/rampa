@@ -672,7 +672,14 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     crate::secenek::kart_uygula(a, &p.larp_exe());
     let cfg = crate::vodka::ayar(&p.dir);
-    let args = crate::vodka::argumanlar(&oyun, &cfg, a.series_x, a.intro);
+    let mut args = crate::vodka::argumanlar(&oyun, &cfg, a.series_x, a.intro);
+    // Rampa'da seçilen akış bütçesi (Grafik → stream_budget, paketin options.ini'si) VODKA'da da geçerli: önceden yalnız
+    // VODKA başlatıcısının `streamBudget`'ı verilirdi, Rampa'daki seçim her açılışta yok sayılırdı (09.12 Discord:
+    // "VRAM olayı çözülmüştü, çık gir yaptım gene aynı")
+    let butce = secenekler(&p.dir).akis_butcesi;
+    if butce != "default" {
+        vodka_butce_uygula(&mut args, &butce);
+    }
     let mut rampa = crate::secenek::ortam(a);
     // Rampa'nın otomatik derleyici sayısı yalnız açıkça seçildiyse (VODKA başlatıcısı vermez)
     if a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
@@ -769,6 +776,18 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     c.creation_flags(crate::larp::CREATE_NO_WINDOW | oncelik_bayragi(p));
     let cocuk = c.spawn().map_err(|e| t!("larp.exe açılamadı: {e}", "Could not start larp.exe: {e}"))?;
     Ok(Oyun { cocuk, log_dir: Some(logs) })
+}
+
+/// VODKA argümanlarında `--stream-budget`'ı Rampa'nın değeriyle değiştirir (yoksa `--`'den önce ekler).
+fn vodka_butce_uygula(args: &mut Vec<String>, butce: &str) {
+    if let Some(i) = args.iter().position(|x| x == "--stream-budget") {
+        if i + 1 < args.len() {
+            args[i + 1] = butce.to_string();
+            return;
+        }
+    }
+    let i = args.iter().position(|x| x == "--").unwrap_or(args.len());
+    args.splice(i..i, ["--stream-budget".to_string(), butce.to_string()]);
 }
 
 /// `bin\winmm.dll` bir MFG Unlocker mı (Türkçe yamanın winmm.dll'i değil).
@@ -1463,6 +1482,17 @@ Scale=1
         let o2 = larp_ortam(&p, &a, &s2);
         assert_eq!(o2.iter().find(|(k, _)| k == "LARP_FSR_FG_VERSION").map(|(_, v)| v.as_str()), Some("3.1"));
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn vodka_rampa_akis_butcesi_uygulanir() {
+        let mut a: Vec<String> = ["run", "x.exe", "--execute", "--console", "series-x", "--", "-skipToIIS"].map(String::from).to_vec();
+        vodka_butce_uygula(&mut a, "3000");
+        assert_eq!(a, ["run", "x.exe", "--execute", "--console", "series-x", "--stream-budget", "3000", "--", "-skipToIIS"]);
+        // VODKA başlatıcısının değeri varsa Rampa'nınki geçer
+        vodka_butce_uygula(&mut a, "2000");
+        assert_eq!(a.iter().filter(|x| *x == "--stream-budget").count(), 1);
+        assert!(a.windows(2).any(|w| w == ["--stream-budget", "2000"]));
     }
 
     #[test]
