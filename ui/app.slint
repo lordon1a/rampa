@@ -9,13 +9,13 @@ import { TurkceSayfa } from "turkce.slint";
 import { GrafikSayfa, OnayarKart, GrafikSatir, GerekceSatir } from "grafik.slint";
 import { TuslarSayfa, TusSatir } from "tuslar.slint";
 import { SistemSayfa, Bilgi, Adim } from "sistem.slint";
-import { RaporSayfa, OturumSatir, NedenSatir, PortSatir } from "rapor.slint";
+import { RaporSayfa, OturumSatir, NedenSatir, PortSatir, PwSatir } from "rapor.slint";
 import { YardimSayfa, Soru } from "yardim.slint";
 import { ModlarSayfa, ToplulukMod } from "modlar.slint";
 import { HazirlikPencere } from "hazirlik.slint";
 export { HazirlikPencere }
 import { AyarlarSayfa } from "ayarlar.slint";
-export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir }
+export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir }
 
 component Nav inherits Rectangle {
     in property <string> ad;
@@ -330,6 +330,11 @@ export component AppWindow inherits Window {
     in-out property <int> rapor-sol: 0;
     in property <int> mod-test-kaydir: 0;
     in property <int> grafik-test-kaydir: 0;
+    in property <string> port-oneri;
+    in property <string> port-oneri-neden;
+    in property <string> pw-durum;
+    in property <[PwSatir]> pw-satirlar;
+    callback pw-ac(string);
     in-out property <int> grafik-sekme: 0;
     in property <string> rapor-ozet;
     in property <string> son-cikis;
@@ -954,6 +959,7 @@ export component AppWindow inherits Window {
             ingilizce: ingilizce; surum: surum; rampa-surum: rampa-surum; rampa-yeni: rampa-yeni; rampa-hazir: rampa-hazir;
             larp-yeni: larp-yeni; mod-gunc-sayi: mod-gunc-sayi; yeni-modlar: yeni-modlar;
             yama-son-surum: yama-son-surum; yama-son-tarih: yama-son-tarih; yama-kurulu: yama-kurulu; yama-guncel: yama-guncel;
+            port-oneri: port-oneri; port-oneri-neden: port-oneri-neden; port-degistir => { root.paket-degistir(); }
             rampa-guncelle => { if rampa-hazir { root.rampa-yeniden(); } else { root.rampa-guncelle(); } }
             larp-guncelle => { root.larp-guncelle(); }
             mod-guncelle => { root.mod-hepsini-guncelle(); }
@@ -1139,6 +1145,7 @@ export component AppWindow inherits Window {
         oturumlar: oturumlar; ozet: rapor-ozet; son-cikis: son-cikis; paket-mesaj: paket-mesaj; paket-hazirlaniyor: paket-hazirlaniyor;
         portlar: rapor-portlar; port-olcek: rapor-port-olcek; kars-konsol <=> kars-konsol; kars-son <=> kars-son;
         sol-gorunum <=> rapor-sol;
+        pw-durum: pw-durum; pw-satirlar: pw-satirlar; pw-ac(r) => { root.pw-ac(r); }
         kars-degisti => { root.kars-degisti(); }
         teshis: teshis;
         eylem(id) => { yardim-eylem(id); }

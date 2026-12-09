@@ -107,6 +107,10 @@ export component HaberKart inherits Kart {
     in property <string> yama-son-tarih;
     in property <bool> yama-kurulu;
     in property <bool> yama-guncel;
+    // kartına göre önerilen portlar ("" = gösterme)
+    in property <string> port-oneri;
+    in property <string> port-oneri-neden;
+    callback port-degistir();
     callback rampa-guncelle();
     callback larp-guncelle();
     callback mod-guncelle();
@@ -150,6 +154,13 @@ export component HaberKart inherits Kart {
                 baslik: @tr("Her şey güncel");
                 alt: @tr("Rampa {} ve {} son sürümde.", rampa-surum, surum);
                 zaman: @tr("şimdi");
+            }
+            if port-oneri != "": HaberSatir {
+                kaynak: "Port"; renk: #6fd3ff;
+                baslik: port-oneri;
+                alt: port-oneri-neden;
+                eylem: @tr("Değiştir");
+                tik => { port-degistir(); }
             }
             if yeni-modlar: HaberSatir {
                 kaynak: @tr("Mod"); renk: T.pembe-acik;

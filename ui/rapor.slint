@@ -8,6 +8,9 @@ export struct NedenSatir { onem: int, baslik: string, aciklama: string, tus: str
 // Rapor > Portlar: port başına açık dünya ortalaması ve en kötü %5 dilim (0 = ölçüm yok)
 export struct PortSatir { ad: string, ort: float, dusuk: float, oturum: int }
 
+// Rapor > Port durumu: PortWatch VI takibi. asama 0 başlamadı, 1 açılıyor, 2 menü, 3 dünya, 4 oynanabilir
+export struct PwSatir { ad: string, repo: string, asama: int, fps: float, yildiz: int, gpu: string, ozet: string, kalkti: bool }
+
 export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string, build: string }
 
 export component RaporSayfa inherits Rectangle {
@@ -24,7 +27,10 @@ export component RaporSayfa inherits Rectangle {
     in-out property <int> kars-konsol: 0;
     in-out property <int> kars-son: 5;
     callback kars-degisti();
-    in-out property <int> sol-gorunum: 0;    // 0 oturumlar, 1 portlar
+    in-out property <int> sol-gorunum: 0;    // 0 oturumlar, 1 portlar, 2 port durumu (PortWatch)
+    in property <string> pw-durum;
+    in property <[PwSatir]> pw-satirlar;
+    callback pw-ac(string);                  // "" = portwatch-vi.xyz, yoksa GitHub deposu
     in property <[NedenSatir]> teshis;
     callback paket-hazirla();
     callback teshis-kopyala();
@@ -40,16 +46,16 @@ export component RaporSayfa inherits Rectangle {
     Kart {
         x: sol-x; yer-y: ust; width: sag-x - sol-x - 20px; height: T.sade ? 736px : 690px;
         gorun: gorun; gecikme: 0ms;
-        baslik: @tr("Oturumlar");
-        rozet: ozet; rozet-renk: T.soluk;
+        baslik: sol-gorunum == 2 ? @tr("Port durumu") : @tr("Oturumlar");
+        rozet: sol-gorunum == 2 ? "PortWatch VI" : ozet; rozet-renk: T.soluk;
         property <float> en-yuksek: 60;
         // sekmeler: oturum listesi / port karşılaştırması (09.12 Yiğit: portları yan yana gör)
         HorizontalLayout {
             x: 20px; y: 56px; height: 28px; spacing: 0px; alignment: start;
-            for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır")]: Rectangle {
+            for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır"), @tr("Port durumu")]: Rectangle {
                 width: st.preferred-width + 26px;
                 border-top-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px; border-bottom-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px;
-                border-top-right-radius: i == 1 ? (T.sade ? 6px : 14px) : 0px; border-bottom-right-radius: i == 1 ? (T.sade ? 6px : 14px) : 0px;
+                border-top-right-radius: i == 2 ? (T.sade ? 6px : 14px) : 0px; border-bottom-right-radius: i == 2 ? (T.sade ? 6px : 14px) : 0px;
                 background: sol-gorunum == i ? (T.sade ? #ff3d7833 : #ff3d7838) : sta.has-hover ? #ffffff10 : #ffffff06;
                 border-width: 1px; border-color: sol-gorunum == i ? #ff6a9a99 : #ffffff14;
                 animate background { duration: 150ms; }
@@ -182,6 +188,51 @@ export component RaporSayfa inherits Rectangle {
                         text: pt.dusuk <= 0 ? @tr("düşük fps henüz ölçülmedi") : round(pt.dusuk * 10) / 10; }
                 }
             }
+        }
+    }
+
+    // ---------- sol, 3. sekme: PortWatch VI canlı port durumu ----------
+    if sol-gorunum == 2: Rectangle {
+        x: sol-x + 20px; y: ust + 100px; width: sag-x - sol-x - 60px; height: (T.sade ? 736px : 690px) - 116px;
+        Text { x: 0; y: 0; width: parent.width - 150px; height: 18px; text: pw-durum; color: T.metin3; font-size: 12px; overflow: elide; vertical-alignment: center; }
+        Tus { x: parent.width - self.width; y: -5px; height: 26px; metin: "portwatch-vi.xyz"; renk: #6fd3ff;
+            simge: "M14 4 L20 4 L20 10 M20 4 L11 13 M18 14 L18 20 L4 20 L4 6 L10 6"; tik => { pw-ac(""); } }
+        pwl := Flickable {
+            x: 0; y: 30px; width: parent.width - 10px; height: parent.height - 30px;
+            content-height: pw-satirlar.length * 64px;
+            for p[i] in pw-satirlar: Rectangle {
+                y: i * 64px; width: parent.width; height: 58px;
+                border-radius: T.sade ? 6px : 10px;
+                background: pta.has-hover && p.repo != "" ? #ffffff0e : #ffffff05;
+                border-width: 1px; border-color: p.asama >= 4 ? #3ee08f30 : #ffffff0c;
+                animate background { duration: 120ms; }
+                property <color> renk: p.asama >= 4 ? T.yesil : p.asama == 3 ? #6fd3ff : p.asama == 2 ? T.amber : p.asama == 1 ? #c9a6ff : T.sonuk;
+                // aşama çubuğu: 4 dilim
+                for k in 4: Rectangle {
+                    x: 14px + k * 13px; y: 14px; width: 10px; height: 10px; border-radius: 3px;
+                    background: k < p.asama ? parent.renk : #ffffff12;
+                }
+                Text { x: 14px; y: 30px; width: 60px; font-size: 10.5px; color: parent.renk; font-weight: 600;
+                    text: p.asama >= 4 ? @tr("Oynanır") : p.asama == 3 ? @tr("Dünya") : p.asama == 2 ? @tr("Menü") : p.asama == 1 ? @tr("Açılıyor") : @tr("Başlamadı"); }
+                Text { x: 84px; y: 9px; width: parent.width - 84px - 190px; text: p.ad; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+                Text { x: 84px; y: 31px; width: parent.width - 84px - 190px; text: p.ozet; color: T.metin3; font-size: 11px; overflow: elide; }
+                if p.kalkti: Rectangle {
+                    x: parent.width - 180px; y: 8px; width: kt.preferred-width + 12px; height: 18px; border-radius: 9px; background: #ff5a6a22;
+                    kt := Text { text: @tr("GitHub'dan kaldırıldı"); color: #ff9aa5; font-size: 10px; font-weight: 600; }
+                }
+                Text { x: parent.width - 180px; y: p.kalkti ? 31px : 12px; width: 70px; color: T.soluk; font-size: 11px; overflow: elide;
+                    text: p.gpu; }
+                Text { x: parent.width - 100px; y: 8px; width: 86px; horizontal-alignment: right; font-family: T.baslik; font-size: 18px; font-weight: 700;
+                    color: p.fps > 0 ? T.metin : T.silik; text: p.fps > 0 ? round(p.fps) + " fps" : "—"; }
+                Text { x: parent.width - 100px; y: 33px; width: 86px; horizontal-alignment: right; color: T.sonuk; font-size: 10.5px;
+                    text: p.yildiz >= 0 ? "★ " + p.yildiz : ""; }
+                pta := TouchArea { mouse-cursor: p.repo != "" ? pointer : default; clicked => { if p.repo != "" { pw-ac(p.repo); } } }
+            }
+        }
+        Rectangle {
+            property <float> oran: min(1, pwl.height / max(1px, pwl.content-height));
+            x: parent.width - 4px; y: pwl.y; width: 4px; height: pwl.height; border-radius: 2px; background: #ffffff0a; visible: oran < 1;
+            Rectangle { y: -pwl.viewport-y * parent.oran; height: parent.height * parent.oran; border-radius: 2px; background: #ffffff30; }
         }
     }
 

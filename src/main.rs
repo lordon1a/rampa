@@ -21,6 +21,7 @@ mod larp;
 mod larp_indir;
 mod katalog;
 mod mfg;
+mod portwatch;
 mod modlar;
 mod pencere;
 mod profil;
@@ -1889,7 +1890,76 @@ fn rapor_yaz(ui: &AppWindow, d: &Durum) {
                              olcum.len(), sure, fps).into());
     }
     ui.set_son_cikis(d.son_cikis.clone().into());
+    port_onerisi_yaz(ui, d);
     teshis_yaz(ui, d);
+}
+
+/// Rapor > Port durumu: PortWatch VI'nin canlı takibi (sayfa ilk açıldığında bir kez, arka planda; 15 dk önbellek).
+fn portwatch_yukle(ui: &AppWindow) {
+    use std::sync::atomic::AtomicBool;
+    static YUKLENDI: AtomicBool = AtomicBool::new(false);
+    if YUKLENDI.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    ui.set_pw_durum(t!("PortWatch VI'den port durumu alınıyor…", "Fetching port status from PortWatch VI…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = portwatch::getir();
+        ana(&z, move |ui| match r {
+            Ok(t) => {
+                let s = portwatch::satirlar(&t);
+                let oynanir = s.iter().filter(|x| x.asama >= 4).count();
+                ui.set_pw_durum(t!("{} port · {} tanesi oynanabilir · PortWatch VI, {} güncellendi",
+                                   "{} ports · {} playable · PortWatch VI, updated {}", s.len(), oynanir, portwatch::zaman(&t.updated)).into());
+                ui.set_pw_satirlar(model(s.into_iter().map(|x| PwSatir {
+                    ad: x.ad.into(), repo: x.repo.into(), asama: x.asama, fps: x.fps, yildiz: x.yildiz as i32,
+                    gpu: x.gpu.into(), ozet: x.ozet.into(), kalkti: x.kalkti,
+                }).collect()));
+            }
+            Err(e) => {
+                YUKLENDI.store(false, Ordering::Relaxed);
+                ui.set_pw_durum(t!("PortWatch VI'ye ulaşılamadı: {}", "Couldn't reach PortWatch VI: {}", e).into());
+            }
+        });
+    });
+}
+
+/// Kartına göre önerilen portlar (Rampa'nın desteklediklerinden): en az iki portta ölçümün varsa senin ölçümün,
+/// yoksa kart türü.
+fn port_onerisi_yaz(ui: &AppWindow, d: &Durum) {
+    let olcum: Vec<gecmis::PortSonuc> = gecmis::karsilastir(&d.gecmis, None, 5).into_iter().filter(|p| p.oturum >= 2).collect();
+    let b = d.bilgi.clone().unwrap_or_default();
+    let (baslik, v): (String, Vec<(String, String)>) = if olcum.len() >= 2 {
+        (t!("Sende en hızlı", "Fastest for you"),
+         olcum.iter().take(3).map(|p| (p.larp.clone(), t!("açık dünyada ort. {:.0} fps ({} oturum)", "avg {:.0} fps in the open world ({} sessions)", p.ort, p.oturum))).collect())
+    } else if b.kart.is_empty() {
+        (String::new(), Vec::new())
+    } else {
+        let kart = grafik::kart_turu(&b.kart);
+        let k = b.kart.to_ascii_uppercase();
+        let v = if sistem::amd_kart_mi(&b.kart, b.nvidia) {
+            vec![("larp (AMD)".to_string(), t!("larp'ın AMD sürümü: FSR 4 / 3.1 ve FSR kare üretimi", "larp's AMD build: FSR 4 / 3.1 and FSR frame generation")),
+                 ("VODKA".to_string(), t!("FSR ve HDR10 ayarlarıyla", "with FSR and HDR10 settings"))]
+        } else if k.contains("INTEL") || k.contains(" ARC") {
+            vec![("larp (Intel Arc)".to_string(), t!("larp'ın Intel Arc test sürümü", "larp's Intel Arc test build"))]
+        } else if kart == grafik::Kart::RtxYeni {
+            vec![("larp".to_string(), t!("RTX 40/50'de yerleşik DLSS ve kare üretimi (6x'e kadar), ek mod gerekmez", "built-in DLSS and frame generation (up to 6x) on RTX 40/50, no extra mod needed")),
+                 ("larp-dilih".to_string(), t!("dilih düzeltmeleri ve kendi başlatıcı ayarları", "dilih's fixes and its own launcher settings"))]
+        } else {
+            vec![("larp-dilih".to_string(), t!("eziogg paketiyle 6x'e kadar kare üretimi (RTX 20/30)", "up to 6x frame generation with the eziogg bundle (RTX 20/30)")),
+                 ("VODKA".to_string(), t!("kendi kare üretimi ve HDR10 ayarlarıyla", "with its own frame generation and HDR10 settings"))]
+        };
+        let kisa = b.kart.replace("NVIDIA GeForce ", "").replace("AMD Radeon ", "").replace(" Laptop GPU", "").replace(" GPU", "");
+        let v = v.into_iter().map(|(a, n)| (a, format!("{kisa}: {n}"))).collect();
+        (t!("Kartına uygun", "Fits your GPU"), v)
+    };
+    if v.is_empty() {
+        ui.set_port_oneri("".into());
+        return;
+    }
+    let adlar: Vec<&str> = v.iter().map(|(a, _)| a.as_str()).collect();
+    ui.set_port_oneri(format!("{baslik}: {}", adlar.join(" · ")).into());
+    ui.set_port_oneri_neden(v[0].1.clone().into());
 }
 
 fn teshis_yaz(ui: &AppWindow, d: &Durum) {
@@ -2152,6 +2222,7 @@ fn kontrol_baslat(ui: &AppWindow) {
             sistem_yaz(&ui, &dd);
             yardim_yaz(&ui, &dd);
             teshis_yaz(&ui, &dd);
+            port_onerisi_yaz(&ui, &dd);
             // OptiScaler'ı önceki sürümle kurmuş resmi larp oyuncusunda eksik Streamline bir kez tamamlanır
             let sl_ekle = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar).is_some_and(|h| {
                 ["optiscaler", "dlss5"].iter().any(|id| {
@@ -4965,8 +5036,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_grafik_sekme(1);
         ui.set_grafik_test_kaydir(k);
     }
-    if std::env::var("RAMPA_TEST_RAPOR").is_ok_and(|v| v == "1") {
-        ui.set_rapor_sol(1);
+    if let Some(n) = std::env::var("RAMPA_TEST_RAPOR").ok().and_then(|v| v.parse::<i32>().ok()) {
+        ui.set_rapor_sol(n);
     }
     ui.set_oyun_acik(acik_bas);
     discord_rpc::guncelle(acik_bas, rpc_bas);
@@ -5345,6 +5416,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    bagla!(on_pw_ac, |_ui, repo| {
+        let url = if repo.is_empty() { portwatch::SITE.to_string() } else { format!("https://github.com/{repo}") };
+        let _ = Command::new("explorer").arg(url).spawn();
+    });
     bagla!(on_sayfa_acildi, |ui, n| {
         let d = durum();
         let dd = d.borrow();
@@ -5357,7 +5432,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             2 => grafik_yaz(&ui, &dd),
             3 => tus_yaz(&ui, &dd),
-            5 => rapor_yaz(&ui, &dd),
+            5 => {
+                rapor_yaz(&ui, &dd);
+                drop(dd);
+                portwatch_yukle(&ui);
+            }
             8 => ayarlar_yaz(&ui, &dd.ayar),
             6 => {
                 mfg_yaz(&ui, &dd);
