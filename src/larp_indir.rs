@@ -134,7 +134,7 @@ pub fn sas_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
 /// Bilgisayarda zaten en yeni (veya daha yeni) SAS-CNF paketi varsa indirmeden ona geç.
 pub fn sas_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
     let uygun = |a: &crate::bul::Aday| {
-        a.surum.starts_with("SAS-CNF") && !crate::indir::yeni_mi(son, &a.surum)
+        a.surum.starts_with("SAS-CNF") && !crate::indir::yeni_mi(son, crate::larp::surum_etiketi(&a.surum))
     };
     adaylar
         .iter()
@@ -256,7 +256,7 @@ pub fn vodka_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
 
 /// Bilgisayarda en yeni (ya da daha yeni) VODKA zaten varsa indirmeden ona geçilir.
 pub fn vodka_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
-    let uygun = |a: &crate::bul::Aday| a.surum.starts_with("VODKA") && !crate::indir::yeni_mi(son, a.surum.trim_start_matches("VODKA").trim());
+    let uygun = |a: &crate::bul::Aday| a.surum.starts_with("VODKA") && !crate::indir::yeni_mi(son, crate::larp::surum_etiketi(&a.surum));
     adaylar.iter().position(|a| !a.zip && uygun(a)).or_else(|| adaylar.iter().position(|a| a.zip && uygun(a)))
 }
 
@@ -275,7 +275,7 @@ pub fn dilih_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize
     let uygun = |a: &crate::bul::Aday| {
         a.surum.starts_with("larp-dilih")
             // "larp-dilih v1.2.4.2": ön ek ayıklanmazsa sürüm 0 okunur ve hiçbir klasör hazır sayılmazdı
-            && !crate::indir::yeni_mi(son, a.surum.trim_start_matches("larp-dilih").trim())
+            && !crate::indir::yeni_mi(son, crate::larp::surum_etiketi(&a.surum))
             // resmi larp güncellemesi üstüne açılmış klasör "hazır" sayılmaz: yeniden indirilir
             && (a.zip || !crate::larp::Paket::dilih_bozuk_mu(&a.yol))
     };

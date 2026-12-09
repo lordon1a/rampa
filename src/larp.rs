@@ -41,6 +41,19 @@ pub fn sas_ad_surum(metin: &str) -> Option<String> {
     None
 }
 
+/// `Paket::surum`'ün gösterim önekini ("VODKA v0.4.13", "larp-dilih v1.2.4.3", "SAS-CNF v1.6", "Gimzzy 3.0.0")
+/// atar; kalan, deponun etiketiyle `indir::yeni_mi` ile karşılaştırılır. Önek kalırsa sürüm 0 sayılır ve
+/// en son sürümde de hep "güncelleme var" görünür (09.12: SAS-CNF'te oluyordu).
+pub fn surum_etiketi(surum: &str) -> &str {
+    let s = surum.trim();
+    for onek in ["VODKA", "larp-dilih", "SAS-CNF", "Gimzzy"] {
+        if let Some(k) = s.strip_prefix(onek) {
+            return k.trim();
+        }
+    }
+    s
+}
+
 impl Paket {
     /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı. VODKA: kökte vodka.exe + shader-replace\.
     pub fn ac(dir: &Path) -> Option<Paket> {
@@ -575,6 +588,19 @@ mod test {
         assert_eq!(build_surumu("larp v1.1.11-amd [Windows AMD]").as_deref(), Some("v1.1.11-amd"));
         assert_eq!(build_surumu("Larp vendor build"), None);
         assert!(crate::indir::yeni_mi("v1.1.12", "v1.1.11") && !crate::indir::yeni_mi("v1.1.12", "v1.1.12"));
+    }
+
+    #[test]
+    fn port_oneki_atilip_etiketle_karsilastirilir() {
+        use crate::indir::yeni_mi;
+        // en son sürümdeyken "güncelleme var" görünmez (09.12: SAS-CNF önekiyle sürüm 0 sayılıyordu)
+        assert!(!yeni_mi("v1.6", surum_etiketi("SAS-CNF v1.6")));
+        assert!(yeni_mi("v1.6", surum_etiketi("SAS-CNF v1.4.2")));
+        assert!(!yeni_mi("v0.4.13", surum_etiketi("VODKA v0.4.13")));
+        assert!(!yeni_mi("v1.2.4.3", surum_etiketi("larp-dilih v1.2.4.3")));
+        assert!(yeni_mi("v1.2.4.4", surum_etiketi("larp-dilih v1.2.4.3")));
+        assert_eq!(surum_etiketi("v1.3.1-rc.2"), "v1.3.1-rc.2");
+        assert_eq!(surum_etiketi("Gimzzy 3.0.0"), "3.0.0");
     }
 
     #[test]

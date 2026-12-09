@@ -2024,6 +2024,11 @@ msgstr "Your card has {:.0} GB: Series {} is recommended."
 msgid "Kartına uygun"
 msgstr "Fits your GPU"
 
+#. EN: Saved. Pressing PLAY starts this exe.
+#. ceviri: yok
+msgid "Kaydedildi. OYNA'ya basınca bu exe açılır."
+msgstr "Saved. Pressing PLAY starts this exe."
+
 #. EN: Where should I save the save?
 #. ceviri: yok
 msgid "Kaydı nereye kaydedeyim?"
@@ -3804,6 +3809,11 @@ msgstr "Latest version"
 msgid "Son sürüm bilgisi henüz gelmedi; birazdan tekrar bas."
 msgstr "Release info hasn't arrived yet; press again in a moment."
 
+#. EN: Couldn't find the latest release.
+#. ceviri: yok
+msgid "Son sürüm bulunamadı."
+msgstr "Couldn't find the latest release."
+
 #. EN: Couldn't check the latest version: {e}
 #. ceviri: yok
 msgid "Son sürüme bakılamadı: {e}"
@@ -3853,6 +3863,11 @@ msgstr "Getting release info…"
 #. ceviri: yok
 msgid "Sürüm bilgisi okunamadı: {e}"
 msgstr "Couldn't read the release info: {e}"
+
+#. EN: Couldn't open the releases page: {e}
+#. ceviri: yok
+msgid "Sürüm sayfası açılamadı: {e}"
+msgstr "Couldn't open the releases page: {e}"
 
 #. EN: The release has no signature.
 #. ceviri: yok
@@ -5683,6 +5698,11 @@ msgstr "Copied {} lines to the clipboard."
 #. ceviri: yok
 msgid "{} seçildi ve sabitlendi (oto güncelleme bu sürümü ezmez). Oyna'ya bas."
 msgstr "{} selected and pinned (auto-update won't overwrite it). Press Play."
+
+#. EN: {} selected. It starts when you press PLAY.
+#. ceviri: yok
+msgid "{} seçildi. OYNA'ya basınca açılır."
+msgstr "{} selected. It starts when you press PLAY."
 
 #. EN: {} selected: {} fps expected. Your old settings are in settings.ini.rampa-yedek.
 #. ceviri: yok

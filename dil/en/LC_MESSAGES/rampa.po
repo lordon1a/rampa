@@ -1882,3 +1882,9 @@ msgstr "current"
 
 msgid "✓ shader hazır · {}"
 msgstr "✓ shaders ready · {}"
+
+msgid "Kaydedildi. OYNA'ya basınca bu exe açılır."
+msgstr "Saved. Pressing PLAY starts this exe."
+
+msgid "Önce portun exe'sini seç."
+msgstr "Choose the port's exe first."

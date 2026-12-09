@@ -2327,7 +2327,7 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     dd.paket = Paket::ac(dir);
     // Eski resmi larp sürümüne geçildiğinde otomatik güncelleme onu hemen geri ezmesin: otomatik sabitle.
     if let Some(y) = dd.paket.as_ref() {
-        if !y.gimzzy_tabani() && !y.sas_cnf() && !y.dilih() {
+        if !y.gimzzy_tabani() && !y.sas_cnf() && !y.dilih() && !y.vodka() {
             let y_sv = y.surum();
             let amd = larp_indir::amd_mi(&y.dir).unwrap_or(false);
             let en_yeniden_eski = dd
@@ -2337,7 +2337,7 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
                 .is_some_and(|(son, _)| indir::yeni_mi(&son, &y_sv));
             let eskisinden_eski = eski
                 .as_ref()
-                .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf() && !e.dilih())
+                .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf() && !e.dilih() && !e.vodka())
                 .is_some_and(|e| indir::yeni_mi(&e.surum(), &y_sv));
             if en_yeniden_eski || eskisinden_eski {
                 dd.ayar.larp_sabit = Some(y_sv);
@@ -3600,20 +3600,20 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                             .as_ref()
                             .and_then(|vv| larp_indir::vodka_sec(vv))
                             .map(|(t, _)| t)
-                            .filter(|t| indir::yeni_mi(t, mevcut.trim_start_matches("VODKA").trim()))
+                            .filter(|t| indir::yeni_mi(t, crate::larp::surum_etiketi(&mevcut)))
                     } else if dilih {
                         // dilih: yalnız dilih deposu; resmi larp güncellemesiyle bozulmuşsa aynı sürüm de "onar" için önerilir
                         dilih_l
                             .as_ref()
                             .and_then(|dv| larp_indir::dilih_sec(dv))
                             .map(|(t, _)| t)
-                            .filter(|t| dilih_bozuk || indir::yeni_mi(t, mevcut.trim_start_matches("larp-dilih").trim()))
+                            .filter(|t| dilih_bozuk || indir::yeni_mi(t, crate::larp::surum_etiketi(&mevcut)))
                     } else if sas {
                         sas_l
                             .as_ref()
                             .and_then(|sv| larp_indir::sas_sec(sv))
                             .map(|(t, _)| t)
-                            .filter(|t| indir::yeni_mi(t, &mevcut))
+                            .filter(|t| indir::yeni_mi(t, crate::larp::surum_etiketi(&mevcut)))
                     } else {
                         larp_indir::sec(&v, amd, "UPDATE").map(|(t, _)| t)
                             .filter(|t| !gimzzy && !mevcut.is_empty() && (yanlis_tur || indir::yeni_mi(t, &mevcut)))
@@ -6021,11 +6021,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(exe) = rfd::FileDialog::new().set_title(t!("Portun exe'sini seç", "Choose the port's exe")).add_filter("exe", &["exe"]).pick_file() else { return };
         let d = durum();
         let mut dd = d.borrow_mut();
+        let ad = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         dd.ayar.ozel_exe = Some(exe);
         dd.ayar.port = Port::Ozel;
         dd.ayar.yaz();
         paket_yaz(&ui, &dd);
         modlar_yaz(&ui, &dd);
+        ui.set_bildirim(t!("{} seçildi. OYNA'ya basınca açılır.", "{} selected. It starts when you press PLAY.", ad).into());
     });
     bagla!(on_ozel_arg_yaz, |ui, s| {
         let d = durum();

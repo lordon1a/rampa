@@ -879,7 +879,8 @@ export component AppWindow inherits Window {
             // durum hapları kalktı (09.12 Yiğit); yerine belirgin "Port değiştir" (üst çip ve paket kartındaki düğme kalktı)
             port-gb := Rectangle {
                 // OYNA düğmesinin tam altında, onunla aynı genişlikte kısa hap; OYNA ile kartlar arasında ortada (09.12 Yiğit: "kısalt")
-                x: 0; y: 401px; height: 40px; width: oyna-tus.width;
+                // İngilizce'de PLAY dar: sürüm/"other port" yazısı kesilmesin diye en az yazı + düğme kadar
+                x: 0; y: 401px; height: 40px; width: max(oyna-tus.width, pgb.width + 120px);
                 opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 520ms; }
                 border-radius: 20px; background: T.oyuk;
                 border-width: 1px; border-color: pga.has-hover ? #ff8ab4aa : T.cizgi;
@@ -2062,7 +2063,7 @@ export component AppWindow inherits Window {
         property <bool> ac: port-menu;
         x: T.sade ? T.yan-genislik + (parent.width - T.yan-genislik - self.width) / 2 : (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 + (ac ? 0px : 10px);
-        width: 460px; height: port-ozel ? 340px : 296px;
+        width: 460px; height: port-ozel ? 392px : 296px;
         opacity: ac ? 1 : 0; visible: self.opacity > 0.01;
         animate y { duration: 320ms; easing: T.yay; } animate opacity { duration: 200ms; } animate height { duration: 300ms; easing: T.yay; }
         border-radius: T.modal-kose; background: T.modal;
@@ -2093,7 +2094,14 @@ export component AppWindow inherits Window {
             pa := TouchArea { mouse-cursor: pointer; clicked => { port-sec(i == 1); } }
         }
         if port-ozel: Rectangle {
-            x: 14px; y: 244px; width: parent.width - 28px; height: 84px;
+            x: 14px; y: 244px; width: parent.width - 28px; height: 136px;
+            // seçim anında kaydedilir; kullanıcı bunu görsün ve pencereden çıkışı bulsun (09.12 Discord: "tamam gibi bi seçenek yok")
+            Text { x: 2px; y: 82px; width: parent.width - 110px; height: 40px; vertical-alignment: center; wrap: word-wrap; font-size: 12px;
+                text: ozel-exe == "" ? @tr("Önce portun exe'sini seç.") : @tr("Kaydedildi. OYNA'ya basınca bu exe açılır.");
+                color: ozel-exe == "" ? T.sonuk : #7ee2a8; }
+            Tus { x: parent.width - 96px; y: 88px; width: 96px; height: 30px; metin: @tr("Tamam"); dolu: ozel-exe != "";
+                renk: T.pembe-acik;
+                tik => { if ozel-exe == "" { ozel-exe-sec(); } else { port-menu = false; } } }
             Text { x: 2px; y: 0; text: @tr("Exe"); color: T.sonuk; font-size: 12px; }
             Rectangle { x: 70px; y: -6px; width: parent.width - 70px - 90px; height: 28px; border-radius: 8px; background: #ffffff08;
                 border-width: 1px; border-color: #ffffff14;
