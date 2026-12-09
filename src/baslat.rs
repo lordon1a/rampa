@@ -1041,8 +1041,12 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     let u32_kod = kod.map(|k| k as u32);
     // Öncelik sırası MiniXS Doctor'dan (09.12): sanal bellek dolması, ardından gelen dstorage / sürücü çökmelerinin
     // asıl nedenidir; önce o söylenir.
+    // 1450 / larp'ın "commit headroom" uyarısı da aynı kök: RAM + sanal bellek toplamı bitti (09.12, 16 GB'lık dizüstü:
+    // 32,5 GB'ın 30,7'si doluyken log yarıda kesildi; iki gün önceki çökmesi "yeterli sistem kaynağı yok (os error 1450)")
     let neden = if son.contains("paging file is too small") || son.contains("os error 1455") || son.contains("0xc000012d")
         || u32_kod == Some(0xC000_012D)
+        || son.contains("os error 1450") || son.contains("insufficient system resources") || son.contains("yeterli sistem kaynağı yok")
+        || son.contains("commit headroom fell below")
     {
         t!("Windows'un sanal belleği (page file) doldu. Sistem sayfasındaki Sanal bellek satırından büyüt (en az 32 GB), sonra tekrar dene.",
            "Windows ran out of page file. Enlarge it from the Page file row on the System page (at least 32 GB), then try again.")
@@ -1700,6 +1704,18 @@ DXGI_ERROR_DEVICE_REMOVED
 ").unwrap();
         let pf = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
         assert!(pf.contains("page file") || pf.contains("sanal bellek"), "{pf}");
+        fs::write(d.join("play.log"), "write failed: There is not enough space on the disk. (os error 112)
+").unwrap();
+        for satir in [
+            "failed printing to stderr: İstenen hizmeti tamamlamak için yeterli sistem kaynağı yok. (os error 1450)
+",
+            "WARN larp_gpu::pipeline::make: pipelines: Windows commit headroom fell below 4 GiB; pausing drawn-pipeline
+",
+        ] {
+            fs::write(d.join("play.log"), satir).unwrap();
+            let r = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
+            assert!(r.contains("page file") || r.contains("sanal bellek"), "{satir}: {r}");
+        }
         fs::write(d.join("play.log"), "write failed: There is not enough space on the disk. (os error 112)
 ").unwrap();
         let dk = cikis_aciklama(Some(1), Some(&d)).unwrap();
