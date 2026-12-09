@@ -138,6 +138,44 @@ pub(crate) fn api_json<T: serde::de::DeserializeOwned + Serialize>(url: &str, re
 }
 
 /// `RAMPA_<AD>_BESLEME` ile test beslemesi verilebilir (sahte sunucu, gerçek ağ yok).
+/// API'siz son sürüm: github.com/<repo>/releases/latest yönlendirmesinden etiketi okur, dosya adreslerini kurar.
+/// API saatlik sınırı (IP başına 60; CGNAT'ta çok kullanıcı aynı IP'yi paylaşır) bu sayfada yok. Boyut ve özet gelmez.
+pub fn son_surum_web(repo: &str, dosyalar: &[&str]) -> Result<Surum, String> {
+    let a = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(20))
+        .user_agent(UA)
+        .redirects(0)
+        .build();
+    let url = format!("https://github.com/{repo}/releases/latest");
+    let yer = match a.get(&url).call() {
+        Ok(y) => y.header("Location").map(str::to_string),
+        Err(ureq::Error::Status(_, y)) => y.header("Location").map(str::to_string),
+        Err(e) => return Err(t!("Sürüm sayfası açılamadı: {e}", "Couldn't open the releases page: {e}")),
+    };
+    let etiket = yer
+        .as_deref()
+        .and_then(|l| l.split("/releases/tag/").nth(1))
+        .map(|t| t.trim_end_matches('/').to_string())
+        .filter(|t| !t.is_empty() && !t.contains('/'))
+        .ok_or(t!("Son sürüm bulunamadı.", "Couldn't find the latest release."))?;
+    Ok(Surum {
+        assets: dosyalar
+            .iter()
+            .map(|d| Varlik {
+                name: (*d).to_string(),
+                size: 0,
+                browser_download_url: format!("https://github.com/{repo}/releases/download/{etiket}/{d}"),
+                digest: None,
+            })
+            .collect(),
+        tag_name: etiket,
+        published_at: None,
+        prerelease: false,
+        draft: false,
+    })
+}
+
 pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "latest"));
@@ -267,7 +305,7 @@ pub fn sha256_dosya(yol: &Path) -> std::io::Result<String> {
 pub fn indir(
     v: &Varlik,
     hedef_dir: &Path,
-    mut ilerleme: impl FnMut(u64, u64),
+    ilerleme: impl FnMut(u64, u64),
     iptal: impl Fn() -> bool,
 ) -> Result<PathBuf, String> {
     let beklenen = v
@@ -276,6 +314,23 @@ pub fn indir(
         .and_then(|d| d.strip_prefix("sha256:"))
         .map(str::to_ascii_lowercase)
         .ok_or(t!("Bu sürüm dosyasının SHA-256 özeti yok; doğrulanamayan dosyayı indirmiyorum.", "This release file has no SHA-256 digest; not downloading a file that can't be verified."))?;
+    indir_ozetle(v, hedef_dir, Some(beklenen), ilerleme, iptal)
+}
+
+/// Özeti olmayan dosya: yalnız sonradan Ed25519 imzasıyla doğrulanan Rampa güncellemesi için
+/// (API sınıra takılınca sürüm sayfasından okunan sürümde GitHub özeti gelmez).
+pub(crate) fn indir_imza_dogrulanacak(v: &Varlik, hedef_dir: &Path, ilerleme: impl FnMut(u64, u64), iptal: impl Fn() -> bool) -> Result<PathBuf, String> {
+    let beklenen = v.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
+    indir_ozetle(v, hedef_dir, beklenen, ilerleme, iptal)
+}
+
+fn indir_ozetle(
+    v: &Varlik,
+    hedef_dir: &Path,
+    beklenen: Option<String>,
+    mut ilerleme: impl FnMut(u64, u64),
+    iptal: impl Fn() -> bool,
+) -> Result<PathBuf, String> {
     fs::create_dir_all(hedef_dir).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
     let son = hedef_dir.join(&v.name);
     let parca = hedef_dir.join(format!("{}.parca", v.name));
@@ -304,7 +359,7 @@ pub fn indir(
     }
     drop(yaz);
     let ozet: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if ozet != beklenen {
+    if beklenen.is_some_and(|b| b != ozet) {
         let _ = fs::remove_file(&parca);
         return Err(t!("İndirilen dosya GitHub'daki özetle uyuşmuyor; silindi. Tekrar dene.", "The download doesn't match GitHub's digest; deleted it. Try again.").into());
     }

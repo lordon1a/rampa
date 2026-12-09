@@ -32,9 +32,24 @@ pub fn imza_dogru_anahtarla(anahtar: &[u8; 32], veri: &[u8], imza: &[u8]) -> boo
 
 /// Son sürüm daha yeniyse onu döndürür.
 pub fn kontrol() -> Result<Option<Surum>, String> {
-    let s = indir::son_surum(REPO, "RAMPA_GUNCELLEME_BESLEME")?;
-    let tam = s.assets.iter().any(|v| v.name == EXE) && s.assets.iter().any(|v| v.name == IMZA);
-    Ok((tam && indir::yeni_mi(&s.tag_name, SURUM)).then_some(s))
+    let api = indir::son_surum(REPO, "RAMPA_GUNCELLEME_BESLEME");
+    let tam = |s: &Surum| s.assets.iter().any(|v| v.name == EXE) && s.assets.iter().any(|v| v.name == IMZA);
+    if let Ok(s) = &api {
+        if tam(s) && indir::yeni_mi(&s.tag_name, SURUM) {
+            return Ok(api.ok());
+        }
+    }
+    // API sınıra takılınca son_surum sessizce eski önbelleği döndürür (09.12: v0.6.43 yayınlandı, Yiğit'in IP'si sınırda,
+    // önbellekteki v0.6.42 yüzünden güncelleme hiç görünmedi). Sürüm sayfası sınırsız: oradan bir daha bak.
+    if std::env::var_os("RAMPA_GUNCELLEME_BESLEME").is_none() {
+        if let Ok(w) = indir::son_surum_web(REPO, &[EXE, IMZA]) {
+            if indir::yeni_mi(&w.tag_name, SURUM) {
+                return Ok(Some(w));
+            }
+            return Ok(None);
+        }
+    }
+    api.map(|_| None)
 }
 
 /// İndirir ve doğrular. Döner: doğrulanmış yeni exe'nin yolu (indirme klasöründe).
@@ -42,8 +57,9 @@ pub fn indir_dogrula(s: &Surum, ilerleme: impl FnMut(u64, u64), iptal: impl Fn()
     let dir = indir::indirme_dir().join("rampa");
     let exe_v = s.assets.iter().find(|v| v.name == EXE).ok_or_else(|| t!("Sürümde rampa.exe yok.", "The release has no rampa.exe."))?;
     let imza_v = s.assets.iter().find(|v| v.name == IMZA).ok_or_else(|| t!("Sürümde imza yok.", "The release has no signature."))?;
-    let imza = indir::indir(imza_v, &dir, |_, _| {}, &iptal)?;
-    let exe = indir::indir(exe_v, &dir, ilerleme, &iptal)?;
+    // imza her durumda aşağıda Ed25519 ile doğrulanır; özeti olmayan (sürüm sayfasından okunan) sürüm de bu yüzden güvenli
+    let imza = indir::indir_imza_dogrulanacak(imza_v, &dir, |_, _| {}, &iptal)?;
+    let exe = indir::indir_imza_dogrulanacak(exe_v, &dir, ilerleme, &iptal)?;
     let veri = fs::read(&exe).map_err(|e| t!("Dosya okunamadı: {e}", "Could not read the file: {e}"))?;
     let imza_b = fs::read(&imza).unwrap_or_default();
     let _ = fs::remove_file(&imza);
@@ -91,6 +107,21 @@ pub fn eskiyi_temizle() {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    /// Gerçek ağ: API'siz yol son sürümü bulur, imzalı exe gerçekten indirilir ve imzası tutar.
+    #[test]
+    #[ignore]
+    fn surum_sayfasindan_bulunur_indirilir_imza_tutar() {
+        let w = crate::indir::son_surum_web(REPO, &[EXE, IMZA]).unwrap();
+        assert!(w.tag_name.starts_with('v'), "{}", w.tag_name);
+        let dir = std::env::temp_dir().join("rampa-web-test");
+        let imza = crate::indir::indir_imza_dogrulanacak(&w.assets[1], &dir, |_, _| {}, || false).unwrap();
+        let exe = crate::indir::indir_imza_dogrulanacak(&w.assets[0], &dir, |_, _| {}, || false).unwrap();
+        let veri = std::fs::read(&exe).unwrap();
+        assert!(veri.len() > 1_000_000);
+        assert!(imza_dogru(&veri, &std::fs::read(&imza).unwrap()), "imza tutmadı");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use ed25519_dalek::{Signer, SigningKey};
 
     #[test]
