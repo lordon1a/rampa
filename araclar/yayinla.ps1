@@ -35,7 +35,10 @@ $kaynak = Join-Path $cikti "rampa-kaynak-$etiket.zip"
 git archive --format=zip --prefix="rampa-$surum/" -o $kaynak $etiket
 if ($LASTEXITCODE -ne 0) { throw 'kaynak zip olmadı' }
 
-$notlar = "Rampa $etiket. Oyun dosyası içermez. Rampa kendini bu sayfadan günceller (imzalı).`n`nKaynak kod: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
+# Sürüm notu İngilizce (sürüm sayfası herkese açık). duyuru/notes_<etiket>.md varsa başa eklenir.
+$degisiklik = Join-Path $kok "duyuru/notes_$etiket.md"
+$ust = if (Test-Path $degisiklik) { (Get-Content $degisiklik -Raw -Encoding UTF8).Trim() + "`n`n" } else { '' }
+$notlar = $ust + "Rampa $etiket. Contains no game files. Rampa updates itself from this page (signed).`n`nSource code: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
 $arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'), $kaynak,
          '--title', "Rampa $etiket", '--notes', $notlar)
 if ($Taslak) { $arg += '--draft' }
