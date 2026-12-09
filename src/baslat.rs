@@ -919,6 +919,33 @@ pub fn ozel(exe: &Path, arg: &str, a: &Ayar) -> Result<Oyun, String> {
     Ok(Oyun { cocuk, log_dir: None })
 }
 
+/// Bağlı monitörler, Windows'un sırasıyla (monitore_tasi ile aynı sıra): genişlik, yükseklik, birincil mi.
+#[cfg(windows)]
+pub fn monitorler() -> Vec<(i32, i32, bool)> {
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Rect { left: i32, top: i32, right: i32, bottom: i32 }
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumDisplayMonitors(hdc: isize, clip: *const Rect, cb: unsafe extern "system" fn(isize, isize, *const Rect, isize) -> i32, data: isize) -> i32;
+    }
+    unsafe extern "system" fn cb(_hm: isize, _hdc: isize, r: *const Rect, data: isize) -> i32 {
+        if !r.is_null() {
+            (*(data as *mut Vec<Rect>)).push(*r);
+        }
+        1
+    }
+    let mut v: Vec<Rect> = Vec::new();
+    unsafe { EnumDisplayMonitors(0, std::ptr::null(), cb, (&mut v as *mut Vec<Rect>) as isize); }
+    // birincil monitör her zaman (0,0)'dan başlar
+    v.iter().map(|r| (r.right - r.left, r.bottom - r.top, r.left == 0 && r.top == 0)).collect()
+}
+
+#[cfg(not(windows))]
+pub fn monitorler() -> Vec<(i32, i32, bool)> {
+    Vec::new()
+}
+
 /// Oyun penceresini seçilen monitöre taşır (1 tabanlı: 1 = birinci, 2 = ikinci...).
 /// Resmi larp'ta LARP_MONITOR yok; bu yöntem larp, Gimzzy, DelusionFix ve özel portların hepsinde çalışır.
 #[cfg(windows)]

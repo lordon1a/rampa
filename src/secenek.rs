@@ -76,9 +76,9 @@ pub const EKLER: &[Ek] = &[
     },
     Ek {
         id: "ek_hdr",
-        ad: ("HDR", "HDR"),
-        ac: ("Windows'ta HDR açıksa oyun da HDR10 çizer. HDR ekranın yoksa kapalı bırak.",
-             "With Windows HDR on, the game draws HDR10. Leave off without an HDR display."),
+        ad: ("HDR10", "HDR10"),
+        ac: ("Windows'ta HDR açıksa oyun da HDR10 çizer (tüm portlar). Parlaklık ayarları Tüm ayarlar'da. HDR ekranın yoksa kapalı bırak.",
+             "With Windows HDR on, the game draws HDR10 (all ports). Brightness settings are under All settings. Leave off without an HDR display."),
         degerler: &[("default", "Kapalı", "Off"), ("1", "Açık", "On")],
         yer: Yer::Ortam("LARP_HDR"),
     },
@@ -213,6 +213,16 @@ pub fn deger(p: &Paket, a: &Ayar, e: &Ek) -> String {
 }
 
 pub fn deger_adi(e: &Ek, v: &str) -> String {
+    // monitör: gerçek ekranlar (çözünürlük, birincil); bağlı olmayan numara söylenir
+    if e.id == "ek_monitor" {
+        if let Ok(n) = v.parse::<usize>() {
+            let en = crate::dil::en();
+            return match crate::baslat::monitorler().get(n.wrapping_sub(1)) {
+                Some((w, h, bir)) => format!("{n} · {w}×{h}{}", if *bir { if en { " (main)" } else { " (ana)" } } else { "" }),
+                None => format!("{n} · {}", if en { "not connected" } else { "bağlı değil" }),
+            };
+        }
+    }
     let d = e.degerler.iter().find(|d| d.0 == v).unwrap_or(&e.degerler[0]);
     if crate::dil::en() { d.2 } else { d.1 }.into()
 }
