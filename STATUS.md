@@ -919,3 +919,4 @@ Sırada:
 - MiniXS-Launcher'da ses düzeltmesi yok; cızırtı düzeltmesi dilih/VODKA/Gimzzy/MiniXS port kodunda. Resmi larp 1.3.1'de ses tamponu ayarı yok.
 - Açık: larp v1.3.1-rc.2 / rc.3-test1 çıktı; eziogg çökmesi orada düzelmiş mi bakılmadı.
 - 09.12 akşam: port penceresi baştan (iki bölme: sol portlar, sağ ayrıntı + bu PC'deki sürümler + indir); Port değiştir Gün batımı'nda OYNA altında, Sade'de başlık sağında; üst çip, paket kartı ve Sade yan kutusu kalktı. Konsol: S/X eşleşmesi kodda ve play.log'da doğru (series-s); yanlış olan etiketti (Series S altında kartın kendi belleği yazıyordu) → sabit 8–10 GB / 12 GB+ ve ✓ önerilen (≥11,5 GB → X).
+- 09.12 20:52 v0.6.43 YAYINDA (Latest). Port şeridi Gün batımı'nda OYNA satırı genişliğinde, Sade'de yan menüde Oyna'nın üstünde. Tuzak: sürüm notunda düz çift tırnak PS 5.1'de gh argümanını bölüyor ("no matches found") → notlarda “ ” kullan.
