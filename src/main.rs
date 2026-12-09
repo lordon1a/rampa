@@ -760,7 +760,7 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
     }
     let Some(t) = modlar::bul(&id) else { return };
     let d = durum();
-    let (hedef, on_surum) = {
+    let (hedef, on_surum, rakip) = {
         let mut dd = d.borrow_mut();
         if dd.mod_suruyor.contains_key(&id) {
             return;
@@ -802,7 +802,8 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             ),
         );
         modlar_yaz(ui, &dd);
-        (h, dd.mod_son.get(&id).cloned())
+        let rakip = modlar::yuva_rakibi(t, &h).map(|r| r.ad);
+        (h, dd.mod_son.get(&id).cloned(), rakip)
     };
 
     let z = ui.as_weak();
@@ -943,6 +944,7 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             let mut dd = d.borrow_mut();
             dd.mod_suruyor.remove(&id);
             dd.mod_son.insert(id.clone(), s.clone());
+            let mut sl_ekle = false;
             match sonuc {
                 Ok(()) => {
                     let msg = if t.id == "delusionfix" {
@@ -971,7 +973,16 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                     } else {
                         t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
                     };
+                    let msg = match rakip {
+                        Some(r) => msg + &t!(
+                            " {} kapatıldı (aynı dxgi.dll yuvası, oyun yalnız birini yükler); kartının anahtarıyla geri açabilirsin.",
+                            " {} was turned off (same dxgi.dll slot, the game loads only one); turn it back on with its card switch.",
+                            r
+                        ),
+                        None => msg,
+                    };
                     dd.mod_mesaj.insert(id, (msg, false));
+                    sl_ekle = streamline_gerekli(&dd, t.id, &hedef);
                 }
                 Err(e) => {
                     dd.mod_mesaj.insert(id, (e, true));
@@ -980,8 +991,24 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             mfg_yaz(&ui, &dd);
             helix_yaz(&ui, &dd);
             modlar_yaz(&ui, &dd);
+            drop(dd);
+            if sl_ekle {
+                topluluk_mod_kur(&ui, "streamline".into());
+            }
         });
     });
+}
+
+/// Resmi larp'ta OptiScaler'ın kare üretimi NVIDIA Streamline üstünden gelir (larp v1.3.1 FRAME-GENERATION.md:
+/// `bin\streamline\` + `LARP_FG_BACKEND=streamline`; Streamline yokken Rampa NGX'e zorlar ve OptiScaler kare
+/// üretemez). Resmi larp paketi Streamline getirmez (dilih, Gimzzy, VODKA getirir): OptiScaler / DLSS 5 açıkken
+/// NVIDIA kartta eksikse Rampa Streamline kartını kendiliğinden kurar.
+fn streamline_gerekli(d: &Durum, id: &str, h: &modlar::ModHedef) -> bool {
+    matches!(id, "optiscaler" | "dlss5")
+        && h.port_ad == "larp"
+        && d.bilgi.as_ref().is_some_and(|b| b.nvidia)
+        && !mfg::streamline_var(&h.bin_dir)
+        && !h.bin_dir.join("streamline.kapali").is_dir()
 }
 
 fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
@@ -2124,6 +2151,19 @@ fn kontrol_baslat(ui: &AppWindow) {
             sistem_yaz(&ui, &dd);
             yardim_yaz(&ui, &dd);
             teshis_yaz(&ui, &dd);
+            // OptiScaler'ı önceki sürümle kurmuş resmi larp oyuncusunda eksik Streamline bir kez tamamlanır
+            let sl_ekle = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar).is_some_and(|h| {
+                ["optiscaler", "dlss5"].iter().any(|id| {
+                    modlar::bul(id).is_some_and(|t| {
+                        let m = modlar::durum(t, &h);
+                        m.kurulu && !m.pasif
+                    }) && streamline_gerekli(&dd, id, &h)
+                })
+            });
+            drop(dd);
+            if sl_ekle && !larp_acik() {
+                topluluk_mod_kur(&ui, "streamline".into());
+            }
         });
     });
 }
@@ -6348,7 +6388,9 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
                 return;
             };
             let bin = p.bin();
-            let mods_modu = !p.gimzzy();
+            // Gimzzy'de yama winmm.dll olarak kurulur; o ad başka modunsa (eziogg'un MFG Unlocker'ı) bin\mods'a kurulur,
+            // Rampa'nın yükleyicisi oradan yükler
+            let mods_modu = !p.gimzzy() || (bin.join("winmm.dll").is_file() && !yama::durum(&bin).kurulu);
             let iptal = dd.yama_iptal.clone();
             iptal.store(false, Ordering::Relaxed);
             ui.set_yama_mesaj(SharedString::new());

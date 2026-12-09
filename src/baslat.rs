@@ -237,6 +237,14 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
         v.push(("LARP_MFG_UNLOCKER_DLL".into(), yol(crate::mfg::dll_yolu(&bin))));
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
+    } else if crate::modlar::optiscaler_aktif(&bin) && !crate::helix::durum(&bin).kurulu {
+        // OptiScaler (Rampa'nın ya da elle kurulmuş paket): larp v1.3.1 FRAME-GENERATION.md, kare üretimi Streamline'dan
+        // gelir, OptiScaler DLSS-G'nin yerine cevap verir. Yanında MFG Unlocker (bin\winmm.dll) varsa F10 6x'e kadar
+        // açılsın diye LARP_MFG_UNLOCKER=1 (yoksa larp DLL'i yükler ama çarpanı kartın verdiğinde tutar).
+        if mfg_winmm(&bin) {
+            v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        }
+        v.push(("LARP_FG_BACKEND".into(), if sl_hazir { "streamline" } else { "ngx" }.into()));
     } else if crate::helix::durum(&bin).kurulu || !sl_hazir {
         // HelixSR FG veya Streamline DLL'i yokken: NGX yolu zorlanır
         v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
@@ -381,7 +389,8 @@ fn gimzzy_ortam(p: &Paket, a: &Ayar, s: &Secenekler, mut v: Vec<(String, String)
     // paketin kendi launch.ps1'i ne diyorsa: Gimzzy 2 DLL yolunu LARP_MFG_UNLOCKER'a, Gimzzy 3/4
     // LARP_MFG_UNLOCKER_DLL'e verir
     let betik = fs::read_to_string(bin.join("launch.ps1")).unwrap_or_default();
-    let mfg = crate::mfg::dll_yolu(&bin);
+    // eziogg açıkken tek unlocker paketin bin\winmm.dll'i (larp onu zaten yükler; ikinci kopya çökertir)
+    let mfg = if crate::modlar::eziogg_aktif(&bin) { bin.join("winmm.dll") } else { crate::mfg::dll_yolu(&bin) };
     if mfg.is_file() {
         let ad = if betik.contains("LARP_MFG_UNLOCKER_DLL") { "LARP_MFG_UNLOCKER_DLL" } else { "LARP_MFG_UNLOCKER" };
         v.push((ad.into(), mfg.display().to_string()));
@@ -525,7 +534,8 @@ pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
     let mods = p.dir.join("mods");
     let truekeys = p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let tus_gerekli = !truekeys && klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
-    let mod_gerekli = crate::modlar::xinput_yukleyici_gerekli(&bin, &mods);
+    // Yükleyici <paket>\mods ve bin\mods'u okur (tuslar/src/mods.rs); Gimzzy'de Türkçe yama eziogg yüzünden bin\mods'ta
+    let mod_gerekli = crate::modlar::xinput_yukleyici_gerekli(&bin, &mods) || crate::modlar::xinput_yukleyici_gerekli(&bin, &bin.join("mods"));
     // larp-dilih: Rampa'nın DLL'i paketin bin'ine konmaz (dilih'in larp'ı mods\'u kendisi yükler; 09.12 Yiğit:
     // "adamın buildine dokunmuyoruz"). Bizimki önceden konduysa silinir, yabancıya dokunulmaz
     if p.dilih() {
@@ -672,6 +682,14 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     // oyuncu profili: VODKA başlatıcısının data klasörü yerine profilinki (varsayılan profilde ikisi aynı)
     ortam.retain(|(k, _)| k != "LARP_DATA_DIR");
     ortam.push(("LARP_DATA_DIR".into(), p.data_dir().display().to_string()));
+    // eziogg paketi: vodka.exe klasöründeki winmm.dll'i (paketin MFG Unlocker'ı) kendiliğinden yükler; başlatıcının
+    // verdiği mfg\MFGUnlocker.dll ikinci kopya olurdu (dilih'te çökme sebebi, paket README'si: tek unlocker). Aynı
+    // dosya verilir, oyun içi kare üretimi kapalı tutulur.
+    if crate::modlar::eziogg_aktif(&p.bin()) {
+        ortam.retain(|(k, _)| k != "LARP_MFG_UNLOCKER");
+        ortam.push(("LARP_MFG_UNLOCKER".into(), p.bin().join("winmm.dll").display().to_string()));
+    }
+    eziogg_kare_uretimi(&p.ayar_dosyasi(), &p.bin());
     let tus_etkin = tus_simgesi_dll_hazirla(p, &ortam);
     let logs = p.log_dir();
     for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
@@ -751,6 +769,15 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     c.creation_flags(crate::larp::CREATE_NO_WINDOW | oncelik_bayragi(p));
     let cocuk = c.spawn().map_err(|e| t!("larp.exe açılamadı: {e}", "Could not start larp.exe: {e}"))?;
     Ok(Oyun { cocuk, log_dir: Some(logs) })
+}
+
+/// `bin\winmm.dll` bir MFG Unlocker mı (Türkçe yamanın winmm.dll'i değil).
+fn mfg_winmm(bin: &Path) -> bool {
+    fs::read(bin.join("winmm.dll")).is_ok_and(|b| {
+        let ara = |i: &[u8]| b.windows(i.len()).any(|w| w == i);
+        let genis: Vec<u8> = "Unlocker".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        !ara(b"gta6-tr-yama") && (ara(b"Unlocker") || ara(&genis))
+    })
 }
 
 /// eziogg paketi oyun içi kare üretimi kapalıyken çalışır (paket README'si: "Keep frame_generation = off in-game so

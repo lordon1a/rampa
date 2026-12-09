@@ -577,6 +577,121 @@ pub fn optiscaler_aktif(bin: &Path) -> bool {
         .any(|ad| optiscaler_dll_mi(&bin.join(ad)))
 }
 
+/// `bin\dxgi.dll`'in sahibi. dxgi.dll, larp / larp-dilih / VODKA exe'lerinin yüklediği tek boş proxy yuvası
+/// (09.12 PE import ölçümü: üçü de yalnız dxgi.dll, winmm.dll ve d3d12.dll; winmm MFG Unlocker'ın, d3d12 oyunun):
+/// Menyoo DX12, OptiScaler, eziogg, DLSS 5 ve HelixSR FG'den aynı anda yalnız biri olabilir.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DxgiSahibi {
+    Yok,
+    /// Rampa'nın kurduğu, açık bir kart (id)
+    Kart(&'static str),
+    Helix,
+    ElleOptiScaler,
+    Menyoo,
+    ReShade,
+    Bilinmeyen,
+}
+
+pub fn dxgi_sahibi(bin: &Path) -> DxgiSahibi {
+    let yol = bin.join("dxgi.dll");
+    if !yol.is_file() {
+        return DxgiSahibi::Yok;
+    }
+    for t in KATALOG.iter().filter(|t| t.yer == Yer::BinDir) {
+        let Ok(m) = fs::read_to_string(bin.join(format!(".rampa-mod-{}.json", t.id))) else { continue };
+        let Ok(iz) = serde_json::from_str::<Iz>(&m) else { continue };
+        if !iz.pasif && iz.dosyalar.iter().any(|d| d.eq_ignore_ascii_case("dxgi.dll")) {
+            return DxgiSahibi::Kart(t.id);
+        }
+    }
+    if crate::helix::durum(bin).kurulu {
+        return DxgiSahibi::Helix;
+    }
+    if optiscaler_dll_mi(&yol) {
+        return DxgiSahibi::ElleOptiScaler;
+    }
+    let b = fs::read(&yol).unwrap_or_default();
+    let ara = |i: &[u8]| b.windows(i.len()).any(|w| w.eq_ignore_ascii_case(i));
+    if ara(b"menyoo") {
+        DxgiSahibi::Menyoo
+    } else if ara(b"reshade") {
+        DxgiSahibi::ReShade
+    } else {
+        DxgiSahibi::Bilinmeyen
+    }
+}
+
+/// dxgi.dll yuvasını kullanan kartlar.
+fn dxgi_karti(id: &str) -> bool {
+    matches!(id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5")
+}
+
+/// `t` kurulurken ya da açılırken Rampa'nın kendiliğinden kapatacağı, aynı yuvadaki açık Rampa kartı
+/// (dxgi.dll'i tutan kart ya da OptiScaler'la birlikte çalışmayan XeSS MFG Unlocker). Dosyaları silinmez, `.kapali`
+/// olur; kartın anahtarıyla geri açılır. eziogg zaten OptiScaler içerir: OptiScaler kartı onu kapatmaz (mesaj verir).
+pub fn yuva_rakibi(t: &ModTanim, h: &ModHedef) -> Option<&'static ModTanim> {
+    if !dxgi_karti(t.id) {
+        return None;
+    }
+    if t.id != "menyoo" && xemfg_aktif(&h.bin_dir) {
+        return bul("xemfg");
+    }
+    match dxgi_sahibi(&h.bin_dir) {
+        DxgiSahibi::Kart(id) if id != t.id && !(t.id == "optiscaler" && id == "eziogg_xemfg") => bul(id),
+        _ => None,
+    }
+}
+
+/// Rakip kartı kapatır; kapatılanın adını döner.
+pub fn yuvayi_bosalt(t: &ModTanim, h: &ModHedef) -> Result<Option<&'static str>, String> {
+    let Some(r) = yuva_rakibi(t, h) else { return Ok(None) };
+    ac_kapa(r, h, false)?;
+    Ok(Some(r.ad))
+}
+
+/// dxgi.dll yuvası Rampa'nın kapatamayacağı bir şeyle doluysa nedenini (dosyanın tam yoluyla) söyler.
+fn dxgi_yuva_mesaji(t: &ModTanim, h: &ModHedef) -> Option<String> {
+    if yuva_rakibi(t, h).is_some() {
+        return None;
+    }
+    let yol = h.bin_dir.join("dxgi.dll");
+    let y = yol.display();
+    let kimin = match dxgi_sahibi(&h.bin_dir) {
+        DxgiSahibi::Yok => return None,
+        DxgiSahibi::Kart("eziogg_xemfg") if t.id == "optiscaler" => {
+            return Some(t!(
+                "eziogg paketi zaten OptiScaler içerir (oyunda Insert ile açılır); ayrıca kurmana gerek yok.",
+                "The eziogg bundle already includes OptiScaler (Insert in game); no need to install it separately."
+            ))
+        }
+        DxgiSahibi::Kart(_) => return None,
+        DxgiSahibi::Helix => {
+            return Some(t!(
+                "HelixSR FG kurulu (aynı dxgi.dll yuvasını kullanır). Önce HelixSR FG'yi kaldır.",
+                "HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first."
+            ))
+        }
+        DxgiSahibi::ElleOptiScaler if t.id == "optiscaler" => {
+            return Some(t!(
+                "OptiScaler bu klasöre elle kurulmuş ({}): Rampa ona dokunmaz, olduğu gibi çalışır. Rampa'nın kurmasını istersen önce o dosyayı sil.",
+                "OptiScaler was installed here by hand ({}): Rampa leaves it alone and it works as is. To let Rampa install it, delete that file first.",
+                y
+            ))
+        }
+        DxgiSahibi::ElleOptiScaler => t!("elle kurulmuş OptiScaler", "a hand-installed OptiScaler"),
+        DxgiSahibi::Menyoo => t!("elle kurulmuş Menyoo", "a hand-installed Menyoo"),
+        DxgiSahibi::ReShade => "ReShade".to_string(),
+        DxgiSahibi::Bilinmeyen => t!("Rampa'nın tanımadığı bir mod", "a mod Rampa doesn't recognise"),
+    };
+    Some(t!(
+        "{} şu an {} ve Rampa onu kurmamış. {} aynı dxgi.dll yuvasını kullanır, oyun yalnız birini yükler: önce o dosyayı sil ya da adını değiştir.",
+        "{} is currently {} that Rampa didn't install. {} uses the same dxgi.dll slot and the game loads only one: delete or rename that file first.",
+        y,
+        kimin,
+        t.ad
+    ))
+}
+
 /// MFG Unlocker v1.7.3: OptiScaler süreçteyken XeMFG standalone kapalı kalır (kaynak `xess/d3d12_host.cpp`
 /// `optiscaler_host::Detected()` → "optiscaler"; `patcher.cpp` ConfigureXemfg) ve kendi menüsü OptiScaler'a bırakılır
 /// (yalnız DLSS SR/DLAA/RR çalışırken görünür, kare üretimi OptiScaler'ın menüsünde: `optiscaler_host.h`, `docs/optiscaler.md`).
@@ -808,18 +923,15 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         );
     } else if t.id == "xemfg" && optiscaler_aktif(&h.bin_dir) {
         cakisma = xemfg_optiscaler_uyarisi();
-    } else if matches!(t.id, "optiscaler" | "eziogg_xemfg" | "dlss5") && xemfg_aktif(&h.bin_dir) {
-        cakisma = t!(
-            "XeSS MFG Unlocker kurulu: ikisi aynı anda çalışmaz. Önce XeSS MFG Unlocker'ı kapat ya da kaldır.",
-            "XeSS MFG Unlocker is installed: the two cannot run together. Turn XeSS MFG Unlocker off or remove it first."
-        );
-    } else if matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5") {
+    } else if dxgi_karti(t.id) {
+        // Aynı yuvadaki Rampa kartı (Menyoo/OptiScaler/eziogg/DLSS 5/XeSS MFG) engel değil: kurarken Rampa onu kapatır
+        // (`yuvayi_bosalt`). Engel yalnız Rampa'nın kurmadığı, kapatamayacağı dosya.
         if crate::helix::durum(&h.bin_dir).kurulu {
             cakisma = t!(
                 "HelixSR FG kurulu (aynı dxgi.dll slotunu kullanır). Önce HelixSR FG'yi kaldır.",
                 "HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first."
             );
-        } else if h.bin_dir.join("dxgi.dll").exists() {
+        } else if h.bin_dir.join("dxgi.dll").exists() && yuva_rakibi(t, h).is_none() {
             cakisma = if h.port_ad == "SAS-CNF" && h.bin_dir.join("menyooStuff").is_dir() {
                 if t.id == "menyoo" {
                     t!(
@@ -833,10 +945,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                     )
                 }
             } else {
-                t!(
-                    "bin klasöründe başka bir modun dxgi.dll'i var (Menyoo / OptiScaler / ReShade). Önce onu kaldır.",
-                    "Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first."
-                )
+                dxgi_yuva_mesaji(t, h).unwrap_or_default()
             };
         }
     }
@@ -973,11 +1082,21 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
         fs::write(&iz_p, json).map_err(|e| e.to_string())?;
         return Ok(());
     }
-    if acik && matches!(t.id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5") && (crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists()) && iz.pasif {
-        return Err(t!(
-            "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG, Menyoo veya OptiScaler) var. Önce onu kaldır.",
-            "Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first."
-        ));
+    if acik && t.id == "eziogg_xemfg" {
+        crate::yama::mods_a_tasi(&h.bin_dir);
+    }
+    if acik && dxgi_karti(t.id) && iz.pasif {
+        // Aynı yuvadaki açık Rampa kartı kendiliğinden kapanır; kalan engel Rampa'nın kurmadığı dosya
+        yuvayi_bosalt(t, h)?;
+        if crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists() {
+            return Err(dxgi_yuva_mesaji(t, h).unwrap_or_else(|| {
+                t!(
+                    "bin klasöründe başka bir dxgi.dll var ({}). Önce onu kaldır.",
+                    "Another dxgi.dll is in bin ({}). Remove it first.",
+                    h.bin_dir.join("dxgi.dll").display()
+                )
+            }));
+        }
     }
     for rel in &iz.dosyalar {
         if !yuklenebilir_mi(rel) || rel.contains("..") {
@@ -1784,6 +1903,12 @@ fn dlss5_gecici_kopya(kurucu: &Path) -> std::io::Result<PathBuf> {
 }
 
 pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    yuvayi_bosalt(t, h)?;
+    if t.id == "eziogg_xemfg" {
+        // Gimzzy'de Türkçe yama bin\winmm.dll'dir; eziogg'un MFG Unlocker'ı da bu adı ister. Yama önce bin\mods'a
+        // taşınır (Rampa'nın yükleyicisi oradan yükler), yoksa kurulum onu yedeğe kaldırıp sessizce kapatıyordu.
+        crate::yama::mods_a_tasi(&h.bin_dir);
+    }
     let d = durum(t, h);
     if !d.kurulu && !d.cakisma.is_empty() {
         return Err(d.cakisma);
@@ -2571,10 +2696,14 @@ mod test {
         assert!(ini.contains("Dxgi=false"));
         assert!(ini.contains("EnableHotSwapping=true"));
         assert!(ini.contains("OverlayMenu=true"));
-        // Menyoo ile dxgi.dll çakışması korunur
-        assert!(!durum(bul("menyoo").unwrap(), &h).cakisma.is_empty());
+        // Menyoo aynı dxgi.dll yuvası: kart engellenmez, Menyoo kurulurken Rampa OptiScaler'ı kapatır
+        let mt = bul("menyoo").unwrap();
+        assert!(durum(mt, &h).cakisma.is_empty());
+        assert_eq!(yuva_rakibi(mt, &h).map(|r| r.id), Some("optiscaler"));
+        assert_eq!(dxgi_sahibi(&h.bin_dir), DxgiSahibi::Kart("optiscaler"));
         // Toggle ve kaldır
         ac_kapa(ot, &h, false).unwrap();
+        assert_eq!(dxgi_sahibi(&h.bin_dir), DxgiSahibi::Yok);
         assert!(!h.bin_dir.join("dxgi.dll").exists());
         assert!(h.bin_dir.join("dxgi.dll.kapali").is_file());
         kaldir(ot, &h).unwrap();
@@ -3074,9 +3203,10 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(!optiscaler_aktif(&h.bin_dir));
         fs::write(h.bin_dir.join("winmm.dll"), b"MZ OptiScaler as winmm").unwrap();
         assert!(optiscaler_aktif(&h.bin_dir));
-        // XeMFG kurulu ve açıkken OptiScaler kurulmaz; XeMFG kapalıysa kurulabilir
+        // XeMFG kurulu ve açıkken OptiScaler engellenmez: kurulurken Rampa XeMFG'yi kapatır
         fs::remove_file(h.bin_dir.join("winmm.dll")).unwrap();
-        assert!(!durum(ot, &h).cakisma.is_empty());
+        assert!(durum(ot, &h).cakisma.is_empty());
+        assert_eq!(yuva_rakibi(ot, &h).map(|r| r.id), Some("xemfg"));
         ac_kapa(xt, &h, false).unwrap();
         assert!(durum(ot, &h).cakisma.is_empty());
         ac_kapa(xt, &h, true).unwrap();
@@ -3246,6 +3376,44 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(uyumsuz_mfg_kapat(&h).is_empty(), "resmi larp v1.3.1'de açık kalır");
         ac_kapa(et, &h, false).unwrap();
         assert!(!eziogg_aktif(&h.bin_dir), "kapalı paket devrede sayılmaz");
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn gimzzy_eziogg_turkce_yamayi_mods_a_tasir_ve_dxgi_sahibi_soylenir() {
+        // 09.12 Discord: eziogg kurulunca Gimzzy'nin Türkçe yaması (bin\winmm.dll) yedeğe kaldırılıp kapanıyordu;
+        // Menyoo "bin'de dxgi var" diyor ama kimin olduğunu söylemiyordu
+        let kok = std::env::temp_dir().join(format!("rampa-test-gimzzy-yama-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "Gimzzy".into(), rampa_yukleyici: true };
+        fs::create_dir_all(h.bin_dir.join("tr_yama")).unwrap();
+        fs::write(h.bin_dir.join("winmm.dll"), b"MZ [gta6-tr-yama]").unwrap();
+        fs::write(h.bin_dir.join("tr_yama").join("tr_yama.ini"), b"enabled=1
+").unwrap();
+        let et = bul("eziogg_xemfg").unwrap();
+        let zp = kok.join("bin.zip");
+        sahte_zip(&zp, &[("bin/dxgi.dll", b"MZ OptiScaler"), ("bin/winmm.dll", b"MZ_MFG Unlocker"), ("bin/OptiScaler.ini", b"[FrameGen]
+")]);
+        kur(et, &zp, &h, "XeMFG").unwrap();
+        assert!(eziogg_aktif(&h.bin_dir));
+        assert_eq!(fs::read(h.bin_dir.join("winmm.dll")).unwrap(), b"MZ_MFG Unlocker");
+        assert!(h.bin_dir.join("mods").join(crate::yama::MOD_DLL).is_file(), "yama mods klasörüne taşındı");
+        assert!(crate::yama::durum(&h.bin_dir).kurulu, "yama kurulu kalır");
+        assert!(crate::modlar::xinput_yukleyici_gerekli(&h.bin_dir, &h.bin_dir.join("mods")), "yükleyici konur");
+        // OptiScaler kartı: eziogg zaten içerir
+        let ot = bul("optiscaler").unwrap();
+        assert_eq!(dxgi_sahibi(&h.bin_dir), DxgiSahibi::Kart("eziogg_xemfg"));
+        assert!(yuva_rakibi(ot, &h).is_none());
+        assert!(durum(ot, &h).cakisma.contains("eziogg"), "{}", durum(ot, &h).cakisma);
+        // Menyoo: eziogg'u kendiliğinden kapatır (aynı dxgi.dll yuvası)
+        let mt = bul("menyoo").unwrap();
+        assert!(durum(mt, &h).cakisma.is_empty());
+        assert_eq!(yuvayi_bosalt(mt, &h).unwrap(), Some(et.ad));
+        assert!(!eziogg_aktif(&h.bin_dir) && !h.bin_dir.join("dxgi.dll").exists());
+        // Rampa'nın kurmadığı dxgi.dll: tam yoluyla söylenir
+        fs::write(h.bin_dir.join("dxgi.dll"), b"MZ ReShade").unwrap();
+        let c = durum(mt, &h).cakisma;
+        assert!(c.contains("ReShade") && c.contains("dxgi.dll"), "{c}");
         let _ = fs::remove_dir_all(&kok);
     }
 }
