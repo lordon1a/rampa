@@ -1708,3 +1708,27 @@ msgstr "One click · speed-focused CNF fork"
 
 msgid "VODKA indir"
 msgstr "Download VODKA"
+
+msgid "Profil"
+msgstr "Profile"
+
+msgid "Varsayılan"
+msgstr "Default"
+
+msgid "Kim oynuyor?"
+msgstr "Who's playing?"
+
+msgid "Her profilin kayıtları ve oyun içi ayarları ayrıdır. Yeni profil grafik ayarını bir kez Varsayılan'dan alır; sonra kendi ayarıyla devam eder."
+msgstr "Each profile has its own saves and in-game settings. A new profile copies its graphics settings from Default once, then keeps its own."
+
+msgid "Şu an"
+msgstr "Current"
+
+msgid "Ekle"
+msgstr "Add"
+
+msgid "Oyuncu: {}"
+msgstr "Player: {}"
+
+msgid "Yeni profil adı (ör. Kardeşim)"
+msgstr "New profile name (e.g. Alex)"

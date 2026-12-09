@@ -186,7 +186,7 @@ pub fn indir(k: &HazirKayit, dir: &Path, mut ilerleme: impl FnMut(u64, u64)) -> 
     }
     let url = adres(k).ok_or_else(|| t!("Bu kaydın indirme adresi yok.", "This save has no download link."))?;
     fs::create_dir_all(dir).map_err(|e| t!("Klasör açılamadı: {e}", "Could not create the folder: {e}"))?;
-    let yanit = crate::indir::ajan().get(&url).call().map_err(|e| t!("İndirme başlamadı: {e}", "Download didn't start: {e}"))?;
+    let yanit = crate::indir::baslat(&url)?;
     let mut oku = yanit.into_reader().take(EN_BUYUK + 1);
     let mut veri = Vec::with_capacity(k.size as usize);
     let mut tampon = vec![0u8; 1 << 16];

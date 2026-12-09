@@ -164,6 +164,16 @@ msgstr "Switch to AMD"
 msgid "AYARLAR"
 msgstr "SETTINGS"
 
+#. EN: The name can be at most {} characters.
+#. ceviri: yok
+msgid "Ad en çok {} karakter olabilir."
+msgstr "The name can be at most {} characters."
+
+#. EN: The name can't contain | = ;
+#. ceviri: yok
+msgid "Adda | = ; kullanılamaz."
+msgstr "The name can't contain | = ;"
+
 #. EN: No shader/pipeline files were found to import.
 #. ceviri: yok
 msgid "Aktarılacak shader/pipeline dosyası bulunamadı."
@@ -328,6 +338,11 @@ msgstr "Settings already work together."
 #. ceviri: yok
 msgid "Ayrıntılar"
 msgstr "Details"
+
+#. EN: Ayşe added. Click it to switch.
+#. ceviri: yok
+msgid "Ayşe eklendi. Seçmek için üstüne tıkla."
+msgstr "Ayşe added. Click it to switch."
 
 #. EN: ON · LARP'S OWN
 #. ceviri: yok
@@ -538,6 +553,16 @@ msgstr "Only {} of RAM is free. This game needs a lot; when RAM runs out it free
 #. ceviri: yok
 msgid "Bu MFG Unlocker larp paketinle geldi, Rampa koymadı; silmiyorum."
 msgstr "This MFG Unlocker came with your larp package, Rampa didn't add it; not deleting it."
+
+#. EN: That's the default profile's name; pick another one.
+#. ceviri: yok
+msgid "Bu ad varsayılan profilin adı; başka bir ad seç."
+msgstr "That's the default profile's name; pick another one."
+
+#. EN: A profile with that name already exists.
+#. ceviri: yok
+msgid "Bu adda bir profil zaten var."
+msgstr "A profile with that name already exists."
 
 #. EN: Not enough graphics memory ({:.0} GB) or RAM ({:.0} GB) for this preset: expect stutter, {} is smoother.
 #. ceviri: yok
@@ -1003,6 +1028,11 @@ msgstr "Export (zip)"
 #. ceviri: yok
 msgid "ESKİ KURULUMLAR VE YER AÇMA"
 msgstr "OLD INSTALLS & CLEANUP"
+
+#. EN: Add
+#. ceviri: yok
+msgid "Ekle"
+msgstr "Add"
 
 #. EN: Graphics card
 #. ceviri: yok
@@ -1634,6 +1664,11 @@ msgstr "All set"
 msgid "Her başlatıcı kaydı kendi klasöründe tutar. Başka larp'taki, başka başlatıcıdaki ya da zip'teki kaydını buradan bu pakete al; kendi kaydını zip yapıp başka bilgisayara taşı. Almadan önce bu paketteki kayıt yedeklenir; Rampa her Oyna'da da yedek alır."
 msgstr "Every launcher keeps saves in its own folder. Bring your save from another larp, another launcher or a zip into this package here; export your own save as a zip to move it to another PC. This package's save is backed up first; Rampa also backs up on every Play."
 
+#. EN: Each profile has its own saves and in-game settings. A new profile copies its graphics settings from Default once, then keeps its own.
+#. ceviri: yok
+msgid "Her profilin kayıtları ve oyun içi ayarları ayrıdır. Yeni profil grafik ayarını bir kez Varsayılan'dan alır; sonra kendi ayarıyla devam eder."
+msgstr "Each profile has its own saves and in-game settings. A new profile copies its graphics settings from Default once, then keeps its own."
+
 #. EN: Everything is up to date
 #. ceviri: yok
 msgid "Her şey güncel"
@@ -1973,6 +2008,11 @@ msgstr "Your saves"
 #. ceviri: yok
 msgid "Kendine göre ayarla."
 msgstr "Make it yours."
+
+#. EN: Who's playing?
+#. ceviri: yok
+msgid "Kim oynuyor?"
+msgstr "Who's playing?"
 
 #. EN: Classic
 #. ceviri: yok
@@ -2699,6 +2739,11 @@ msgstr "Can't install while the game runs (winmm.dll is in use). Close it and pr
 msgid "Oyun açıkken kurulmaz ya da kaldırılmaz."
 msgstr "Can't install or remove while the game runs."
 
+#. EN: You can't switch profiles while the game is open. Close the game first.
+#. ceviri: yok
+msgid "Oyun açıkken profil değiştirilemez. Önce oyunu kapat."
+msgstr "You can't switch profiles while the game is open. Close the game first."
+
 #. EN: Not while the game runs (F10 would overwrite it). Press again after closing it.
 #. ceviri: yok
 msgid "Oyun açıkken yazmıyorum (F10 üstüne yazar). Kapatınca tekrar bas."
@@ -2884,6 +2929,11 @@ msgstr "Bundle logs into a zip or copy a redacted summary (username & paths mask
 msgid "Oyuna bağlandı, çeviri bekleniyor"
 msgstr "Hooked into the game, waiting for text"
 
+#. EN: Player: {}
+#. ceviri: yok
+msgid "Oyuncu: {}"
+msgstr "Player: {}"
+
 #. EN: Press Backspace in game to pick 2x-6x. Keep frame generation on DLSS in F10.
 #. ceviri: yok
 msgid "Oyunda Backspace menüsünden 2x-6x seç. F10'da kare üretimi DLSS kalmalı."
@@ -3058,6 +3108,21 @@ msgstr "Compare ports"
 #. ceviri: yok
 msgid "Portun exe'sini seç"
 msgstr "Choose the port's exe"
+
+#. EN: Profile
+#. ceviri: yok
+msgid "Profil"
+msgstr "Profile"
+
+#. EN: Type a name for the profile.
+#. ceviri: yok
+msgid "Profil için bir ad yaz."
+msgstr "Type a name for the profile."
+
+#. EN: Profile: {}. Saves and in-game settings are this profile's.
+#. ceviri: yok
+msgid "Profil: {}. Kayıtlar ve oyun içi ayarlar bu profilin."
+msgstr "Profile: {}. Saves and in-game settings are this profile's."
 
 #. EN: Apps close normally: browser tabs come back next time you open them.
 #. ceviri: yok
@@ -3969,6 +4034,11 @@ msgstr "Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, S
 msgid "VRAM uyarısı: bu ayarlar yaklaşık {} GB ister, kartın {:.0} GB (%90 üstü). Takılma olursa Series S, daha düşük çözünürlük ya da 1 seviye düşük doku seç."
 msgstr "VRAM warning: these settings need about {} GB on your {:.0} GB card (over 90%). If it stutters, switch to Series S, lower resolution, or 1 level down textures."
 
+#. EN: Default
+#. ceviri: yok
+msgid "Varsayılan"
+msgstr "Default"
+
 #. EN: Cancel
 #. ceviri: yok
 msgid "Vazgeç"
@@ -4148,6 +4218,11 @@ msgstr "New larp {} is out, installing it…"
 #. ceviri: yok
 msgid "Yeni modlar eklendi"
 msgstr "New mods added"
+
+#. EN: New profile name (e.g. Alex)
+#. ceviri: yok
+msgid "Yeni profil adı (ör. Kardeşim)"
+msgstr "New profile name (e.g. Alex)"
 
 #. EN: New version available.
 #. ceviri: yok
@@ -4488,6 +4563,11 @@ msgstr "most stable"
 #. ceviri: yok
 msgid "en yeni"
 msgstr "newest"
+
+#. EN: The eziogg bundle stops the game from opening on larp v1.2.5 and newer (its MFG Unlocker crashes at startup): it won't install on this larp, and if installed Rampa turns it off at launch. For frame generation use the OptiScaler card or larp's own F10 → Frames setting.
+#. ceviri: yok
+msgid "eziogg paketi larp v1.2.5 ve sonrasında oyunu açtırmıyor (içindeki MFG Unlocker açılışta çöküyor): bu larp'a kurulmaz, kuruluysa Rampa oyunu açarken kapatır. Kare üretimi için OptiScaler kartını ya da larp'ın F10 → Frames ayarını kullan."
+msgstr "The eziogg bundle stops the game from opening on larp v1.2.5 and newer (its MFG Unlocker crashes at startup): it won't install on this larp, and if installed Rampa turns it off at launch. For frame generation use the OptiScaler card or larp's own F10 → Frames setting."
 
 #. EN: Could not write game-dir.txt: {e}
 #. ceviri: yok
@@ -5229,6 +5309,11 @@ msgstr "{} min · didn't reach the open world"
 msgid "{} dosya · son: {}"
 msgstr "{} files · last: {}"
 
+#. EN: {} added. Click it to switch.
+#. ceviri: yok
+msgid "{} eklendi. Seçmek için üstüne tıkla."
+msgstr "{} added. Click it to switch."
+
 #. EN: {} enabled.
 #. ceviri: yok
 msgid "{} etkinleştirildi."
@@ -5313,6 +5398,11 @@ msgstr "{} installed"
 #. ceviri: yok
 msgid "{} larp paketi buldum: hangisiyle oynayacağını seç."
 msgstr "Found {} larp packages: pick the one to play with."
+
+#. EN: {} was removed from the list. Its saves were kept: {}
+#. ceviri: yok
+msgid "{} listeden çıkarıldı. Kayıtları silinmedi: {}"
+msgstr "{} was removed from the list. Its saves were kept: {}"
 
 #. EN: Mod updates available: {}
 #. ceviri: yok
@@ -5838,6 +5928,11 @@ msgstr "Backup now"
 #. ceviri: yok
 msgid "Şimdi yeniden başlat"
 msgstr "Restart now"
+
+#. EN: Current
+#. ceviri: yok
+msgid "Şu an"
+msgstr "Current"
 
 #. EN: Now {:.0}% (Windows scale {:.0}%).
 #. ceviri: yok

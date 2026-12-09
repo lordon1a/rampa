@@ -76,6 +76,33 @@ pub(crate) fn ajan() -> ureq::Agent {
         .build()
 }
 
+/// Dosya indirme isteğini başlatır. GitHub'ın dosya sunucusu bazı ağlarda geç cevap veriyor
+/// ("timed out reading response"): 60 sn bekler, olmazsa 2 ve 5 sn arayla iki kez daha dener.
+/// 404/403 gibi kesin cevaplarda tekrar denemez.
+pub(crate) fn baslat(url: &str) -> Result<ureq::Response, String> {
+    let ajan = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(60))
+        .user_agent(UA)
+        .build();
+    let mut son = String::new();
+    for bekle in [0u64, 2, 5] {
+        if bekle > 0 {
+            std::thread::sleep(Duration::from_secs(bekle));
+        }
+        match ajan.get(url).call() {
+            Ok(y) => return Ok(y),
+            Err(e @ ureq::Error::Status(..)) => {
+                son = e.to_string();
+                break;
+            }
+            Err(e) => son = e.to_string(),
+        }
+    }
+    let e = son;
+    Err(t!("İndirme başlamadı: {e}", "Download didn't start: {e}").into())
+}
+
 /// GitHub API'sinden JSON okur; `onbellek` açıksa 15 dk önbellek, hata olursa eski önbellek (sürüm
 /// listelerindeki gibi). `tur` önbellek dosyasının adında kullanılır.
 pub(crate) fn api_json<T: serde::de::DeserializeOwned + Serialize>(url: &str, repo: &str, tur: &str, onbellek: bool) -> Result<T, String> {
@@ -253,7 +280,7 @@ pub fn indir(
     let son = hedef_dir.join(&v.name);
     let parca = hedef_dir.join(format!("{}.parca", v.name));
 
-    let yanit = ajan().get(&v.browser_download_url).call().map_err(|e| t!("İndirme başlamadı: {e}", "Download didn't start: {e}"))?;
+    let yanit = baslat(&v.browser_download_url)?;
     let toplam = yanit.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(v.size);
     let mut oku = yanit.into_reader();
     let mut yaz = File::create(&parca).map_err(|e| t!("Dosya yazılamadı: {e}", "Could not write the file: {e}"))?;

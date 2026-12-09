@@ -414,6 +414,9 @@ export component OyunAyarKart inherits Rectangle {
     in property <string> tahmin-alt;
     in property <bool> tahmin-olculen;
     in property <string> onayar-mesaj;
+    // oyuncu profili (Varsayılan ya da adı)
+    in property <string> profil-ad;
+    callback profil-ac();
     callback konsol-sec(bool);
     callback onayar-sec(int);
     callback klasik-sec();
@@ -432,8 +435,19 @@ export component OyunAyarKart inherits Rectangle {
                 tik => { konsol-sec(i == 1); }
             }
         }
-        Text { x: root.etiket-w + 356px; width: parent.width - self.x; height: parent.height; vertical-alignment: center; overflow: elide;
+        Text { x: root.etiket-w + 356px; width: max(0px, oyc.x - self.x - 12px); height: parent.height; vertical-alignment: center; overflow: elide;
             text: @tr("Ekran kartı belleğine göre seçilir."); color: T.sonuk; font-size: 12px; }
+        // oyuncu profili: sağa yaslı çip ("Kim oynuyor?" penceresini açar)
+        oyc := Rectangle {
+            x: parent.width - self.width; y: 8px; height: 30px; width: min(230px, oyct.preferred-width + 42px); border-radius: 6px;
+            background: oyca.has-hover ? #3a3a3a : #2d2d2d; border-width: 1px; border-color: oyca.has-hover ? #5a5a5a : #474747;
+            animate background { duration: 140ms; }
+            oyct := Text { x: 12px; width: parent.width - 42px; height: parent.height; vertical-alignment: center; overflow: elide;
+                text: @tr("Oyuncu: {}", profil-ad); color: #f0f0f0; font-size: 12.5px; }
+            Path { x: parent.width - 24px; y: 10px; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24; commands: "M5 9 L12 16 L19 9";
+                stroke: #c8c8c8; stroke-width: 2.6px; fill: transparent; stroke-line-cap: round; }
+            oyca := TouchArea { mouse-cursor: pointer; clicked => { profil-ac(); } }
+        }
     }
     // grafik ön ayarı
     Rectangle {

@@ -22,6 +22,7 @@ mod larp_indir;
 mod mfg;
 mod modlar;
 mod pencere;
+mod profil;
 mod rapor;
 mod secenek;
 mod sistem;
@@ -1184,7 +1185,35 @@ fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
     ui.set_o_oneri(oneri.into());
 }
 
+/// Oyuncu profilleri: liste (0 = Varsayılan, adı arayüzde çevrilir), seçili olan ve adı.
+fn profil_yaz(ui: &AppWindow, a: &Ayar) {
+    let mut v: Vec<slint::SharedString> = vec!["".into()];
+    v.extend(a.profiller.iter().map(|x| slint::SharedString::from(x.as_str())));
+    let secili = a.profiller.iter().position(|x| x == &a.profil).map_or(0, |i| i as i32 + 1);
+    ui.set_profiller(model(v));
+    ui.set_profil_secili(secili);
+    ui.set_profil_ad(a.profil.clone().into());
+}
+
+/// Profil değiştirir (oyun kapalıyken): ayar yazılır, profil klasörü hazırlanır, kayıt özeti ve Grafik yenilenir.
+fn profil_gec(ui: &AppWindow, ad: String) -> Result<(), String> {
+    let d = durum();
+    if d.borrow().oyun_bizde || larp_acik() {
+        return Err(t!("Oyun açıkken profil değiştirilemez. Önce oyunu kapat.", "You can't switch profiles while the game is open. Close the game first."));
+    }
+    let mut dd = d.borrow_mut();
+    dd.ayar.profil = ad;
+    dd.ayar.yaz();
+    profil::ayarla(&dd.ayar.profil);
+    if let Some(p) = dd.paket.as_ref() {
+        profil::hazirla(p);
+    }
+    paket_yaz(ui, &dd);
+    Ok(())
+}
+
 fn paket_yaz(ui: &AppWindow, d: &Durum) {
+    profil_yaz(ui, &d.ayar);
     match &d.paket {
         Some(p) => {
             let sv = p.surum();
@@ -2478,9 +2507,11 @@ fn oyunu_baslat(ui: &AppWindow) {
             ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
             return;
         }
-        // kaldığın kayıt: en son Oyna'da kullanılan kayıt (başka paket/Gimzzy) bu paketinkinden yeniyse gelir
+        // kaldığın kayıt: en son Oyna'da kullanılan kayıt (başka paket/Gimzzy) bu paketinkinden yeniyse gelir.
+        // Oyuncu profili başına ayrı: bir profilin kaydı başkasınınkine hiç gelmez.
+        crate::profil::hazirla(dd.paket.as_ref().unwrap());
         let simdi = kayit_dir(dd.paket.as_ref().unwrap());
-        if let Some(onceki) = dd.ayar.son_kayit.clone() {
+        if let Some(onceki) = dd.ayar.son_kayit_al() {
             match kayit::son_oynanani_getir(&onceki, &simdi) {
                 Ok(Some(o)) => ui.set_bildirim(t!("Kaldığın kayıt bu pakete getirildi ({}). Bu paketteki eski kayıt yedeklendi: Kayıtlar'dan geri alınır.",
                                                   "Your latest save was brought into this package ({}). The older one here was backed up: restore it from Saves.",
@@ -2489,8 +2520,8 @@ fn oyunu_baslat(ui: &AppWindow) {
                 Err(e) => ui.set_bildirim(e.into()),
             }
         }
-        if dd.ayar.son_kayit.as_deref() != Some(simdi.as_path()) {
-            dd.ayar.son_kayit = Some(simdi);
+        if dd.ayar.son_kayit_al().as_deref() != Some(simdi.as_path()) {
+            dd.ayar.son_kayit_koy(simdi);
             dd.ayar.yaz();
         }
         let p = dd.paket.as_ref().unwrap();
@@ -4766,7 +4797,13 @@ fn main() -> Result<(), slint::PlatformError> {
     guncelle::eskiyi_temizle();
     let mut ayar = Ayar::oku();
     let (yeni, yeni_yaz) = yenilik::kur(&mut ayar);
-    if yeni_yaz {
+    // oyuncu profili: listede olmayan (elle silinmiş) profil seçiliyse varsayılana dönülür
+    let profil_yok = !ayar.profil.is_empty() && !ayar.profiller.iter().any(|x| x == &ayar.profil);
+    if profil_yok {
+        ayar.profil.clear();
+    }
+    profil::ayarla(&ayar.profil);
+    if yeni_yaz || profil_yok {
         ayar.yaz();
     }
     // dil: RAMPA_TEST_DIL (ekran görüntüsü, herhangi bir kod) > rampa.ini > Windows dili
@@ -5127,6 +5164,67 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = Command::new("explorer").arg(y).spawn();
         }
     });
+    // ---------- Oyuncu profilleri ("Kim oynuyor?")
+    bagla!(on_profil_sec, |ui, i| {
+        let ad = if i <= 0 {
+            String::new()
+        } else {
+            match durum().borrow().ayar.profiller.get(i as usize - 1) {
+                Some(a) => a.clone(),
+                None => return,
+            }
+        };
+        if ad == durum().borrow().ayar.profil {
+            ui.set_profil_pencere(false);
+            return;
+        }
+        match profil_gec(&ui, ad.clone()) {
+            Ok(()) => {
+                ui.set_profil_mesaj("".into());
+                ui.set_profil_pencere(false);
+                let gorunen = if ad.is_empty() { t!("Varsayılan", "Default") } else { ad };
+                ui.set_bildirim(t!("Profil: {}. Kayıtlar ve oyun içi ayarlar bu profilin.", "Profile: {}. Saves and in-game settings are this profile's.", gorunen).into());
+            }
+            Err(e) => ui.set_profil_mesaj(e.into()),
+        }
+    });
+    bagla!(on_profil_ekle, |ui, ad| {
+        let d = durum();
+        let sonuc = profil::ad_dogrula(&ad, &d.borrow().ayar.profiller);
+        match sonuc {
+            Ok(ad) => {
+                let mut dd = d.borrow_mut();
+                dd.ayar.profiller.push(ad.clone());
+                dd.ayar.yaz();
+                profil_yaz(&ui, &dd.ayar);
+                ui.set_profil_yeni("".into());
+                ui.set_profil_mesaj(t!("{} eklendi. Seçmek için üstüne tıkla.", "{} added. Click it to switch.", ad).into());
+            }
+            Err(e) => ui.set_profil_mesaj(e.into()),
+        }
+    });
+    bagla!(on_profil_sil, |ui, i| {
+        if i <= 0 {
+            return;
+        }
+        let d = durum();
+        let Some(ad) = d.borrow().ayar.profiller.get(i as usize - 1).cloned() else { return };
+        // seçili profil silinince varsayılana geçilir (oyun kapalıyken)
+        if ad == d.borrow().ayar.profil {
+            if let Err(e) = profil_gec(&ui, String::new()) {
+                ui.set_profil_mesaj(e.into());
+                return;
+            }
+        }
+        let mut dd = d.borrow_mut();
+        dd.ayar.profiller.retain(|x| x != &ad);
+        dd.ayar.son_kayitlar.remove(&ad);
+        dd.ayar.yaz();
+        profil_yaz(&ui, &dd.ayar);
+        let klasor = profil::kok().map(|k| k.join(profil::slug(&ad)).display().to_string()).unwrap_or_default();
+        ui.set_profil_mesaj(t!("{} listeden çıkarıldı. Kayıtları silinmedi: {}", "{} was removed from the list. Its saves were kept: {}", ad, klasor).into());
+    });
+
     // ---------- Kayıtlar
     bagla!(on_kayit_ac, |ui| {
         ui.set_kayit_mesaj("".into());
@@ -5938,6 +6036,22 @@ fn main() -> Result<(), slint::PlatformError> {
                 // ekran görüntüsü için: RAMPA_TEST_KURULUM=1|2|3 kurulum penceresini açık başlatır
                 if let Some(a) = std::env::var("RAMPA_TEST_KURULUM").ok().and_then(|v| v.parse().ok()) {
                     kurulum_ac(&ui, a);
+                }
+                // ekran görüntüsü için: RAMPA_TEST_PROFIL=1 "Kim oynuyor?" penceresini örnek profillerle açar (yazmaz)
+                if std::env::var_os("RAMPA_TEST_PROFIL").is_some() {
+                    // açılıştaki paket_yaz'dan sonra (yoksa gerçek liste örneğin üstüne yazılır); ayar dosyasına yazılmaz
+                    let z = ui.as_weak();
+                    slint::Timer::single_shot(Duration::from_millis(2500), move || {
+                        let Some(ui) = z.upgrade() else { return };
+                        let mut a = durum().borrow().ayar.clone();
+                        if a.profiller.is_empty() {
+                            a.profiller = vec!["Ali".into(), "Ayşe".into()];
+                            a.profil = "Ali".into();
+                        }
+                        profil_yaz(&ui, &a);
+                        ui.set_profil_mesaj(t!("Ayşe eklendi. Seçmek için üstüne tıkla.", "Ayşe added. Click it to switch.").into());
+                        ui.set_profil_pencere(true);
+                    });
                 }
                 if let Ok(v) = std::env::var("RAMPA_TEST_DIL_SEC") {
                     let z = ui.as_weak();

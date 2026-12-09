@@ -62,6 +62,12 @@ pub struct Ayar {
     pub olcek: u32,
     /// Sürekli hareket (zemin, Oyna halkası, kar). Kapalıyken pencere hiç kıpırdamaz.
     pub hareket: bool,
+    /// Seçili oyuncu profili (boş = varsayılan; profil.rs)
+    pub profil: String,
+    /// Eklenmiş profiller (varsayılan hariç): `profiller = Ali|Veli`
+    pub profiller: Vec<String>,
+    /// Varsayılan dışındaki profillerin son kayıt klasörü: `son_kayit.<ad> = yol` (varsayılanınki `son_kayit`)
+    pub son_kayitlar: std::collections::BTreeMap<String, PathBuf>,
 }
 
 /// Ayarlar > Arayüz boyutu seçenekleri (0 = otomatik).
@@ -96,6 +102,9 @@ impl Default for Ayar {
             larp_sabit: None,
             olcek: 0,
             hareket: true,
+            profil: String::new(),
+            profiller: Vec::new(),
+            son_kayitlar: Default::default(),
         }
     }
 }
@@ -154,11 +163,17 @@ impl Ayar {
                 "larp_sabit" if !v.is_empty() => self.larp_sabit = Some(v.into()),
                 "olcek" => self.olcek = v.parse().ok().filter(|o| OLCEKLER.contains(o)).unwrap_or(0),
                 "hareket" => self.hareket = evet(v),
+                "profil" => self.profil = v.into(),
+                "profiller" => self.profiller = v.split('|').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
                 "gorunum" if ["gunbatimi", "sade"].contains(&v) => self.gorunum = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
-                    if let Some(id) = k.strip_prefix("ek.") {
+                    if let Some(ad) = k.strip_prefix("son_kayit.") {
+                        if !v.is_empty() && !ad.trim().is_empty() {
+                            self.son_kayitlar.insert(ad.trim().into(), PathBuf::from(v));
+                        }
+                    } else if let Some(id) = k.strip_prefix("ek.") {
                         if !v.is_empty() {
                             self.ek.insert(id.into(), v.into());
                         }
@@ -204,10 +219,36 @@ impl Ayar {
         }
         m += &format!("olcek = {}\n", self.olcek);
         m += &format!("hareket = {}\n", if self.hareket { "1" } else { "0" });
+        if !self.profil.is_empty() {
+            m += &format!("profil = {}\n", self.profil);
+        }
+        if !self.profiller.is_empty() {
+            m += &format!("profiller = {}\n", self.profiller.join("|"));
+        }
+        for (ad, y) in &self.son_kayitlar {
+            m += &format!("son_kayit.{ad} = {}\n", y.display());
+        }
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }
         m
+    }
+
+    /// Seçili profilin son Oyna'daki kayıt klasörü (varsayılan profilde `son_kayit`).
+    pub fn son_kayit_al(&self) -> Option<PathBuf> {
+        if self.profil.is_empty() {
+            self.son_kayit.clone()
+        } else {
+            self.son_kayitlar.get(&self.profil).cloned()
+        }
+    }
+
+    pub fn son_kayit_koy(&mut self, y: PathBuf) {
+        if self.profil.is_empty() {
+            self.son_kayit = Some(y);
+        } else {
+            self.son_kayitlar.insert(self.profil.clone(), y);
+        }
     }
 
     pub fn yaz(&self) {
@@ -252,6 +293,30 @@ mod test {
         assert_eq!(b.ozel_arg, "--x 1");
         assert_eq!(b.oto_kapat, Some(true));
         assert_eq!(b.larp_sabit.as_deref(), Some("v1.2.3"));
+    }
+
+    #[test]
+    fn profil_ve_profil_basina_son_kayit() {
+        let mut a = Ayar::default();
+        a.son_kayit = Some(PathBuf::from(r"C:\Larp\data\7952987A\saves"));
+        a.profiller = vec!["Ali".into(), "Ayşe Nur".into()];
+        a.profil = "Ayşe Nur".into();
+        assert_eq!(a.son_kayit_al(), None, "profilin kendi son kaydı yok: varsayılanınki gelmez");
+        a.son_kayit_koy(PathBuf::from(r"C:\Rampa\profiller\ayse-nur\Larp-1\data\7952987A\saves"));
+        let mut b = Ayar::default();
+        b.ayristir(&a.metin());
+        assert_eq!(b.profil, "Ayşe Nur");
+        assert_eq!(b.profiller, a.profiller);
+        assert_eq!(b.son_kayit, a.son_kayit, "varsayılanın son kaydı değişmez");
+        assert_eq!(b.son_kayit_al(), a.son_kayit_al());
+        b.profil = "Ali".into();
+        assert_eq!(b.son_kayit_al(), None);
+        b.profil.clear();
+        assert_eq!(b.son_kayit_al(), a.son_kayit);
+        // profilsiz eski dosya: varsayılan
+        let mut c = Ayar::default();
+        c.ayristir("son_kayit = C:\\x\n");
+        assert!(c.profil.is_empty() && c.profiller.is_empty() && c.son_kayitlar.is_empty());
     }
 
     #[test]

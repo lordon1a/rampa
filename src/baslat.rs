@@ -653,7 +653,10 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     if a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
         rampa.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
     }
-    let ortam = crate::vodka::ortam(&p.dir, rampa);
+    let mut ortam = crate::vodka::ortam(&p.dir, rampa);
+    // oyuncu profili: VODKA başlatıcısının data klasörü yerine profilinki (varsayılan profilde ikisi aynı)
+    ortam.retain(|(k, _)| k != "LARP_DATA_DIR");
+    ortam.push(("LARP_DATA_DIR".into(), p.data_dir().display().to_string()));
     let tus_etkin = tus_simgesi_dll_hazirla(p, &ortam);
     let logs = p.log_dir();
     for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
@@ -679,6 +682,8 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
 }
 
 pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
+    // oyuncu profili: klasörü yoksa açılır, varsayılanın grafik ayarı (settings.ini) bir kez taşınır
+    crate::profil::hazirla(p);
     if p.vodka() {
         return vodka(p, a);
     }
@@ -691,11 +696,10 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
-    // larp-dilih + XeSS MFG = oyundan atıyor (Discord 09.12): açıksa önce kapatılır
-    if p.dilih() {
-        if let Some(h) = crate::modlar::hedef_bul(Some(p), a) {
-            crate::modlar::dilih_xemfg_kapat(&h);
-        }
+    // Oyunu düşürdüğü bilinen MFG modu açıksa önce kapatılır (Discord 09.12): larp-dilih + XeSS MFG oyundan atıyor,
+    // eziogg paketi resmi larp v1.2.5+'ta oyunu hiç açtırmıyor. Dosyalar silinmez, kart anahtarıyla geri açılır.
+    if let Some(h) = crate::modlar::hedef_bul(Some(p), a) {
+        crate::modlar::uyumsuz_mfg_kapat(&h);
     }
     if !p.gimzzy() {
         // Resmi larp: eski Rampa'nın XeMFG için yazdığı F7 (larp'ın birinci şahıs tuşu) → End

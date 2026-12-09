@@ -138,6 +138,16 @@ export component AppWindow inherits Window {
     in property <[PaketAday]> paket-adaylar;
     in-out property <bool> paket-secici;
     callback paket-sec(int);
+    // oyuncu profilleri ("Kim oynuyor?"): 0 = Varsayılan
+    in-out property <bool> profil-pencere;
+    in property <[string]> profiller;
+    in property <int> profil-secili;
+    in property <string> profil-ad;
+    in-out property <string> profil-mesaj;
+    in-out property <string> profil-yeni;
+    callback profil-sec(int);
+    callback profil-ekle(string);
+    callback profil-sil(int);
     // kayıtlar
     in property <string> kayit-ozet;
     in-out property <bool> kayit-pencere;
@@ -681,7 +691,7 @@ export component AppWindow inherits Window {
                 : yoa.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
                 : @linear-gradient(90deg, #ff3d78 0%, #ff8a45 100%);
             // pencere açıkken gölge yok: yazılım çizici gölgeyi karartmanın üstünde beyaz çerçeve gibi bırakıyordu
-            drop-shadow-blur: aktif && !gorunum-sor && !onay-acik && !paket-secici && !eski-pencere && !kayit-pencere ? 16px : 0;
+            drop-shadow-blur: aktif && !gorunum-sor && !onay-acik && !paket-secici && !eski-pencere && !kayit-pencere && !profil-pencere ? 16px : 0;
             drop-shadow-offset-y: 5px; drop-shadow-color: #ff3d7840;
             HorizontalLayout { alignment: center; spacing: 10px;
                 if !oyun-acik: VerticalLayout { alignment: center;
@@ -829,6 +839,32 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // oyuncu profili: kim oynuyor (tıkla → "Kim oynuyor?" penceresi)
+            Rectangle {
+                x: oyna-tus.width + 14px + 200px + 12px; y: yuklendi ? 312px : 330px; height: 68px;
+                width: max(150px, min(240px, pat.preferred-width + 80px));
+                opacity: yuklendi ? 1 : 0;
+                animate y { duration: 900ms; delay: 420ms; easing: T.yay; }
+                animate opacity { duration: 500ms; delay: 420ms; }
+                border-radius: 18px; background: T.oyuk; border-width: 1px;
+                border-color: prf-ta.has-hover ? #ff8ab470 : T.cizgi;
+                animate border-color { duration: 160ms; }
+                Path { x: 16px; y: 23px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M12 12 A4 4 0 1 0 12 4 A4 4 0 1 0 12 12 Z M4 21 C4 16.5 7.5 14 12 14 C16.5 14 20 16.5 20 21";
+                    stroke: prf-ta.has-hover ? T.pembe-acik : T.metin3; stroke-width: 1.8px; fill: transparent; stroke-line-cap: round; }
+                VerticalLayout { x: 48px; width: parent.width - 62px; alignment: center; spacing: 2px;
+                    Text { text: @tr("Profil"); font-size: 11px; color: T.silik; }
+                    HorizontalLayout { spacing: 7px; alignment: start;
+                        pat := Text { text: profil-secili == 0 ? @tr("Varsayılan") : profil-ad; font-size: 14px; font-weight: 600;
+                            color: prf-ta.has-hover ? white : T.metin; overflow: elide; }
+                        VerticalLayout { alignment: center;
+                            Path { width: 11px; height: 11px; viewbox-width: 24; viewbox-height: 24; commands: "M5 9 L12 16 L19 9";
+                                stroke: prf-ta.has-hover ? T.pembe-acik : T.metin3; stroke-width: 2.6px; fill: transparent; stroke-line-cap: round; } }
+                    }
+                }
+                prf-ta := TouchArea { mouse-cursor: pointer; clicked => { profil-mesaj = ""; profil-pencere = true; } }
+            }
+
             // durum hapları + Sistem kontrolünün yerine tek hap (Yiğit 09.12: kontrol kartı Oyna'dan kalktı)
             HorizontalLayout {
                 x: 2px; y: 398px; height: 26px; spacing: 18px; alignment: start;
@@ -901,7 +937,8 @@ export component AppWindow inherits Window {
             opacity: yuklendi ? 1 : 0; animate opacity { duration: 450ms; delay: 120ms; }
             port-ozel: port-ozel; series-x: series-x; vram-not: vram-not; onayarlar: onayarlar; onayar: onayar; grafik-klasik: grafik-klasik;
             klasik-fps: klasik-fps; klasik-olculen: klasik-olculen; tahmin-fps: tahmin-fps; tahmin-alt: tahmin-alt; tahmin-olculen: tahmin-olculen;
-            onayar-mesaj: onayar-mesaj;
+            onayar-mesaj: onayar-mesaj; profil-ad: profil-secili == 0 ? @tr("Varsayılan") : profil-ad;
+            profil-ac => { profil-mesaj = ""; profil-pencere = true; }
             konsol-sec(v) => { series-x = v; root.konsol-sec(v); }
             onayar-sec(i) => { root.onayar-sec(i); }
             klasik-sec => { root.klasik-sec(); }
@@ -1627,6 +1664,76 @@ export component AppWindow inherits Window {
         }
     }
 
+    // ---------- oyuncu profili penceresi ("Kim oynuyor?") ----------
+    Rectangle {
+        background: T.karartma; opacity: profil-pencere ? 0.78 : 0; animate opacity { duration: 260ms; }
+        if profil-pencere: TouchArea { clicked => { profil-pencere = false; } }
+    }
+    Rectangle {
+        property <int> n: min(7, profiller.length);
+        property <length> liste-y: pa-aciklama.y + pa-aciklama.preferred-height + 16px;
+        property <length> ekle-y: liste-y + n * 50px + 6px;
+        property <length> mesaj-h: profil-mesaj != "" ? prf-mesaj.preferred-height + 12px : 0px;
+        width: 520px; x: (parent.width - self.width) / 2;
+        height: ekle-y + 44px + mesaj-h + 72px;
+        animate height { duration: 300ms; easing: T.yay; }
+        y: profil-pencere ? (parent.height - self.height) / 2 - 10px : (parent.height - self.height) / 2 + 26px;
+        opacity: profil-pencere ? 1 : 0; visible: self.opacity > 0.01;
+        animate y { duration: 460ms; easing: T.yay; } animate opacity { duration: 220ms; }
+        border-radius: T.modal-kose; background: T.modal;
+        border-width: 1px; border-color: T.sade ? #3d3d3d : #ff8ab440;
+        drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
+        TouchArea {}
+        Text { x: 32px; y: 20px; text: @tr("Kim oynuyor?"); color: T.metin; font-family: T.baslik; font-size: 18px; font-weight: 600; }
+        pa-aciklama := Text { x: 32px; y: 52px; width: parent.width - 64px; wrap: word-wrap; color: T.metin3; font-size: 13px;
+            text: @tr("Her profilin kayıtları ve oyun içi ayarları ayrıdır. Yeni profil grafik ayarını bir kez Varsayılan'dan alır; sonra kendi ayarıyla devam eder."); }
+        for ad[i] in profiller: Rectangle {
+            property <bool> secili: i == profil-secili;
+            visible: i < 7;
+            x: 24px; y: parent.liste-y + i * 50px; width: parent.width - 48px; height: 44px; border-radius: 12px;
+            background: secili ? (T.sade ? #2f2f2f : @linear-gradient(160deg, #ff8ab42e 0%, #ff804014 100%))
+                               : prf-sa.has-hover ? #ffffff10 : #ffffff06;
+            border-width: 1px; border-color: secili ? (T.sade ? #5a5a5a : #ff8ab499) : #ffffff12;
+            animate background { duration: 140ms; }
+            prf-sa := TouchArea { mouse-cursor: pointer; clicked => { profil-sec(i); } }
+            Path { x: 14px; y: 12px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M12 12 A4 4 0 1 0 12 4 A4 4 0 1 0 12 12 Z M4 21 C4 16.5 7.5 14 12 14 C16.5 14 20 16.5 20 21";
+                stroke: secili ? T.pembe-acik : T.metin3; stroke-width: 1.8px; fill: transparent; stroke-line-cap: round; }
+            Text { x: 46px; width: parent.width - 46px - 140px; height: parent.height; vertical-alignment: center; overflow: elide;
+                text: i == 0 ? @tr("Varsayılan") : ad; color: secili ? white : T.metin2; font-size: 14px; font-weight: secili ? 600 : 400; }
+            if secili: Text { x: parent.width - self.width - (i == 0 ? 16px : 70px); height: parent.height; vertical-alignment: center;
+                text: @tr("Şu an"); color: T.sade ? T.metin3 : T.pembe-acik; font-size: 11.5px; font-weight: 600; }
+            if i > 0: Rectangle {
+                x: parent.width - self.width - 10px; y: 9px; height: 26px; width: pst.preferred-width + 22px; border-radius: 8px;
+                background: psil.has-hover ? #ff5d6c33 : transparent; border-width: 1px; border-color: psil.has-hover ? #ff5d6c88 : #ffffff1a;
+                animate background { duration: 140ms; }
+                pst := Text { text: @tr("Sil"); color: psil.has-hover ? #ffb3bb : T.soluk; font-size: 11.5px; }
+                psil := TouchArea { mouse-cursor: pointer; clicked => { profil-sil(i); } }
+            }
+        }
+        // yeni profil
+        Rectangle {
+            x: 24px; y: parent.ekle-y; width: parent.width - 48px; height: 38px;
+            Rectangle {
+                x: 0; y: 0; width: parent.width - pek.width - 10px; height: parent.height; border-radius: 10px; background: T.oyuk;
+                border-width: 1px; border-color: pin.has-focus ? #ff8ab480 : #ffffff18;
+                pin := TextInput {
+                    x: 12px; width: parent.width - 24px; height: parent.height; color: white; font-size: 13px;
+                    vertical-alignment: center; single-line: true; text <=> profil-yeni;
+                    accepted => { if self.text != "" { profil-ekle(self.text); } }
+                }
+                if pin.text == "": Text { x: 12px; height: parent.height; vertical-alignment: center;
+                    text: @tr("Yeni profil adı (ör. Kardeşim)"); color: T.silik; font-size: 12.5px; }
+            }
+            pek := HapTus { x: parent.width - self.width; y: 0; height: parent.height; tur: 0; metin: @tr("Ekle"); etkin: pin.text != "";
+                tik => { profil-ekle(pin.text); } }
+        }
+        prf-mesaj := Text { x: 32px; y: parent.ekle-y + 50px; width: parent.width - 64px; wrap: word-wrap; font-size: 12.5px;
+            visible: profil-mesaj != ""; text: profil-mesaj; color: T.amber; }
+        HapTus { x: parent.width - self.width - 24px; y: parent.height - 56px; height: 36px; tur: 2; metin: @tr("Kapat");
+            tik => { profil-pencere = false; } }
+    }
+
     // ---------- kayıtlar penceresi ----------
     Rectangle {
         background: T.karartma; opacity: kayit-pencere ? 0.78 : 0; animate opacity { duration: 260ms; }
@@ -2026,10 +2133,11 @@ export component AppWindow inherits Window {
             }
             if (e.text == Key.Escape && eski-pencere) { eski-pencere = false; return accept; }
             if (e.text == Key.Escape && kayit-pencere) { kayit-pencere = false; kayit-onay = -1; return accept; }
+            if (e.text == Key.Escape && profil-pencere) { profil-pencere = false; return accept; }
             if (e.text == Key.Escape && paket-secici) { paket-secici = false; return accept; }
             if (e.text == Key.Escape && onay-acik) { onay-hayir(); return accept; }
             if (e.text == Key.Escape && port-menu) { port-menu = false; return accept; }
-            if (e.text == Key.Return && sayfa == 0 && kurulum == 0 && !oyun-acik && !kontrol-suruyor && !port-menu && !eski-pencere && !kayit-pencere && !paket-secici && !onay-acik && !gorunum-sor) { oyna(); return accept; }
+            if (e.text == Key.Return && sayfa == 0 && kurulum == 0 && !oyun-acik && !kontrol-suruyor && !port-menu && !eski-pencere && !kayit-pencere && !profil-pencere && !paket-secici && !onay-acik && !gorunum-sor) { oyna(); return accept; }
             reject
         }
     }

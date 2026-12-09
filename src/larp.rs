@@ -224,9 +224,15 @@ impl Paket {
         }
     }
 
-    /// Kayıtlar ve ayarlar (LARP_DATA_DIR). larp-dilih: başlatıcısında Folders'tan başka klasör seçildiyse o
-    /// (`launcher.ini` `data_dir`, bütün dilih sürümlerinde ortak; klasör yoksa paketin data\'sı, dilih gibi).
+    /// Kayıtlar ve ayarlar (LARP_DATA_DIR): seçili oyuncu profilinin klasörü (`profil::data_dir_icin`); varsayılan
+    /// profilde paketin kendi klasörü (`data_dir_varsayilan`).
     pub fn data_dir(&self) -> PathBuf {
+        crate::profil::data_dir_icin(&crate::profil::aktif(), &self.data_dir_varsayilan(), &self.dir)
+    }
+
+    /// Paketin kendi kayıt/ayar klasörü (varsayılan profil). larp-dilih: başlatıcısında Folders'tan başka klasör
+    /// seçildiyse o (`launcher.ini` `data_dir`, bütün dilih sürümlerinde ortak; klasör yoksa paketin data\'sı, dilih gibi).
+    pub fn data_dir_varsayilan(&self) -> PathBuf {
         if self.vodka() {
             return crate::vodka::data_dir(&self.dir);
         }
