@@ -39,8 +39,11 @@ if ($LASTEXITCODE -ne 0) { throw 'kaynak zip olmadı' }
 $degisiklik = Join-Path $kok "duyuru/notes_$etiket.md"
 $ust = if (Test-Path $degisiklik) { (Get-Content $degisiklik -Raw -Encoding UTF8).Trim() + "`n`n" } else { '' }
 $notlar = $ust + "Rampa $etiket. Contains no game files. Rampa updates itself from this page (signed).`n`nSource code: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
+# not dosyadan: PS 5.1 notun içindeki çift tırnağı argümanı bölerek gh'a geçiriyordu (09.12)
+$notDosya = Join-Path $cikti "notlar-$etiket.md"
+[IO.File]::WriteAllText($notDosya, $notlar, (New-Object Text.UTF8Encoding $false))
 $arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'), $kaynak,
-         '--title', "Rampa $etiket", '--notes', $notlar)
+         '--title', "Rampa $etiket", '--notes-file', $notDosya)
 if ($Taslak) { $arg += '--draft' }
 gh @arg
 if ($LASTEXITCODE -ne 0) { throw 'gh release create olmadı' }
