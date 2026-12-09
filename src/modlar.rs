@@ -336,8 +336,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "OptiScaler + XeSS 3 çoklu kare üretimi (2x–6x, 120 FPS odaklı) tek pakette hazır ayarlı. Insert OptiScaler, F8 MFG Unlocker menüsünü açar.",
         aciklama_en: "Pre-tuned OptiScaler + XeSS 3 multi-frame generation (2x–6x, 120 FPS tuned) bundle. Insert opens OptiScaler, F8 opens MFG Unlocker.",
-        uyari_tr: "Resmi larp'ta yalnız v1.2.4 ve öncesinde çalışır (v1.2.5+'ta oyunu açtırmıyor, Rampa kurmaz). NVIDIA RTX 20/30/40/50 kartlar içindir (AMD kartlarda çökme yapabilir; AMD için standart OptiScaler veya HelixSR FG kullan). Oyunda kendi FG'ni kapat, Reflex Boost aç. Türkçe Yama ile uyumludur.",
-        uyari_en: "On official larp it only works on v1.2.4 and older (on v1.2.5+ the game won't open, so Rampa won't install it). For NVIDIA RTX 20/30/40/50 GPUs (may crash on AMD; use standard OptiScaler or HelixSR FG on AMD). Turn in-game FG off and Reflex Boost on. Compatible with the Turkish Patch.",
+        uyari_tr: "NVIDIA RTX 20/30/40/50 kartlar içindir (AMD kartlarda çökme yapabilir; AMD için standart OptiScaler veya HelixSR FG kullan). Paket açıkken Rampa oyun içi kare üretimini (FG) kapalı tutar, paketi kapatınca eski ayarını geri yazar. Reflex Boost aç. Türkçe Yama ile uyumludur.",
+        uyari_en: "For NVIDIA RTX 20/30/40/50 GPUs (may crash on AMD; use standard OptiScaler or HelixSR FG on AMD). While the bundle is on, Rampa keeps in-game frame generation off and puts your setting back when you turn the bundle off. Turn Reflex Boost on. Compatible with the Turkish Patch.",
     },
     ModTanim {
         id: "streamline",
@@ -376,56 +376,36 @@ pub const KATALOG: &[ModTanim] = &[
 pub const XESS_REPO: &str = "intel/xess";
 pub const XESS_BESLEME_ENV: &str = "RAMPA_MOD_XESS_BESLEME";
 
-/// XeSS MFG (XeMFG kartı ve eziogg paketi) larp-dilih'te: oyuncuyu oyundan atıyor (Discord 09.12 `Rokulza`: "xemfg
-/// indirdikten sonra oyundan atmaya başladı", larp-dilih). Kök neden bulunana kadar dilih'e kurulmaz; kuruluysa Rampa
-/// oyunu açmadan kapatır (dosyalar .kapali olarak kalır, kart açma anahtarıyla geri açılabilir).
+/// Rampa'nın XeSS MFG kartı larp-dilih'te: oyuncuyu oyundan atıyor (Discord 09.12 `Rokulza`: "xemfg indirdikten sonra
+/// oyundan atmaya başladı", larp-dilih). Kök neden bulunana kadar dilih'e kurulmaz; kuruluysa Rampa oyunu açmadan kapatır
+/// (dosyalar .kapali olarak kalır, kart açma anahtarıyla geri açılabilir). eziogg paketi bunun dışında: onun çökmesi
+/// paketin şartları sağlanmadığında oluyordu (oyun içi kare üretimi açık, iki MFG Unlocker), Rampa açılışta sağlar
+/// (`baslat::eziogg_hazirla`).
 fn dilih_xemfg(t: &ModTanim, h: &ModHedef) -> bool {
-    matches!(t.id, "xemfg" | "eziogg_xemfg") && h.port_ad == "larp-dilih"
+    t.id == "xemfg" && h.port_ad == "larp-dilih"
 }
 
 fn dilih_xemfg_uyarisi() -> String {
     t!(
-        "larp-dilih'te XeSS MFG oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'in kendi MFG Unlocker'ını (dilih başlatıcısı) kullan.",
-        "XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher)."
+        "larp-dilih'te XeSS MFG kartı oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'te kare üretimi için eziogg paketini (XeMFG + OptiScaler) kullan.",
+        "The XeSS MFG card kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. On dilih use the eziogg bundle (XeMFG + OptiScaler) for frame generation."
     )
 }
 
-/// eziogg paketinin denendiği son resmi larp: paket 07.12'de "LARP v1.2.3+" üstünde denenerek yayınlandı (o gün
-/// en yenisi v1.2.4) ve o günden beri değişmedi (tek sürüm `XeMFG`).
-const EZIOGG_SON_UYUMLU_LARP: [u32; 3] = [1, 2, 4];
-
-/// eziogg paketi resmi larp v1.2.5 ve sonrasında oyunu açtırmıyor (Discord 09.12: larp v1.3.1, RTX 5070). Paketin
-/// `winmm.dll`'i MFG Unlocker 1.7.3; larp `bin\winmm.dll`'i her açılışta ilk iş yükler (larp-src
-/// `apps/larp/src/mods.rs` `load_winmm`, LARP_MFG_UNLOCKER olsun olmasın). Aynı dosya güncel larp tabanlı
-/// derlemelerde açılıştan saniyeler sonra `d3d11.dll+0x49fde` erişim hatasıyla çöküyor, OptiScaler tek başına sağlam
-/// (eziogg/XeMFG-on-larp #1, 08.12; düzeltme yok). v1.2.5+'ta çalıştığı gösterilene kadar kurulmaz; kuruluysa Rampa
-/// oyunu açmadan kapatır (silmez). Sürümü okunamayan paket engellenmez.
-fn eziogg_yeni_larp(t: &ModTanim, h: &ModHedef) -> bool {
-    if t.id != "eziogg_xemfg" || h.port_ad != "larp" {
+/// eziogg paketi devrede mi: Rampa'nın kaydı açık ve paketin MFG Unlocker'ı (`bin\winmm.dll`) yerinde.
+pub fn eziogg_aktif(bin: &Path) -> bool {
+    let Ok(m) = fs::read_to_string(bin.join(".rampa-mod-eziogg_xemfg.json")) else {
         return false;
-    }
-    let Some(kok) = h.bin_dir.parent() else { return false };
-    let Ok(b) = fs::read_to_string(kok.join("BUILD.txt")) else { return false };
-    let ilk = b.trim_start_matches('\u{feff}').lines().next().unwrap_or("");
-    crate::larp::build_surumu(ilk).is_some_and(|v| crate::indir::surum_sayi(&v) > EZIOGG_SON_UYUMLU_LARP.to_vec())
-}
-
-fn eziogg_yeni_larp_uyarisi() -> String {
-    t!(
-        "eziogg paketi larp v1.2.5 ve sonrasında oyunu açtırmıyor (içindeki MFG Unlocker açılışta çöküyor): bu larp'a kurulmaz, kuruluysa Rampa oyunu açarken kapatır. Kare üretimi için OptiScaler kartını ya da larp'ın F10 → Frames ayarını kullan.",
-        "The eziogg bundle stops the game from opening on larp v1.2.5 and newer (its MFG Unlocker crashes at startup): it won't install on this larp, and if installed Rampa turns it off at launch. For frame generation use the OptiScaler card or larp's own F10 → Frames setting."
-    )
+    };
+    let Ok(iz) = serde_json::from_str::<Iz>(&m) else {
+        return false;
+    };
+    !iz.pasif && bin.join("winmm.dll").is_file()
 }
 
 /// Bu portta oyunu düşürdüğü bilinen MFG modunun nedeni (yoksa `None`).
 fn mfg_engeli(t: &ModTanim, h: &ModHedef) -> Option<String> {
-    if dilih_xemfg(t, h) {
-        Some(dilih_xemfg_uyarisi())
-    } else if eziogg_yeni_larp(t, h) {
-        Some(eziogg_yeni_larp_uyarisi())
-    } else {
-        None
-    }
+    dilih_xemfg(t, h).then(dilih_xemfg_uyarisi)
 }
 
 /// Bu portta oyunu düşürdüğü bilinen, açık MFG modlarını kapatır (oyun açılmadan; dosyalar silinmez, `.kapali`
@@ -3233,9 +3213,8 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         let kok = std::env::temp_dir().join(format!("rampa-test-dilih-xemfg-{}", std::process::id()));
         let mut h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp-dilih".into(), rampa_yukleyici: true };
         fs::create_dir_all(&h.bin_dir).unwrap();
-        for id in ["xemfg", "eziogg_xemfg"] {
-            assert!(!durum(bul(id).unwrap(), &h).cakisma.is_empty(), "{id} dilih'e kurulmamalı");
-        }
+        assert!(!durum(bul("xemfg").unwrap(), &h).cakisma.is_empty(), "XeMFG kartı dilih'e kurulmamalı");
+        assert!(durum(bul("eziogg_xemfg").unwrap(), &h).cakisma.is_empty(), "eziogg dilih'te serbest");
         assert!(uyumsuz_mfg_kapat(&h).is_empty(), "kurulu değilse kapatacak bir şey yok");
         h.port_ad = "larp".into();
         assert!(durum(bul("xemfg").unwrap(), &h).cakisma.is_empty(), "resmi larp'ta engel yok");
@@ -3243,50 +3222,30 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
     }
 
     #[test]
-    fn eziogg_yeni_resmi_larpta_kurulmaz_kuruluysa_kapanir() {
-        let kok = std::env::temp_dir().join(format!("rampa-test-eziogg-larp-{}", std::process::id()));
+    fn eziogg_her_larpta_kurulur_ve_acik_kalir() {
+        // 09.12 Yiğit: eziogg resmi larp ve dilih'te çalışmalı; engel değil, şartları Rampa sağlar (baslat::eziogg_hazirla)
+        let kok = std::env::temp_dir().join(format!("rampa-test-eziogg-her-{}", std::process::id()));
         let _ = fs::remove_dir_all(&kok);
         let mut h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };
         fs::create_dir_all(&h.bin_dir).unwrap();
+        fs::write(kok.join("BUILD.txt"), "LarpCity v1.3.1-rc.1 (Windows NVIDIA)\r\n").unwrap();
         let et = bul("eziogg_xemfg").unwrap();
-        let surumlu = |ilk: &str| fs::write(kok.join("BUILD.txt"), format!("{ilk}\r\nmain abc\r\n")).unwrap();
-        // sürüm okunamıyorsa engel yok; paketin denendiği v1.2.4 (ve AMD eşi) serbest
-        assert!(durum(et, &h).cakisma.is_empty(), "BUILD.txt yokken engellenmez");
-        surumlu("LarpCity v1.2.4 (UPDATE - Windows NVIDIA (main))");
-        assert!(durum(et, &h).cakisma.is_empty(), "v1.2.4 serbest");
-        surumlu("larp v1.2.4-amd [Windows AMD]");
-        assert!(durum(et, &h).cakisma.is_empty(), "v1.2.4-amd serbest");
-        // v1.2.5 ve sonrası (rc ve AMD dahil) kurulmaz
-        for ilk in ["LarpCity v1.2.5 (Windows NVIDIA)", "LarpCity v1.3.0 (Windows NVIDIA)", "\u{feff}LarpCity v1.3.1-rc.1 (Windows NVIDIA)", "larp v1.3.1-amd-rc.1 [Windows AMD]"] {
-            surumlu(ilk);
-            let d = durum(et, &h);
-            assert!(!d.kurulu && d.cakisma.contains("v1.2.5"), "{ilk}: {}", d.cakisma);
-            assert!(kur(et, &kok.join("yok.zip"), &h, "XeMFG").is_err(), "{ilk}: kurulum reddedilmeli");
+        for port in ["larp", "larp-dilih", "Gimzzy"] {
+            h.port_ad = port.into();
+            assert!(durum(et, &h).cakisma.is_empty(), "{port}: engel yok");
         }
-        // Kendi XeSS MFG kartı ve başka portlar etkilenmez
-        assert!(durum(bul("xemfg").unwrap(), &h).cakisma.is_empty(), "XeMFG kartı resmi larp'ta engellenmez");
-        h.port_ad = "Gimzzy".into();
-        assert!(durum(et, &h).cakisma.is_empty(), "Gimzzy (eski taban) engellenmez");
-        h.port_ad = "larp".into();
-
-        // Önceden kurulmuş (eski Rampa ya da eski larp): kapanır, silinmez, larp'ın kendi dosyalarına dokunulmaz
-        surumlu("LarpCity v1.2.4 (Windows NVIDIA)");
+        assert!(!eziogg_aktif(&h.bin_dir));
         let zp = kok.join("bin.zip");
         sahte_zip(&zp, &[("bin/dxgi.dll", b"MZ_OPTI"), ("bin/winmm.dll", b"MZ_MFG"), ("bin/OptiScaler.ini", b"[FrameGen]\r\n")]);
         fs::write(h.bin_dir.join("larp.exe"), b"MZ_LARP").unwrap();
+        h.port_ad = "larp-dilih".into();
         kur(et, &zp, &h, "XeMFG").unwrap();
-        assert!(uyumsuz_mfg_kapat(&h).is_empty(), "v1.2.4'te açık kalır");
-        assert!(h.bin_dir.join("winmm.dll").is_file());
-        surumlu("LarpCity v1.3.1-rc.1 (Windows NVIDIA)");
-        let d = durum(et, &h);
-        assert!(d.kurulu && !d.pasif && !d.cakisma.is_empty(), "kurulu kartta neden görünür");
-        assert_eq!(uyumsuz_mfg_kapat(&h), vec![et.ad]);
-        let d = durum(et, &h);
-        assert!(d.kurulu && d.pasif, "silinmez, kapanır");
-        assert!(!h.bin_dir.join("winmm.dll").exists() && !h.bin_dir.join("dxgi.dll").exists(), "larp bu DLL'leri yüklemez");
-        assert!(pasif_yol(&h.bin_dir.join("winmm.dll")).is_file(), "kapalı kopyası durur");
-        assert_eq!(fs::read(h.bin_dir.join("larp.exe")).unwrap(), b"MZ_LARP", "port dosyasına dokunulmaz");
-        assert!(uyumsuz_mfg_kapat(&h).is_empty(), "zaten kapalı: ikinci kez bir şey yapılmaz");
+        assert!(eziogg_aktif(&h.bin_dir));
+        assert!(uyumsuz_mfg_kapat(&h).is_empty(), "dilih'te açık kalır");
+        h.port_ad = "larp".into();
+        assert!(uyumsuz_mfg_kapat(&h).is_empty(), "resmi larp v1.3.1'de açık kalır");
+        ac_kapa(et, &h, false).unwrap();
+        assert!(!eziogg_aktif(&h.bin_dir), "kapalı paket devrede sayılmaz");
         let _ = fs::remove_dir_all(&kok);
     }
 }

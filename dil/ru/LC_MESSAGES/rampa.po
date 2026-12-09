@@ -4564,11 +4564,6 @@ msgstr "most stable"
 msgid "en yeni"
 msgstr "newest"
 
-#. EN: The eziogg bundle stops the game from opening on larp v1.2.5 and newer (its MFG Unlocker crashes at startup): it won't install on this larp, and if installed Rampa turns it off at launch. For frame generation use the OptiScaler card or larp's own F10 → Frames setting.
-#. ceviri: yok
-msgid "eziogg paketi larp v1.2.5 ve sonrasında oyunu açtırmıyor (içindeki MFG Unlocker açılışta çöküyor): bu larp'a kurulmaz, kuruluysa Rampa oyunu açarken kapatır. Kare üretimi için OptiScaler kartını ya da larp'ın F10 → Frames ayarını kullan."
-msgstr "The eziogg bundle stops the game from opening on larp v1.2.5 and newer (its MFG Unlocker crashes at startup): it won't install on this larp, and if installed Rampa turns it off at launch. For frame generation use the OptiScaler card or larp's own F10 → Frames setting."
-
 #. EN: Could not write game-dir.txt: {e}
 #. ceviri: yok
 msgid "game-dir.txt yazılamadı: {e}"
@@ -4894,10 +4889,10 @@ msgstr "larp-dilih {tag} installed: {}"
 msgid "larp-dilih {tag} zaten kurulu ve seçili."
 msgstr "larp-dilih {tag} is already installed and selected."
 
-#. EN: XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher).
+#. EN: The XeSS MFG card kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. On dilih use the eziogg bundle (XeMFG + OptiScaler) for frame generation.
 #. ceviri: yok
-msgid "larp-dilih'te XeSS MFG oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'in kendi MFG Unlocker'ını (dilih başlatıcısı) kullan."
-msgstr "XeSS MFG kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. Use dilih's own MFG Unlocker (dilih launcher)."
+msgid "larp-dilih'te XeSS MFG kartı oyundan atıyor: şimdilik kurulmaz, kuruluysa Rampa oyunu açarken kapatır. dilih'te kare üretimi için eziogg paketini (XeMFG + OptiScaler) kullan."
+msgstr "The XeSS MFG card kicks you out of the game on larp-dilih: it won't install for now, and if installed Rampa turns it off at launch. On dilih use the eziogg bundle (XeMFG + OptiScaler) for frame generation."
 
 #. EN: Could not start larp.exe: {e}
 #. ceviri: yok

@@ -217,7 +217,14 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     // `fg_backend = streamline` satırı DLSS kare üretimini sessizce kapatmasın.
     let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
     let sl_hazir = crate::mfg::streamline_var(&bin) || bin.join("dlss").join("sl.interposer.dll").is_file();
-    if crate::modlar::xemfg_aktif(&bin) {
+    if crate::modlar::eziogg_aktif(&bin) {
+        // eziogg paketi: README'nin istediği LARP_MFG_UNLOCKER=1. Unlocker paketin bin\winmm.dll'i; larp onu
+        // her açılışta zaten yükler, ayrı bir DLL yolu verilmez (Rampa'nın MFG kartı ikinci kopya olurdu).
+        v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        if !sl_hazir {
+            v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
+        }
+    } else if crate::modlar::xemfg_aktif(&bin) {
         // XeSS MFG Unlocker (2x–6x): AMD, Intel ve NVIDIA kartlarda çalışır.
         // LARP_FG_BACKEND açıkça verilir ki larp (apps/larp/src/mods.rs:233) Streamline yokken DLL'i reddetmesin.
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
@@ -280,7 +287,15 @@ fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool
         v.retain(|(k, _)| k != "LARP_NATIVE_INPUT");
     }
     let sl_hazir = crate::mfg::streamline_var(&bin);
-    if crate::modlar::xemfg_aktif(&bin) {
+    if crate::modlar::eziogg_aktif(&bin) {
+        // eziogg paketi: tek MFG Unlocker paketin bin\winmm.dll'i. Açıkça verilir ki dilih'in kendi kopyası
+        // (bin\mfg\winmm.dll, launcher mfg_unlocker=on) ikinci kez yüklenmesin: dilih 1.2.4.2 o kopyayı önce yükleyip
+        // bin\winmm.dll'i de yanına alıyordu (09.12 play.log: "MFG Unlocker loaded … mfg\winmm.dll" + "winmm.dll
+        // already loaded by MFG Unlocker … bin\WINMM.dll"); paket README'si: iki unlocker birlikte çalışmaz.
+        // Kapalı satır (LARP_MFG_UNLOCKER=0) da paketin unlocker'ını dışarıda bırakırdı: paket açıksa açılır.
+        koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
+        koy(&mut v, "LARP_MFG_UNLOCKER_DLL", bin.join("winmm.dll").display().to_string());
+    } else if crate::modlar::xemfg_aktif(&bin) {
         koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
         koy(&mut v, "LARP_MFG_UNLOCKER_DLL", crate::mfg::dll_yolu(&bin).display().to_string());
         if sl_hazir {
@@ -696,11 +711,12 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     }
     let _ = p.gimzzy_hazirla();
     let _ = gimzzy_mfg_menu(p);
-    // Oyunu düşürdüğü bilinen MFG modu açıksa önce kapatılır (Discord 09.12): larp-dilih + XeSS MFG oyundan atıyor,
-    // eziogg paketi resmi larp v1.2.5+'ta oyunu hiç açtırmıyor. Dosyalar silinmez, kart anahtarıyla geri açılır.
+    // Oyunu düşürdüğü bilinen MFG modu açıksa önce kapatılır (Discord 09.12): larp-dilih + Rampa'nın XeSS MFG kartı
+    // oyundan atıyor. Dosyalar silinmez, kart anahtarıyla geri açılır.
     if let Some(h) = crate::modlar::hedef_bul(Some(p), a) {
         crate::modlar::uyumsuz_mfg_kapat(&h);
     }
+    eziogg_kare_uretimi(&p.ayar_dosyasi(), &p.bin());
     if !p.gimzzy() {
         // Resmi larp: eski Rampa'nın XeMFG için yazdığı F7 (larp'ın birinci şahıs tuşu) → End
         crate::modlar::xemfg_menu_tusu_duzelt(&p.bin());
@@ -735,6 +751,33 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     c.creation_flags(crate::larp::CREATE_NO_WINDOW | oncelik_bayragi(p));
     let cocuk = c.spawn().map_err(|e| t!("larp.exe açılamadı: {e}", "Could not start larp.exe: {e}"))?;
     Ok(Oyun { cocuk, log_dir: Some(logs) })
+}
+
+/// eziogg paketi oyun içi kare üretimi kapalıyken çalışır (paket README'si: "Keep frame_generation = off in-game so
+/// internal FG doesn't conflict with OptiScaler + XeMFG"). RTX 40/50'de larp'ın kendi FG'si açık gelir; açıkken
+/// paket çöküyordu (09.12 Discord, RTX 5070; Yiğit'in RTX 3070 Ti'sinde `off` olduğundan çalışıyordu). Paket açıkken
+/// her açılışta `off` yazılır, önceki değer yanındaki `.rampa-eziogg-fg`'de durur; paket kapanınca geri yazılır.
+pub fn eziogg_kare_uretimi(ayar: &Path, bin: &Path) {
+    let not = ayar.with_extension("ini.rampa-eziogg-fg");
+    if crate::modlar::eziogg_aktif(bin) {
+        let fg = crate::grafik::deger(ayar, "frame_generation");
+        if fg != "off" {
+            if !not.exists() {
+                if let Some(d) = ayar.parent() {
+                    let _ = fs::create_dir_all(d);
+                }
+                let _ = fs::write(&not, &fg);
+            }
+            let _ = crate::grafik::yaz(ayar, &[("picture", "frame_generation", "off".into())]);
+        }
+    } else if let Ok(eski) = fs::read_to_string(&not) {
+        let eski = eski.trim();
+        // oyuncu bu arada kendisi değiştirdiyse onunki kalır
+        if !eski.is_empty() && eski != "off" && crate::grafik::deger(ayar, "frame_generation") == "off" {
+            let _ = crate::grafik::yaz(ayar, &[("picture", "frame_generation", eski.to_string())]);
+        }
+        let _ = fs::remove_file(&not);
+    }
 }
 
 /// larp-dilih başlatıcısının "Process priority" seçimi (launcher.ini `priority`: normal / above / high); dilih
@@ -1685,5 +1728,37 @@ Scale=1
         assert_eq!(bul(&o2, "LARP_FG_BACKEND"), Some("streamline"));
 
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn eziogg_acikken_oyun_ici_fg_kapali_kapaninca_geri() {
+        let d = std::env::temp_dir().join(format!("rampa-test-eziogg-fg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let bin = d.join("bin");
+        let ayar = d.join("data").join("7952987A").join("settings.ini");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(ayar.parent().unwrap()).unwrap();
+        fs::write(&ayar, "[picture]\r\nupscaler = dlss\r\nframe_generation = 4x\r\n").unwrap();
+        // paket yokken dokunulmaz
+        eziogg_kare_uretimi(&ayar, &bin);
+        assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "4x");
+        // paket açık: off, eski değer saklanır; ikinci açılış saklananı ezmez
+        fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":false}"#).unwrap();
+        fs::write(bin.join("winmm.dll"), b"MZ").unwrap();
+        eziogg_kare_uretimi(&ayar, &bin);
+        assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "off");
+        eziogg_kare_uretimi(&ayar, &bin);
+        assert_eq!(fs::read_to_string(ayar.with_extension("ini.rampa-eziogg-fg")).unwrap(), "4x");
+        // paket kapandı: geri yazılır
+        fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":true}"#).unwrap();
+        eziogg_kare_uretimi(&ayar, &bin);
+        assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "4x");
+        assert!(!ayar.with_extension("ini.rampa-eziogg-fg").exists());
+        // settings.ini hiç yokken de off yazılır (RTX 40/50'de larp'ın varsayılanı açık)
+        fs::remove_file(&ayar).unwrap();
+        fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":false}"#).unwrap();
+        eziogg_kare_uretimi(&ayar, &bin);
+        assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "off");
+        let _ = fs::remove_dir_all(&d);
     }
 }
