@@ -1,0 +1,469 @@
+// Oyna sayfasının kutuları. İçerik iki görünümde aynı; yerleşimi (konum, boy) app.slint verir.
+// Gün batımı: sağ sütun (haberler, fps) + alt sıra üç eşit kutu. Sade: ayar kartı + 2x2 ızgara.
+
+import { T, Kart, Tus } from "ortak.slint";
+import { OnayarKart } from "grafik.slint";
+import { ToplulukMod } from "modlar.slint";
+
+// Tablodaki eylem sütunu: hepsi aynı genişlikte, satırlar hizalı kalır
+component SatirTus inherits Rectangle {
+    in property <string> metin;
+    in property <int> tur;          // 0 sade, 1 vurgu (pembe), 2 tehlike
+    callback tik;
+    height: 22px;
+    border-radius: T.sade ? 5px : 7px;
+    background: tur == 1 ? (ta.has-hover ? #ff3d7840 : #ff3d7826)
+              : ta.pressed ? #ffffff1f : ta.has-hover ? (tur == 2 ? #ff5d6c26 : #ffffff14) : (T.sade ? #2f2f2f : #ffffff08);
+    border-width: 1px;
+    border-color: tur == 1 ? #ff6a9a99 : tur == 2 ? #ff6a9a55 : T.sade ? #3d3d3d : #ffffff16;
+    animate background { duration: 140ms; }
+    Text { width: parent.width - 8px; text: metin; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        color: tur == 1 ? #ffd3e3 : tur == 2 ? #ffb3cb : T.metin2; font-size: 11.5px; font-weight: tur == 1 ? 600 : 400; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { tik(); } }
+}
+
+// ---------------------------------------------------------------- larp paketi
+// İlk satır port: "Değiştir" her zaman görünür (Yiğit 09.12: port değiştirme görünür yerde olsun)
+export component PaketKart inherits Kart {
+    in property <string> surum;
+    in property <bool> port-ozel;
+    in property <string> oyun-klasoru;
+    in property <string> larp-klasoru;
+    in property <string> onbellek;
+    in property <string> kayit-ozet;
+    callback paket-degistir();
+    callback klasor-ac(string);
+    callback onbellek-temizle();
+    callback kayit-ac();
+    baslik: @tr("larp paketi");
+    simge: "M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 L12 21";
+    rozet: port-ozel ? @tr("yalnız başlatma") : @tr("tam destek");
+    rozet-renk: port-ozel ? T.amber : T.yesil;
+    property <length> satir: T.sade ? 32px : 27px;
+    property <length> bas: T.sade ? 54px : 48px;
+    property <length> etiket-w: T.sade ? 92px : 74px;
+    property <length> tus-w: 74px;
+    for r[i] in [
+        { a: @tr("Port"), b: port-ozel ? @tr("başka port") : surum, t: @tr("Değiştir"), tur: 1 },
+        { a: @tr("Oyun"), b: oyun-klasoru, t: @tr("Aç"), tur: 0 },
+        { a: "larp", b: larp-klasoru, t: @tr("Aç"), tur: 0 },
+        { a: @tr("Önbellek"), b: onbellek != "" ? @tr("{} · derlenmiş shader'lar", onbellek) : @tr("hesaplanıyor…"), t: @tr("Temizle"), tur: 2 },
+        { a: @tr("Kayıtlar"), b: kayit-ozet, t: @tr("Aç"), tur: 0 },
+    ]: Rectangle {
+        x: 18px; y: root.bas + i * root.satir; width: root.width - 36px; height: root.satir;
+        Text { x: 0; width: root.etiket-w; height: parent.height; text: r.a; color: T.sonuk; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        Text { x: root.etiket-w; width: parent.width - root.etiket-w - root.tus-w - 10px; height: parent.height; text: r.b;
+            color: i == 0 ? T.metin : T.metin2; font-weight: i == 0 ? 600 : 400;
+            font-family: T.sade && i > 0 ? T.mono : "Segoe UI"; font-size: T.sade && i > 0 ? 11.5px : 12.5px;
+            vertical-alignment: center; overflow: elide; }
+        SatirTus { x: parent.width - root.tus-w; y: (parent.height - self.height) / 2; width: root.tus-w; metin: r.t; tur: r.tur;
+            tik => {
+                if i == 0 { paket-degistir(); }
+                else if i == 1 { klasor-ac("oyun"); }
+                else if i == 2 { klasor-ac("larp"); }
+                else if i == 3 { onbellek-temizle(); }
+                else { kayit-ac(); }
+            } }
+    }
+}
+
+// ---------------------------------------------------------------- son haberler
+// Rampa'nın zaten bildiği yenilikler: Rampa / larp / mod güncellemesi, Türkçe yama. Hepsi güncelse tek satır.
+component HaberSatir inherits Rectangle {
+    in property <string> kaynak;
+    in property <color> renk;
+    in property <string> baslik;
+    in property <string> alt;
+    in property <string> zaman;
+    in property <string> eylem;
+    callback tik;
+    height: T.sade ? 50px : 48px;
+    Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: T.ayrac; }
+    Rectangle { x: 0; y: (parent.height - self.height) / 2; width: 54px; height: 20px; border-radius: T.sade ? 4px : 6px;
+        background: renk.with-alpha(0.15);
+        Text { width: parent.width - 6px; text: kaynak; color: renk; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; overflow: elide; } }
+    Text { x: 66px; y: (parent.height - 34px) / 2; width: parent.width - 66px - sag.width - 8px; text: baslik;
+        color: T.metin; font-family: T.baslik; font-size: 13.5px; font-weight: 600; overflow: elide; }
+    Text { x: 66px; y: (parent.height - 34px) / 2 + 18px; width: parent.width - 66px - sag.width - 8px; text: alt;
+        color: T.soluk; font-size: 11.5px; overflow: elide; }
+    sag := HorizontalLayout { x: parent.width - self.width; width: self.preferred-width; height: parent.height; alignment: end;
+        if eylem != "": VerticalLayout { alignment: center;
+            Tus { height: 26px; metin: eylem; dolu: true; renk: T.pembe-acik; tik => { root.tik(); } } }
+        if eylem == "" && zaman != "": Text { text: zaman; color: T.sonuk; font-family: T.sade ? T.mono : "Segoe UI";
+            font-size: 11.5px; vertical-alignment: center; }
+    }
+}
+
+export component HaberKart inherits Kart {
+    in property <bool> ingilizce;
+    in property <string> surum;
+    in property <string> rampa-surum;
+    in property <string> rampa-yeni;
+    in property <bool> rampa-hazir;
+    in property <string> larp-yeni;
+    in property <int> mod-gunc-sayi;
+    in property <bool> yeni-modlar;
+    in property <string> yama-son-surum;
+    in property <string> yama-son-tarih;
+    in property <bool> yama-kurulu;
+    in property <bool> yama-guncel;
+    callback rampa-guncelle();
+    callback larp-guncelle();
+    callback mod-guncelle();
+    callback modlar-ac();
+    callback yama-ac();
+    callback discord-ac();
+    baslik: @tr("Son haberler");
+    simge: "M4 6 L16 6 L16 18 A2 2 0 0 1 14 20 L6 20 A2 2 0 0 1 4 18 Z M16 9 L20 9 L20 18 A2 2 0 0 1 16 18 M7 10 L13 10 M7 14 L13 14";
+    rozet: @tr("Discord'da tartış");
+    rozet-renk: #9aa3ff;
+    TouchArea { x: root.rozet-x - 4px; y: 10px; width: root.width - self.x - 8px; height: 28px; mouse-cursor: pointer;
+        clicked => { discord-ac(); } }
+    property <bool> hepsi-guncel: rampa-yeni == "" && larp-yeni == "" && mod-gunc-sayi == 0;
+    Rectangle {
+        x: 18px; y: T.sade ? 47px : 46px; width: parent.width - 36px; height: parent.height - self.y - 6px; clip: true;
+        VerticalLayout {
+            alignment: start;
+            if rampa-yeni != "": HaberSatir {
+                kaynak: "Rampa"; renk: #c9a6ff;
+                baslik: rampa-hazir ? @tr("Rampa {} hazır", rampa-yeni) : @tr("Rampa {} çıktı", rampa-yeni);
+                alt: rampa-hazir ? @tr("Yeniden başlatınca kurulur.") : @tr("İmzalı güncelleme, ayarların kalır.");
+                eylem: rampa-hazir ? @tr("Yeniden başlat") : @tr("Güncelle");
+                tik => { rampa-guncelle(); }
+            }
+            if larp-yeni != "": HaberSatir {
+                kaynak: "larp"; renk: T.pembe-acik;
+                baslik: @tr("{} çıktı", larp-yeni);
+                alt: @tr("Şu an: {}. Kayıtların ve modların taşınır.", surum);
+                eylem: @tr("Güncelle");
+                tik => { larp-guncelle(); }
+            }
+            if mod-gunc-sayi > 0: HaberSatir {
+                kaynak: @tr("Mod"); renk: T.amber;
+                baslik: @tr("{} modun yeni sürümü var", mod-gunc-sayi);
+                alt: @tr("Tek tıkla hepsini güncelle.");
+                eylem: @tr("Güncelle");
+                tik => { mod-guncelle(); }
+            }
+            if hepsi-guncel: HaberSatir {
+                kaynak: "Rampa"; renk: T.yesil;
+                baslik: @tr("Her şey güncel");
+                alt: @tr("Rampa {} ve {} son sürümde.", rampa-surum, surum);
+                zaman: @tr("şimdi");
+            }
+            if yeni-modlar: HaberSatir {
+                kaynak: @tr("Mod"); renk: T.pembe-acik;
+                baslik: @tr("Yeni modlar eklendi");
+                alt: @tr("Modlar sayfasında YENİ rozetiyle duruyor.");
+                eylem: @tr("Göster");
+                tik => { modlar-ac(); }
+            }
+            if !ingilizce && yama-son-surum != "": HaberSatir {
+                kaynak: @tr("Yama"); renk: T.yesil;
+                baslik: @tr("Türkçe yama {}", yama-son-surum);
+                alt: !yama-kurulu ? @tr("Kurulu değil: tek tıkla kur.") : yama-guncel ? @tr("Kurulu ve güncel.") : @tr("Yeni sürüm var.");
+                zaman: yama-son-tarih;
+                eylem: !yama-kurulu ? @tr("Kur") : !yama-guncel ? @tr("Güncelle") : "";
+                tik => { yama-ac(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- önerilen mod
+export component ModKart inherits Kart {
+    in property <bool> bulundu;
+    in property <ToplulukMod> m;
+    in property <int> kurulu-sayi;
+    in property <bool> oyun-acik;
+    in property <bool> hedef-hazir: true;
+    callback kur(string);
+    callback modlar-ac();
+    baslik: @tr("Önerilen mod");
+    simge: "M12 3 L14.6 8.6 L20.6 9.3 L16.1 13.4 L17.3 19.4 L12 16.4 L6.7 19.4 L7.9 13.4 L3.4 9.3 L9.4 8.6 Z";
+    rozet: @tr("Tüm modlar");
+    rozet-renk: T.soluk;
+    TouchArea { x: root.rozet-x - 4px; y: 10px; width: root.width - self.x - 8px; height: 28px; mouse-cursor: pointer;
+        clicked => { modlar-ac(); } }
+    property <length> afis-y: T.sade ? 58px : 50px;
+    property <length> afis-h: T.sade ? 96px : 82px;
+    if bulundu: Rectangle {
+        x: 18px; y: root.afis-y; width: root.width - 36px; height: root.afis-h; clip: true;
+        border-radius: T.sade ? 6px : 12px;
+        border-width: 1px; border-color: T.sade ? #3a3a3a : #ffffff16;
+        Image { width: parent.width; height: parent.height; image-fit: cover;
+            source: m.kapak-no == 0 ? @image-url("img/mod_kerosene.png")
+                  : m.kapak-no == 1 ? @image-url("img/mod_swap.png")
+                  : m.kapak-no == 2 ? @image-url("img/mod_menyoo.png")
+                  : m.kapak-no == 3 ? @image-url("img/mod_vise.png")
+                  : m.kapak-no == 4 ? @image-url("img/mod_optiscaler.png")
+                  : m.kapak-no == 7 ? @image-url("img/mod_mandy.png")
+                  : m.kapak-no == 8 ? @image-url("img/mod_worldsmith.png")
+                  : m.kapak-no == 9 ? @image-url("img/mod_truekeys.png")
+                  : m.kapak-no == 10 ? @image-url("img/mod_xemfg.png")
+                              : m.kapak-no == 11 ? @image-url("img/mod_x3gps.png")
+                              : m.kapak-no == 12 ? @image-url("img/mod_radyo.png")
+                              : m.kapak-no == 13 ? @image-url("img/mod_icmekan.png")
+                              : m.kapak-no == 14 ? @image-url("img/mod_modmee.png")
+                  : @image-url("img/mod_delusionfix.png"); }
+        if m.yeni: Rectangle { x: 10px; y: 10px; height: 18px; width: yt.preferred-width + 14px; border-radius: 9px;
+            background: @linear-gradient(110deg, #ff3d78 0%, #ff8a3d 100%);
+            yt := Text { text: @tr("YENİ"); color: white; font-size: 9.5px; font-weight: 800; } }
+    }
+    if bulundu: Rectangle {
+        x: 18px; y: root.afis-y + root.afis-h + 10px; width: root.width - 36px; height: root.height - self.y - 10px;
+        kt := Rectangle {
+            x: parent.width - self.width; y: (parent.height - self.height) / 2; height: 32px; width: kyt.preferred-width + 28px;
+            property <bool> etkin: !oyun-acik && hedef-hazir && m.cakisma == "";
+            border-radius: T.sade ? 7px : 10px;
+            opacity: etkin ? 1 : 0.45;
+            background: kta.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
+                : kta.has-hover && etkin ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
+                : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
+            kyt := Text { text: m.suruyor ? @tr("İndiriliyor · %{}", round(m.ilerleme * 100)) : @tr("Tek tıkla kur");
+                color: white; font-family: T.baslik; font-size: 13px; font-weight: 600; }
+            kta := TouchArea { mouse-cursor: kt.etkin ? pointer : default;
+                clicked => { if kt.etkin && !m.suruyor { kur(m.id); } } }
+        }
+        Text { x: 0; y: 0; width: kt.x - 12px; text: m.ad; color: T.metin; font-family: T.baslik; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text { x: 0; y: 19px; width: kt.x - 12px; text: m.aciklama; color: T.soluk; font-size: 11.5px; overflow: elide; }
+    }
+    if !bulundu: VerticalLayout {
+        x: 18px; y: 56px; width: root.width - 36px; height: root.height - 70px; spacing: 10px; alignment: center;
+        Text { text: kurulu-sayi > 0 ? @tr("Önerdiğim modların hepsi kurulu.") : @tr("Mod listesi yükleniyor…");
+            color: T.metin2; font-size: 13.5px; font-weight: 600; horizontal-alignment: center; }
+        HorizontalLayout { alignment: center;
+            Tus { metin: @tr("Modlar sayfasını aç"); tik => { modlar-ac(); } } }
+    }
+}
+
+// ---------------------------------------------------------------- son oturum (küçük)
+export component OturumKart inherits Kart {
+    in property <bool> ingilizce;
+    in property <bool> oturum-var;
+    in property <float> o-fps;
+    in property <int> o-donma;
+    in property <int> o-cizim;
+    in property <string> o-sure;
+    in property <[float]> o-kareler;
+    in property <string> o-oneri;
+    baslik: @tr("Son oturum");
+    simge: "M3 17 L8 12 L12 15 L19 7 M15 7 L19 7 L19 11";
+    rozet: oturum-var ? o-sure : "";
+    rozet-renk: T.soluk;
+    nokta: o-donma > 0 ? T.amber : T.pembe;
+    property <bool> dolu: oturum-var && root.gorun;
+    // sayaçlar 0'dan sayarak gelir
+    property <float> fps-s: dolu ? o-fps : 0;
+    property <float> donma-s: dolu ? o-donma : 0;
+    property <float> cizim-s: dolu ? o-cizim : 0;
+    animate fps-s, donma-s, cizim-s { duration: 1400ms; delay: 600ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    property <int> ci: round(cizim-s);
+    property <length> ust: T.sade ? 58px : 52px;
+    if !oturum-var: Text { x: 18px; y: root.ust + 6px; width: root.width - 36px; wrap: word-wrap;
+        text: @tr("Henüz oturum yok. Bir kez oynayınca fps, donmalar ve işlemci yükü burada görünür.");
+        color: T.soluk; font-size: 13px; }
+    if oturum-var: HorizontalLayout {
+        x: 18px; y: root.ust; height: 44px; spacing: 26px; alignment: start;
+        for s[i] in [{ b: round(fps-s), a: @tr("ort. fps") }, { b: round(donma-s), a: @tr("donma > 1 sn") },
+                     { b: 0, a: @tr("çizim / kare") }]: VerticalLayout { spacing: 1px;
+            Text { font-family: T.baslik; font-size: 24px; font-weight: 600;
+                color: i == 1 && o-donma > 0 ? T.amber : T.metin;
+                text: i == 0 && o-fps <= 0 ? "—" : i < 2 ? s.b : (ci >= 1000 ? floor(ci / 1000) + (ingilizce ? "," : ".") + (Math.mod(ci, 1000) < 100 ? "0" : "") + (Math.mod(ci, 1000) < 10 ? "0" : "") + Math.mod(ci, 1000) : ci); }
+            Text { text: s.a; font-size: 11px; color: T.sonuk; }
+        }
+    }
+    // şerit: son 5 dk, 5 sn'lik pencerelerin en uzun kare arası; 1 sn = tam boy
+    if oturum-var: serit := Rectangle {
+        x: 18px; y: root.ust + 54px; width: root.width - 36px; height: T.sade ? 38px : 34px;
+        property <length> w: self.width / max(1, o-kareler.length);
+        property <int> secik: -1;
+        Rectangle { y: 0; height: 1px; background: #ffb84d40; }
+        Text { x: parent.width - self.width; y: -13px; text: @tr("1 sn"); font-size: 9.5px; color: #ffb84d99; }
+        Rectangle { y: parent.height - 1px; height: 1px; background: T.ayrac; }
+        for v[i] in o-kareler: Rectangle {
+            property <bool> uzun: v >= 1000;
+            property <length> hedef: max(2px, min(1, v / 1000) * serit.height);
+            x: i * serit.w + 1px; width: max(1px, serit.w - 2px);
+            height: root.dolu ? hedef : 0;
+            animate height { duration: 700ms; delay: 700ms + i * 14ms; easing: T.yay; }
+            y: serit.height - self.height;
+            border-radius: 1px;
+            background: uzun ? @linear-gradient(180deg, #ffd25e 0%, #ff7a3d 100%)
+                : serit.secik == i ? (T.sade ? #d0d0d0 : #c9a6ff) : T.sade ? #6b6b6b : @linear-gradient(180deg, #a77cf0 0%, #5d34b8 100%);
+            TouchArea { changed has-hover => { serit.secik = self.has-hover ? i : (serit.secik == i ? -1 : serit.secik); } }
+        }
+        if secik >= 0: Rectangle {
+            property <float> v: o-kareler[secik];
+            y: -24px; height: 20px; width: ipt.preferred-width + 14px;
+            x: max(0, min(serit.width - self.width, secik * serit.w - self.width / 2));
+            border-radius: 6px; background: T.sade ? #333333 : #241838; border-width: 1px; border-color: #ffffff1f;
+            ipt := Text {
+                text: @tr("{} sn önce", (o-kareler.length - secik) * 5) + " · " +
+                      (v >= 1000 ? floor(v / 1000) + "," + floor(Math.mod(v, 1000) / 100) + @tr(" sn") : round(v) + " ms");
+                font-size: 10.5px; color: white; }
+        }
+    }
+    if oturum-var: Text {
+        x: 18px; y: root.height - (T.sade ? 30px : 28px); width: root.width - 36px;
+        text: o-oneri; color: T.metin3; font-size: 11.5px; overflow: elide;
+        opacity: root.dolu ? 1 : 0;
+        animate opacity { duration: 600ms; delay: 1500ms; }
+    }
+}
+
+// ---------------------------------------------------------------- kaç fps (Gün batımı sağ sütun)
+component FpsCip inherits Rectangle {
+    in property <string> ad;
+    in property <string> fps;
+    in property <bool> secili;
+    in property <bool> oneri;
+    in property <bool> olculen;
+    callback tik;
+    border-radius: 9px;
+    background: secili ? @linear-gradient(160deg, #ff3d7838 0%, #ff804018 100%) : ta.has-hover ? #ffffff0d : #ffffff06;
+    border-width: 1px;
+    border-color: secili ? #ff6a9acc : oneri ? #7dffb066 : ta.has-hover ? #ffffff22 : #ffffff10;
+    animate background, border-color { duration: 220ms; }
+    Text { x: 9px; y: 0; height: parent.height; width: parent.width - 22px - ft.preferred-width;
+        text: ad; vertical-alignment: center; overflow: elide;
+        font-size: ad.character-count > 9 ? 10.5px : 12px; font-weight: 600; color: secili ? white : T.metin2; }
+    ft := Text { x: parent.width - self.preferred-width - 9px; y: 0; height: parent.height;
+        text: fps; vertical-alignment: center; font-family: T.baslik; font-size: 13px; font-weight: 600;
+        color: secili ? T.pembe-acik : olculen ? T.yesil : T.sonuk; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { tik(); } }
+}
+
+export component FpsKart inherits Kart {
+    in property <bool> port-ozel;
+    in property <[OnayarKart]> onayarlar;
+    in property <int> onayar;
+    in property <bool> grafik-klasik;
+    in property <string> klasik-fps;
+    in property <bool> klasik-olculen;
+    in property <string> tahmin-fps;
+    in property <string> tahmin-alt;
+    in property <bool> tahmin-olculen;
+    in property <string> onayar-mesaj;
+    callback onayar-sec(int);
+    callback klasik-sec();
+    baslik: @tr("Kaç FPS alırsın?");
+    simge: "M4 16 A8 8 0 1 1 20 16 M12 16 L16 10";
+    rozet: port-ozel ? "" : onayar >= 0 ? "" : grafik-klasik ? @tr("Klasik") : @tr("senin ayarın");
+    rozet-renk: grafik-klasik ? T.pembe-acik : T.soluk;
+    nokta: tahmin-olculen ? T.yesil : T.pembe;
+    if !port-ozel: Rectangle {
+        x: 18px; y: 50px; width: root.width - 36px; height: 54px;
+        tf := Text { x: 0; y: 0; text: tahmin-fps; font-family: T.baslik; font-size: 42px; font-weight: 600;
+            color: tahmin-olculen ? T.yesil : T.metin; }
+        fl := Text { x: tf.preferred-width + 6px; y: 24px; text: "fps"; color: T.soluk; font-size: 13px; font-weight: 600; }
+        Text { x: fl.x + fl.preferred-width + 14px; y: 0; width: parent.width - self.x; height: parent.height;
+            text: tahmin-alt; color: T.soluk; font-size: 12px; wrap: word-wrap; overflow: elide; vertical-alignment: center; }
+    }
+    if port-ozel: Text { x: 18px; y: 62px; width: root.width - 36px; wrap: word-wrap; color: T.soluk; font-size: 13px;
+        text: @tr("Başka bir port seçtin. Tahmin ve hazır ayarlar yalnız larp'ta var."); }
+    // 3'erli iki satır: uzun adlar (Performance, Производительность) minik yazıya sıkışmasın
+    if !port-ozel: Rectangle {
+        x: 18px; y: 112px; width: root.width - 36px; height: 72px;
+        property <length> cw: (self.width - 12px) / 3;
+        FpsCip { x: 0; y: 0; width: parent.cw; height: 32px;
+            ad: @tr("Klasik"); fps: klasik-fps; secili: grafik-klasik; oneri: true; olculen: klasik-olculen;
+            tik => { klasik-sec(); } }
+        for a[i] in onayarlar: FpsCip {
+            x: Math.mod(i + 1, 3) * (parent.cw + 6px); y: i + 1 >= 3 ? 38px : 0px; width: parent.cw; height: 32px;
+            ad: a.ad; fps: a.fps; secili: onayar == i; oneri: a.oneri; olculen: a.olculen;
+            tik => { onayar-sec(i); } }
+    }
+    if !port-ozel: Text {
+        x: 18px; y: root.height - 28px; width: root.width - 36px;
+        text: onayar-mesaj != "" ? onayar-mesaj : @tr("Yeşil çerçeve: önerilen. Ayrıntılar Grafik'te.");
+        color: onayar-mesaj != "" ? T.amber : T.sonuk; font-size: 11.5px; overflow: elide;
+    }
+}
+
+// ---------------------------------------------------------------- Sade: oyun ayarı kartı (larp-dilih'in satır + segment düzeni)
+component Segment inherits Rectangle {
+    in property <string> ad;
+    in property <string> alt;
+    in property <bool> secili;
+    in property <bool> oneri;
+    in property <bool> olculen;
+    callback tik;
+    border-radius: 5px;
+    background: secili ? #363636 : ta.has-hover ? #2a2a2a : transparent;
+    border-width: secili ? 1px : 0px; border-color: #474747;
+    animate background { duration: 140ms; }
+    HorizontalLayout { alignment: center; spacing: 6px;
+        Text { text: ad; color: secili ? white : T.metin3; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        if alt != "": Text { text: alt; font-family: T.mono; font-size: 11px; vertical-alignment: center;
+            color: secili ? #ffb3c4 : oneri ? T.yesil : olculen ? T.yesil : T.sonuk; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { tik(); } }
+}
+
+export component OyunAyarKart inherits Rectangle {
+    in property <bool> port-ozel;
+    in property <bool> series-x;
+    in property <string> vram-not;
+    in property <[OnayarKart]> onayarlar;
+    in property <int> onayar;
+    in property <bool> grafik-klasik;
+    in property <string> klasik-fps;
+    in property <bool> klasik-olculen;
+    in property <string> tahmin-fps;
+    in property <string> tahmin-alt;
+    in property <bool> tahmin-olculen;
+    in property <string> onayar-mesaj;
+    callback konsol-sec(bool);
+    callback onayar-sec(int);
+    callback klasik-sec();
+    border-radius: 8px; background: T.kart; border-width: 1px; border-color: #343434;
+    property <length> etiket-w: 168px;
+    for i in 3: Rectangle { x: 0; y: i * 46px; width: parent.width; height: 1px; background: T.ayrac; visible: i > 0; }
+    // konsol profili
+    Rectangle {
+        x: 18px; y: 0; width: parent.width - 36px; height: 46px;
+        Text { x: 0; width: root.etiket-w; height: parent.height; vertical-alignment: center; text: @tr("Konsol profili"); color: T.metin2; font-size: 13.5px; }
+        Rectangle {
+            x: root.etiket-w; y: 6px; width: 340px; height: 34px; border-radius: 7px; background: #1d1d1d; border-width: 1px; border-color: #303030;
+            for k[i] in [{ ad: "Series S", alt: vram-not != "" ? vram-not : @tr("8 GB için") }, { ad: "Series X", alt: "12 GB+" }]: Segment {
+                x: 3px + i * (parent.width - 6px) / 2; y: 3px; width: (parent.width - 6px) / 2; height: parent.height - 6px;
+                ad: k.ad; alt: k.alt; secili: (i == 1) == series-x;
+                tik => { konsol-sec(i == 1); }
+            }
+        }
+        Text { x: root.etiket-w + 356px; width: parent.width - self.x; height: parent.height; vertical-alignment: center; overflow: elide;
+            text: @tr("Ekran kartı belleğine göre seçilir."); color: T.sonuk; font-size: 12px; }
+    }
+    // grafik ön ayarı
+    Rectangle {
+        x: 18px; y: 46px; width: parent.width - 36px; height: 46px;
+        Text { x: 0; width: root.etiket-w; height: parent.height; vertical-alignment: center; text: @tr("Grafik ön ayarı"); color: T.metin2; font-size: 13.5px; }
+        if port-ozel: Text { x: root.etiket-w; width: parent.width - self.x; height: parent.height; vertical-alignment: center; overflow: elide;
+            text: @tr("Başka bir port seçtin. Hazır ayarlar yalnız larp'ta var."); color: T.soluk; font-size: 12.5px; }
+        if !port-ozel: Rectangle {
+            x: root.etiket-w; y: 6px; width: parent.width - root.etiket-w; height: 34px; border-radius: 7px; background: #1d1d1d;
+            border-width: 1px; border-color: #303030;
+            property <length> sw: (self.width - 6px) / (onayarlar.length + 1);
+            Segment { x: 3px; y: 3px; width: parent.sw; height: parent.height - 6px;
+                ad: @tr("Klasik"); alt: klasik-fps; secili: grafik-klasik; oneri: true; olculen: klasik-olculen;
+                tik => { klasik-sec(); } }
+            for a[i] in onayarlar: Segment {
+                x: 3px + (i + 1) * parent.sw; y: 3px; width: parent.sw; height: parent.height - 6px;
+                ad: a.ad; alt: a.fps; secili: onayar == i; oneri: a.oneri; olculen: a.olculen;
+                tik => { onayar-sec(i); } }
+        }
+    }
+    // beklenen fps
+    Rectangle {
+        x: 18px; y: 92px; width: parent.width - 36px; height: 46px;
+        Text { x: 0; width: root.etiket-w; height: parent.height; vertical-alignment: center; text: @tr("Beklenen FPS"); color: T.metin2; font-size: 13.5px; }
+        if !port-ozel: HorizontalLayout { x: root.etiket-w; width: parent.width - self.x; height: parent.height; spacing: 8px;
+            Text { text: tahmin-fps + " fps"; color: tahmin-olculen ? T.yesil : T.metin; font-family: T.baslik; font-size: 15px; font-weight: 600;
+                vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: onayar-mesaj != "" ? onayar-mesaj : tahmin-alt; color: onayar-mesaj != "" ? T.amber : T.soluk;
+                font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+        }
+        if port-ozel: Text { x: root.etiket-w; height: parent.height; vertical-alignment: center; text: "—"; color: T.sonuk; }
+    }
+}

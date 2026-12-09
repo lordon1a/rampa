@@ -1,0 +1,106 @@
+// larp-dilih ön derlemesi için ayrı pencere: dilih başlatıcısının "Preparing shaders" penceresi (PrepareForm)
+// gibi. Oyna'ya basınca açılır, hazırlık bitince kapanır ve oyun açılır. Hiçbir şey değişmediyse (~3 sn) hiç
+// görünmez. Kapatmak ya da "İptal et ve oyna" = dilih'teki "Cancel and play".
+import { T } from "ortak.slint";
+
+export component HazirlikPencere inherits Window {
+    title: @tr("Shader'lar hazırlanıyor · Rampa");
+    icon: @image-url("img/simge.png");
+    no-frame: true;
+    width: 560px; height: 300px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+
+    in property <float> oran: -1;          // -1: toplam henüz bilinmiyor
+    in property <string> asama;            // "Shader'lar çevriliyor" / "Pipeline'lar yapılıyor"
+    in property <string> sayi;             // "12.345 / 83.799"
+    in property <string> kalan;            // "~4 dk kaldı"
+    in property <bool> nabiz;              // her ilerleme satırında değişir
+    in property <bool> durduruluyor;
+    in property <bool> ingilizce;
+    callback iptal();
+    callback surukle();
+
+    property <float> o: max(0, oran);
+    property <color> ana: T.sade ? #ff8a45 : #5fd0ff;
+
+    Rectangle {
+        border-radius: T.sade ? 10px : 18px; clip: true;
+        background: T.sade ? #1c1c1c : @linear-gradient(135deg, #0b1630 0%, #0e0a22 60%, #1a0b26 100%);
+        border-width: 1px; border-color: T.sade ? #3a3a3a : #3fb6ff66;
+
+        // sürükleme: pencerenin boş her yeri
+        // Windows'ta sürükleme fare basıldığı anda başlamalı (ana pencere gibi); hareket ederken başlatmak çalışmaz
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.surukle(); }
+            }
+        }
+
+        // üst ince ışık çizgisi (Gün batımı)
+        if !T.sade: Rectangle { x: 0; y: 0; width: parent.width; height: 2px;
+            background: @linear-gradient(90deg, #1e7cff00 0%, #5fd0ff 50%, #ff2d7500 100%); }
+
+        // başlık
+        Rectangle {
+            x: 26px; y: 26px; width: 10px; height: 10px; border-radius: 5px;
+            background: root.durduruluyor ? T.amber : root.ana;
+            drop-shadow-blur: T.sade ? 0 : 12px; drop-shadow-color: root.ana;
+            opacity: root.nabiz ? 1 : 0.55; animate opacity { duration: 450ms; }
+        }
+        Text { x: 46px; y: 18px; text: @tr("Shader'lar hazırlanıyor"); color: T.metin;
+            font-family: T.baslik; font-size: 19px; font-weight: 600; }
+        Text { x: 46px; y: 46px; width: parent.width - 46px - 60px;
+            text: @tr("Oyun kapalıyken, tüm çekirdeklerde. Bitince oyun kendiliğinden açılır.");
+            color: T.soluk; font-size: 12.5px; overflow: elide; }
+
+        // kapat (= iptal et ve oyna)
+        Rectangle {
+            x: parent.width - 44px; y: 14px; width: 30px; height: 30px; border-radius: T.sade ? 6px : 15px;
+            background: kx.has-hover ? #ffffff1a : transparent;
+            // ✕ çizgiyle (yazı tipinde o karakter yok)
+            Path { width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                commands: "M 1 1 L 11 11 M 11 1 L 1 11"; stroke: kx.has-hover ? T.metin : T.soluk; stroke-width: 1.6px; fill: transparent; }
+            kx := TouchArea { mouse-cursor: pointer; clicked => { root.iptal(); } }
+        }
+
+        // aşama + sayı + yüzde
+        Text { x: 26px; y: 88px; text: root.durduruluyor ? @tr("Durduruluyor…") : root.asama;
+            color: T.metin2; font-size: 14px; font-weight: 600; }
+        Text { x: 26px; y: 110px; text: root.oran < 0 ? "…" : root.sayi;
+            font-family: T.sade ? T.baslik : T.sayi; font-size: 30px; font-weight: T.sade ? 600 : 700; color: T.metin; }
+        Text { x: parent.width - self.width - 26px; y: 110px;
+            text: root.oran < 0 ? "" : root.ingilizce ? round(root.o * 100) + "%" : "%" + round(root.o * 100);
+            font-family: T.sade ? T.baslik : T.sayi; font-size: 30px; font-weight: T.sade ? 600 : 700; color: root.ana; }
+
+        // çubuk
+        Rectangle {
+            x: 26px; y: 160px; width: parent.width - 52px; height: T.sade ? 8px : 10px;
+            border-radius: self.height / 2; background: #ffffff12;
+            Rectangle {
+                x: 0; height: parent.height; border-radius: parent.height / 2;
+                width: parent.width * max(0.01, root.o);
+                background: T.sade ? @linear-gradient(90deg, #ff3d78 0%, #ff8a45 100%)
+                                   : @linear-gradient(90deg, #1e7cff 0%, #5fd0ff 70%, #c4f1ff 100%);
+                drop-shadow-blur: T.sade ? 0 : 14px; drop-shadow-color: #3fb6ff99;
+                animate width { duration: 900ms; easing: T.yay; }
+            }
+        }
+        Text { x: 26px; y: 178px; width: parent.width - 52px; text: root.kalan; color: T.sade ? T.metin3 : #b9c8ea;
+            font-size: 12.5px; overflow: elide; }
+
+        // alt: not + düğme
+        Text { x: 26px; y: 222px; width: parent.width - 52px - ip.width - 16px; wrap: word-wrap;
+            text: @tr("İptal edersen oyun hemen açılır, eksikleri kendisi yapar (biraz takılabilir). Sonraki Oyna kaldığı yerden sürer.");
+            color: T.sonuk; font-size: 11.5px; }
+        ip := Rectangle {
+            x: parent.width - self.width - 26px; y: 236px; height: 36px; width: it.preferred-width + 32px;
+            border-radius: T.sade ? 6px : 18px;
+            background: ia.has-hover ? #ffffff22 : #ffffff10; border-width: 1px; border-color: #ffffff30;
+            opacity: root.durduruluyor ? 0.5 : 1;
+            it := Text { text: @tr("İptal et ve oyna"); color: T.metin; font-size: 13px; font-weight: 600; }
+            ia := TouchArea { mouse-cursor: root.durduruluyor ? default : pointer;
+                clicked => { if !root.durduruluyor { root.iptal(); } } }
+        }
+    }
+}

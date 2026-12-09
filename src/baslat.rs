@@ -1,6 +1,6 @@
 //! Oyunu Rampa'nın kendisi başlatır. larp için paketin bin\launch.ps1'inin yaptığının aynısı (v1.1.6'dan
 //! okundu): LARP_* değişkenlerini temizler, kendininkileri koyar, `larp.exe run "<oyun>" --execute
-//! [--console series-s] [--stream-budget N] -- [-skipToIIS]` çalıştırır, çıktıyı logs\play.log(.err)'e yazar,
+//! --console series-s|series-x [--stream-budget N] -- [-skipToIIS]` çalıştırır, çıktıyı logs\play.log(.err)'e yazar,
 //! oyun kapanınca .err'i play.log'a ekler. Fark: bizim klavye/fare düzenimiz (1:1 fare kamerası, oyunda
 //! klavye tuş simgeleri) her kullanıcıda varsayılan olarak gelir.
 //! Başka bir port seçildiyse yalnız onun exe'si, verilen argümanlarla başlatılır.
@@ -166,7 +166,7 @@ fn gimzzy_simge_degeri(oz: &ExeOzellik, a: &Ayar) -> Option<&'static str> {
 /// `load_winmm`: `if larp_hle::mfg::external_loaded() { … return; }`), yani Türkçe yama devreye girmez.
 pub fn dis_mfg_dll(bin: &Path) -> bool {
     let yeni = YENI_KART.load(std::sync::atomic::Ordering::Relaxed);
-    crate::modlar::xemfg_aktif(bin) || (!yeni && crate::mfg::durum(bin).kurulu && crate::mfg::streamline_var(bin))
+    crate::modlar::xemfg_aktif(bin) || (!yeni && crate::mfg::etkin(bin) && crate::mfg::streamline_var(bin))
 }
 
 pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> {
@@ -188,9 +188,13 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         v.push(("SAS_PHONE_APPS".into(), "0".into()));
     }
     v.extend(crate::secenek::ortam(a));
-    // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz
-    if p.gimzzy_tabani() && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
+    // Gimzzy eski larp tabanında RAM sınırı yok (16 GB'da 15 işçi): otomatikte ona dokunulmaz.
+    // larp-dilih: ön derleme "her çekirdekte" yapılır, başlatıcısı bu değişkeni vermez: otomatikte verilmez.
+    if (p.gimzzy_tabani() || p.dilih()) && a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
         v.retain(|(k, _)| k != "LARP_PRELOAD_THREADS");
+    }
+    if p.dilih() {
+        return dilih_ortam(p, a, v, truekeys);
     }
     if p.gimzzy_tabani() {
         return gimzzy_ortam(p, a, s, v);
@@ -232,6 +236,67 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
     } else if crate::mfg::streamline_var(&bin) {
         // NVIDIA Streamline SDK (bin\streamline\) kurulu: FG'nin saf FPS'te kalmaması için Streamline arka ucu
         v.push(("LARP_FG_BACKEND".into(), "streamline".into()));
+    }
+    v
+}
+
+/// larp-dilih: dilih başlatıcısının Play'de verdiği ortam (`launcher.ini`, bkz. `dilih::baslatici_ortami`), üstüne
+/// Rampa'da oyuncunun açıkça seçtikleri (tuş simgeleri, ek seçenekler, kol/fare) ve Rampa'nın kurduğu modların
+/// gerektirdikleri. Resmi larp'ın dalları (LARP_MOUSE_CAMERA, LARP_DS_TRIGGERS, Streamline'a zorlama) dilih'te
+/// yok ya da dilih'in kendi ayarını ezerdi: verilmez.
+fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool) -> Vec<(String, String)> {
+    let bin = p.dir.join("bin");
+    let ini = crate::dilih::baslatici_ayar();
+    let mut v = crate::dilih::baslatici_ortami(&ini);
+    let koy = |v: &mut Vec<(String, String)>, k: &str, d: String| {
+        v.retain(|(a, _)| a != k);
+        v.push((k.to_string(), d));
+    };
+    for (k, d) in rampa {
+        // Rampa aracıdır, dilih'in build'ine karışmaz (09.12 Yiğit): dilih başlatıcısının vermediği Rampa değişkenleri
+        // verilmez. LARP_DS_TRIGGERS: tetikleri settings.ini `ds_triggers` yönetir; LARP_TRAINER: Rampa'nın eğiticisi;
+        // LARP_PROMPTS: dilih'in kendi "Button prompts" ayarı (launcher.ini prompts, varsayılan otomatik)
+        if !matches!(k.as_str(), "LARP_DS_TRIGGERS" | "LARP_TRAINER" | "LARP_PROMPTS") {
+            koy(&mut v, &k, d);
+        }
+    }
+    // dilih başlatıcısı varsayılanı kenarlıksız tam ekran (launcher `window=borderless`: pencere açılınca Alt+Enter);
+    // Rampa'da ekran modu açıkça seçilmediyse aynısı larp'ın kendi değişkeniyle
+    if !v.iter().any(|(k, _)| k == "LARP_DISPLAY_MODE") && ini.get("window").map(String::as_str) != Some("window") {
+        koy(&mut v, "LARP_DISPLAY_MODE", "borderless".into());
+    }
+    koy(&mut v, "LARP_LOG_DIR", p.log_dir().display().to_string());
+    if let Some(s) = crate::dilih::larp_version(&p.surum()) {
+        koy(&mut v, "LARP_VERSION", s);
+    }
+    if a.kol {
+        koy(&mut v, "LARP_CONTROLS", "pad".into());
+    } else if !a.fare_1e1 {
+        koy(&mut v, "LARP_MOUSE_MODE", "stick".into());
+    }
+    // TrueKeys (oyun klasöründe) zaten doğal klavye/fare veriyor: dilih'in yerleşik "Keys reach: The game"i
+    // (aynı native-truekeys) ikinci kez açılmasın
+    if truekeys {
+        v.retain(|(k, _)| k != "LARP_NATIVE_INPUT");
+    }
+    let sl_hazir = crate::mfg::streamline_var(&bin);
+    if crate::modlar::xemfg_aktif(&bin) {
+        koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
+        koy(&mut v, "LARP_MFG_UNLOCKER_DLL", crate::mfg::dll_yolu(&bin).display().to_string());
+        if sl_hazir {
+            koy(&mut v, "LARP_FG_BACKEND", "streamline".into());
+        } else {
+            v.retain(|(k, _)| k != "LARP_FG_BACKEND");
+        }
+    } else if crate::helix::durum(&bin).kurulu {
+        // HelixSR FG: larp'ın kendi (NGX) yolu. dilih'in MFG Unlocker'ı (launcher mfg_unlocker=on) HelixSR ile
+        // aynı anda çalışmaz (mfg::kur kuralı): kapatılır ("winmm.dll … left out (LARP_MFG_UNLOCKER=0)")
+        v.retain(|(k, _)| k != "LARP_FG_BACKEND");
+        koy(&mut v, "LARP_MFG_UNLOCKER", "0".into());
+    } else if crate::mfg::dll_yolu(&bin).is_file() && !bin.join("mfg").join("winmm.dll").is_file() {
+        // Rampa'nın MFG Unlocker kartı bin\mfg\MFGUnlocker.dll kurdu: dilih o yolu kendisi arar, yalnız açılması gerekir.
+        // dilih'in kendi kopyası (bin\mfg\winmm.dll, yabancı) launcher.ini mfg_unlocker'a göre zaten açık/kapalı.
+        koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
     }
     v
 }
@@ -446,6 +511,12 @@ pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
     let truekeys = p.oyun_dir().as_deref().is_some_and(crate::modlar::truekeys_aktif);
     let tus_gerekli = !truekeys && klavye_simgesi(ortam) && !kendi_simgesini_cizer(&bin);
     let mod_gerekli = crate::modlar::xinput_yukleyici_gerekli(&bin, &mods);
+    // larp-dilih: Rampa'nın DLL'i paketin bin'ine konmaz (dilih'in larp'ı mods\'u kendisi yükler; 09.12 Yiğit:
+    // "adamın buildine dokunmuyoruz"). Bizimki önceden konduysa silinir, yabancıya dokunulmaz
+    if p.dilih() {
+        xinput_dll_yerlestir_veya_sil(&bin, false);
+        return false;
+    }
     xinput_dll_yerlestir_veya_sil(&bin, tus_gerekli || mod_gerekli);
     tus_gerekli && !TUSLAR_DLL.is_empty()
 }
@@ -514,9 +585,11 @@ pub fn gimzzy_mfg_menu(p: &Paket) -> std::io::Result<()> {
 pub fn larp_argumanlar(p: &Paket, a: &Ayar, s: &Secenekler) -> Option<Vec<String>> {
     let oyun = p.oyun_dir()?.join("game_scarlett_master.exe");
     let mut v = vec!["run".to_string(), oyun.display().to_string(), "--execute".into()];
-    if !a.series_x {
-        v.extend(["--console".into(), "series-s".into()]);
-    }
+    // Konsol her zaman açıkça verilir (dilih başlatıcısı da hep `--console <değer>` verir). Verilmezse resmi larp
+    // (1.1.10–1.3.0) ve dilih 1.2.4.2 oyunun F10 menüsünde son seçilen konsolu kullanır: oyuncu orada bir kez
+    // Series S seçtiyse Rampa'da Series X seçmek işe yaramıyordu (larp-src run.rs `chosen_console`). Bütün portların
+    // exe'si series-x ve series-s'i kabul eder (`larp.exe run --help`, 09.12).
+    v.extend(["--console".into(), if a.series_x { "series-x" } else { "series-s" }.into()]);
     if s.akis_butcesi != "default" {
         v.extend(["--stream-budget".into(), s.akis_butcesi.clone()]);
     }
@@ -592,9 +665,26 @@ pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     c.env("RAMPA_TUSLAR", if tus_etkin { "1" } else { "0" });
     c.env("RAMPA_MODS_DIR", p.dir.join("mods"));
     #[cfg(windows)]
-    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    c.creation_flags(crate::larp::CREATE_NO_WINDOW | oncelik_bayragi(p));
     let cocuk = c.spawn().map_err(|e| t!("larp.exe açılamadı: {e}", "Could not start larp.exe: {e}"))?;
     Ok(Oyun { cocuk, log_dir: Some(logs) })
+}
+
+/// larp-dilih başlatıcısının "Process priority" seçimi (launcher.ini `priority`: normal / above / high); dilih
+/// oyunu başlattıktan sonra uygular, Rampa süreci o öncelikle açar. Ön derleme Normal kalır (dilih de öyle).
+pub fn oncelik_bayragi(p: &Paket) -> u32 {
+    if !p.dilih() {
+        return 0;
+    }
+    oncelik_degeri(crate::dilih::baslatici_ayar().get("priority").map(String::as_str))
+}
+
+fn oncelik_degeri(v: Option<&str>) -> u32 {
+    match v {
+        Some("above") => 0x0000_8000, // ABOVE_NORMAL_PRIORITY_CLASS
+        Some("high") => 0x0000_0080,  // HIGH_PRIORITY_CLASS
+        _ => 0,
+    }
 }
 
 /// Argüman metnini parçalar: boşluklar ayırır, "çift tırnak" içi tek parça.
@@ -912,14 +1002,34 @@ pub fn derleme_durumu(log_dir: &Path) -> Option<Derleme> {
 pub const VRAM_SINIR: [(u32, &str); 8] =
     [(0, "default"), (4, "1500"), (6, "2500"), (8, "3500"), (3800, "3800"), (10, "4500"), (12, "5500"), (16, "7000")];
 
-/// Akış bütçesinin ekrandaki adı: "Sınırsız", "8 GB", "3800 MB (doku/gömlek)", elle yazılmışsa "2000 MB".
+/// Akış bütçesinin ekrandaki adı: "Sınırsız", "3500 MB · 8 GB kart", "3800 MB", elle yazılmışsa "2000 MB".
+/// Değer MB'tır, kart belleği değil (09.12 Discord: "8" kart sınırı sanılıyordu): GB yalnız hangi karta uyduğunu söyler.
 pub fn vram_adi(butce: &str) -> String {
     match VRAM_SINIR.iter().find(|(_, b)| *b == butce) {
         Some((0, _)) => t!("Sınırsız", "No limit"),
-        Some((3800, _)) => t!("3800 MB (gömlek/yol)", "3800 MB (clothes/roads)"),
-        Some((g, _)) => format!("{g} GB"),
+        Some((3800, _)) => "3800 MB".into(),
+        Some((g, b)) => t!("{} MB · {} GB kart", "{} MB · {} GB card", b, g),
         None => format!("{butce} MB"),
     }
+}
+
+/// Oyunun kendi akış bütçesi (MB): larp'ın değeri yalnız düşürür, bunun üstü etkisizdir (larp run.rs, 09.12 denetim).
+pub fn konsol_butcesi(series_x: bool) -> u32 {
+    if series_x { 6236 } else { 3977 }
+}
+
+/// Seçilen konsolda bir etkisi olan seçenekler (Sınırsız dahil), döngü için.
+pub fn vram_secenekleri(series_x: bool) -> Vec<&'static str> {
+    VRAM_SINIR
+        .iter()
+        .map(|(_, b)| *b)
+        .filter(|b| *b == "default" || b.parse::<u32>().is_ok_and(|mb| mb < konsol_butcesi(series_x)))
+        .collect()
+}
+
+/// Değer seçilen konsolun bütçesinden büyük ya da eşitse etkisiz.
+pub fn butce_etkisiz(butce: &str, series_x: bool) -> bool {
+    butce.parse::<u32>().is_ok_and(|mb| mb >= konsol_butcesi(series_x))
 }
 
 /// Kartın belleğine uyan sınır (GB). 8 GB ve üstüne sınır gerekmez.
@@ -971,6 +1081,72 @@ mod test {
         let ilk = derleme_metinden("x pipelines: those of the title's creations in earlier runs are queued listed=0 queued=0 warm=All
 ", son).unwrap();
         assert!(ilk.ilk && ilk.toplam == ilk.kalan);
+    }
+
+    #[test]
+    fn dilih_ortami_kendi_baslaticisiyla_ayni() {
+        let (d, p) = paket("dilih");
+        fs::write(d.join("larp-launcher.exe"), b"MZ").unwrap();
+        fs::write(d.join(".rampa-dilih-surum"), "v1.2.4.2\r\n").unwrap();
+        // dilih bin\streamline'ı paketle getirir: resmi larp dalı burada LARP_FG_BACKEND=streamline'a zorluyordu
+        fs::create_dir_all(d.join("bin").join("streamline")).unwrap();
+        for f in crate::mfg::SL_DOSYALAR {
+            fs::write(d.join("bin").join("streamline").join(f), b"x").unwrap();
+        }
+        assert!(p.dilih());
+        let mut a = Ayar::default();
+        a.ek.insert("ek_derleyici".into(), "default".into());
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        let bul = |k: &str| o.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+        // dilih başlatıcısının varsayılanları (launcher.ini yok)
+        assert_eq!(bul("LARP_NO_VIGNETTE"), Some("1"));
+        assert_eq!(bul("LARP_MFG_UNLOCKER"), Some("0"));
+        assert_eq!(bul("LARP_SHARPEN_MODE"), Some("nis"));
+        assert_eq!(bul("LARP_FG_BACKEND"), None, "dilih'in varsayılanı Native");
+        assert_eq!(bul("LARP_DISPLAY_MODE"), Some("borderless"), "dilih başlatıcısının varsayılanı kenarlıksız");
+        // dilih'te olmayan / ayarını kilitleyen değişkenler verilmez; otomatik derleyici sayısı da
+        for k in ["LARP_DS_TRIGGERS", "LARP_MOUSE_CAMERA", "LARP_KEYBOARD_DRIVING", "LARP_PRELOAD_THREADS"] {
+            assert_eq!(bul(k), None, "{k}");
+        }
+        assert_eq!(bul("LARP_LOG_DIR"), Some(d.join("logs").display().to_string()).as_deref());
+        assert_eq!(bul("LARP_VERSION"), Some("1.2.4"));
+        // Rampa'nın tuş simgesi seçimi ve eğiticisi dilih'e verilmez (dilih'in kendi ayarı)
+        assert_eq!(bul("LARP_PROMPTS"), None);
+        assert_eq!(bul("LARP_TRAINER"), None);
+        assert_eq!(bul("LARP_CACHE_DIR"), Some(d.join("cache").display().to_string()).as_deref());
+        // sağ çubuk seçen oyuncu
+        a.fare_1e1 = false;
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        assert!(o.iter().any(|(k, v)| k == "LARP_MOUSE_MODE" && v == "stick"));
+        // dilih'in kendi MFG Unlocker'ı (bin\mfg\winmm.dll): Rampa açmaz/kapatmaz, launcher.ini karar verir
+        fs::create_dir_all(d.join("bin").join("mfg")).unwrap();
+        fs::write(d.join("bin").join("mfg").join("winmm.dll"), b"MZ").unwrap();
+        let md = crate::mfg::durum(&d.join("bin"));
+        assert!(md.kurulu && md.yabanci, "dilih'in MFG'si paketin");
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        assert!(o.iter().any(|(k, v)| k == "LARP_MFG_UNLOCKER" && v == "0"), "launcher varsayılanı kapalı");
+        fs::remove_file(d.join("bin").join("mfg").join("winmm.dll")).unwrap();
+        // HelixSR FG kuruluysa dilih'in MFG Unlocker'ı launcher'da açık olsa da kapatılır
+        fs::write(d.join("bin").join(crate::helix::IZ), "3.4.1
+").unwrap();
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        assert!(o.iter().any(|(k, v)| k == "LARP_MFG_UNLOCKER" && v == "0"));
+        fs::remove_file(d.join("bin").join(crate::helix::IZ)).unwrap();
+        // Rampa'nın MFG kartı kurduysa dilih o DLL'i kendisi bulur: yalnız açılır
+        fs::create_dir_all(d.join("bin").join("mfg")).unwrap();
+        fs::write(crate::mfg::dll_yolu(&d.join("bin")), b"MZ").unwrap();
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        assert!(o.iter().any(|(k, v)| k == "LARP_MFG_UNLOCKER" && v == "1"));
+        assert!(!o.iter().any(|(k, _)| k == "LARP_MFG_UNLOCKER_DLL"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dilih_oncelik_degerleri() {
+        assert_eq!(oncelik_degeri(Some("above")), 0x8000);
+        assert_eq!(oncelik_degeri(Some("high")), 0x80);
+        assert_eq!(oncelik_degeri(Some("normal")), 0);
+        assert_eq!(oncelik_degeri(None), 0);
     }
 
     #[test]
@@ -1103,7 +1279,11 @@ Scale=1
     #[test]
     fn vram_sinir_adlari() {
         assert_eq!(vram_adi("default"), "Sınırsız");
-        assert_eq!(vram_adi("3500"), "8 GB");
+        assert!(vram_adi("3500").starts_with("3500 MB"), "değer MB gösterilir, kart belleği sanılmaz");
+        // Series S'in kendi bütçesi 3977 MB: 4500/5500/7000 etkisiz, döngüde yok; Series X'te yalnız 7000 etkisiz
+        assert_eq!(vram_secenekleri(false), ["default", "1500", "2500", "3500", "3800"]);
+        assert_eq!(vram_secenekleri(true), ["default", "1500", "2500", "3500", "3800", "4500", "5500"]);
+        assert!(butce_etkisiz("7000", true) && butce_etkisiz("4500", false) && !butce_etkisiz("3800", false) && !butce_etkisiz("default", false));
         assert_eq!(vram_adi("2000"), "2000 MB");
         assert_eq!(vram_oneri(4.0), "1500");
         assert_eq!(vram_oneri(6.0), "2500");
@@ -1162,7 +1342,8 @@ Scale=1
         x.series_x = true;
         x.intro = true;
         let v = larp_argumanlar(&p, &x, &secenekler(&d)).unwrap();
-        assert!(!v.contains(&"--console".to_string()) && !v.contains(&"-skipToIIS".to_string()));
+        assert!(!v.contains(&"-skipToIIS".to_string()));
+        assert!(v.windows(2).any(|w| w == ["--console", "series-x"]), "Series X açıkça verilir (F10 seçimi ezilmesin): {v:?}");
         // bozuk değer varsayılana düşer
         fs::write(d.join("options.ini"), "frame_rate = 144\r\nstream_budget = abc\r\n").unwrap();
         let s = secenekler(&d);

@@ -16,8 +16,8 @@ pub enum Port {
 pub struct Ayar {
     pub larp: Option<PathBuf>,
     pub series_x: bool,
-    /// None: henüz seçilmedi, sistem diline göre
-    pub ingilizce: Option<bool>,
+    /// None: Windows diline göre (Ayarlar > Dil > Otomatik)
+    pub dil: Option<crate::dil::Dil>,
     /// Klavye + fare (varsayılan) ya da oyun kolu
     pub kol: bool,
     /// Oyunda gösterilen tuş simgeleri: keys (klavye tuşları), auto, xbox, playstation
@@ -42,6 +42,10 @@ pub struct Ayar {
     pub gorulen: Option<std::collections::BTreeSet<String>>,
     /// Görünüm: oto (tarihe göre yılbaşı), yilbasi, normal
     pub tema: String,
+    /// Arayüz görünümü: gunbatimi (synthwave) ya da sade
+    pub gorunum: String,
+    /// Oyuncu görünümü kendisi seçti (ilk açılışta / güncellemeden sonra bir kez sorulur, 09.12)
+    pub gorunum_secildi: bool,
     /// +18 sekmesi için yaş onayı verildi
     pub yetiskin: bool,
     /// Discord Rich Presence ("Oynuyor: Grand Theft Auto VI")
@@ -50,16 +54,25 @@ pub struct Ayar {
     pub oto_larp_gunc: bool,
     /// Kurulu topluluk modlarını yeni sürüm çıkınca arka planda kendiliğinden güncelle
     pub oto_mod_gunc: bool,
+    /// Modlar sayfası kart ızgarası (Steam kitaplığı gibi kapaklı kartlar); false: geniş liste kartları
+    pub mod_kart: bool,
     /// Elle seçilen eski larp sürümü (ör. v1.2.3): bu sürümdeki paket seçiliyken larp otomatik güncellenmez
     pub larp_sabit: Option<String>,
+    /// Arayüz boyutu yüzdesi (80..125); 0 = otomatik (Windows ölçeği, ekrana sığdırılır). Açılışta uygulanır.
+    pub olcek: u32,
+    /// Sürekli hareket (zemin, Oyna halkası, kar). Kapalıyken pencere hiç kıpırdamaz.
+    pub hareket: bool,
 }
+
+/// Ayarlar > Arayüz boyutu seçenekleri (0 = otomatik).
+pub const OLCEKLER: [u32; 7] = [0, 80, 90, 100, 110, 125, 150];
 
 impl Default for Ayar {
     fn default() -> Self {
         Ayar {
             larp: None,
             series_x: false,
-            ingilizce: None,
+            dil: None,
             kol: false,
             istem: "keys".into(),
             fare_1e1: true,
@@ -73,11 +86,16 @@ impl Default for Ayar {
             son_kayit: None,
             gorulen: None,
             tema: "oto".into(),
+            gorunum: "gunbatimi".into(),
+            gorunum_secildi: false,
             yetiskin: false,
             discord_rpc: true,
             oto_larp_gunc: true,
             oto_mod_gunc: true,
+            mod_kart: false,
             larp_sabit: None,
+            olcek: 0,
+            hareket: true,
         }
     }
 }
@@ -114,7 +132,7 @@ impl Ayar {
             match k.trim() {
                 "larp" if !v.is_empty() => self.larp = Some(PathBuf::from(v)),
                 "konsol" => self.series_x = v == "x",
-                "dil" => self.ingilizce = Some(v == "en"),
+                "dil" => self.dil = crate::dil::Dil::kodtan(v),
                 "giris" => self.kol = v == "kol",
                 "istem" if ["keys", "auto", "xbox", "playstation"].contains(&v) => self.istem = v.into(),
                 "fare" => self.fare_1e1 = v != "cubuk",
@@ -123,6 +141,7 @@ impl Ayar {
                 "ozel_exe" if !v.is_empty() => self.ozel_exe = Some(PathBuf::from(v)),
                 "ozel_arg" => self.ozel_arg = v.into(),
                 "kucul" => self.kucul = evet(v),
+                "gorunum_secildi" => self.gorunum_secildi = evet(v),
                 "son_kayit" if !v.is_empty() => self.son_kayit = Some(PathBuf::from(v)),
                 "gorulen" => {
                     self.gorulen = Some(v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect())
@@ -131,8 +150,12 @@ impl Ayar {
                 "discord_rpc" => self.discord_rpc = evet(v),
                 "oto_larp_gunc" => self.oto_larp_gunc = evet(v),
                 "oto_mod_gunc" => self.oto_mod_gunc = evet(v),
+                "mod_kart" => self.mod_kart = evet(v),
                 "larp_sabit" if !v.is_empty() => self.larp_sabit = Some(v.into()),
+                "olcek" => self.olcek = v.parse().ok().filter(|o| OLCEKLER.contains(o)).unwrap_or(0),
+                "hareket" => self.hareket = evet(v),
                 "tema" if ["oto", "yilbasi", "normal"].contains(&v) => self.tema = v.into(),
+                "gorunum" if ["gunbatimi", "sade"].contains(&v) => self.gorunum = v.into(),
                 "ram_kapat" => self.oto_kapat = match v { "hep" => Some(true), "asla" => Some(false), _ => None },
                 k => {
                     if let Some(id) = k.strip_prefix("ek.") {
@@ -150,8 +173,8 @@ impl Ayar {
         let mut m = String::from("; Rampa ayarları. Rampa içinden değiştirmen yeter; elle düzenlersen Rampa kapalıyken yap.\n");
         m += &format!("larp = {}\n", yolu(&self.larp));
         m += &format!("konsol = {}\n", if self.series_x { "x" } else { "s" });
-        if let Some(en) = self.ingilizce {
-            m += if en { "dil = en\n" } else { "dil = tr\n" };
+        if let Some(d) = self.dil {
+            m += &format!("dil = {}\n", d.kod());
         }
         m += &format!("giris = {}\n", if self.kol { "kol" } else { "klavye" });
         m += &format!("istem = {}\n", self.istem);
@@ -167,15 +190,20 @@ impl Ayar {
             m += &format!("gorulen = {}\n", g.iter().cloned().collect::<Vec<_>>().join(","));
         }
         m += &format!("tema = {}\n", self.tema);
+        m += &format!("gorunum = {}\n", self.gorunum);
+        m += &format!("gorunum_secildi = {}\n", if self.gorunum_secildi { "1" } else { "0" });
         if self.yetiskin {
             m += "yetiskin = 1\n";
         }
         m += &format!("discord_rpc = {}\n", if self.discord_rpc { "1" } else { "0" });
         m += &format!("oto_larp_gunc = {}\n", if self.oto_larp_gunc { "1" } else { "0" });
         m += &format!("oto_mod_gunc = {}\n", if self.oto_mod_gunc { "1" } else { "0" });
+        m += &format!("mod_kart = {}\n", if self.mod_kart { "1" } else { "0" });
         if let Some(s) = &self.larp_sabit {
             m += &format!("larp_sabit = {s}\n");
         }
+        m += &format!("olcek = {}\n", self.olcek);
+        m += &format!("hareket = {}\n", if self.hareket { "1" } else { "0" });
         for (k, v) in &self.ek {
             m += &format!("ek.{k} = {v}\n");
         }
@@ -200,7 +228,7 @@ mod test {
         let mut a = Ayar::default();
         a.larp = Some(PathBuf::from(r"C:\oyun\Larp"));
         a.series_x = true;
-        a.ingilizce = Some(true);
+        a.dil = Some(crate::dil::Dil::PtBr);
         a.kol = true;
         a.istem = "playstation".into();
         a.fare_1e1 = false;
@@ -217,7 +245,7 @@ mod test {
         b.ayristir(&a.metin());
         assert_eq!(b.larp, a.larp);
         assert!(b.series_x && b.kol && !b.fare_1e1 && !b.kucul && !b.discord_rpc && !b.oto_larp_gunc && !b.oto_mod_gunc);
-        assert_eq!(b.ingilizce, Some(true));
+        assert_eq!(b.dil, Some(crate::dil::Dil::PtBr));
         assert_eq!(b.istem, "playstation");
         assert_eq!(b.port, Port::Ozel);
         assert_eq!(b.ozel_exe, a.ozel_exe);

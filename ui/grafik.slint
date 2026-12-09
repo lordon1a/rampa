@@ -46,40 +46,49 @@ export component GrafikSayfa inherits Rectangle {
     callback kod-kopyala();
     callback kod-yapistir();
 
+    // Gün batımı: sol 48..628, sağ 652..1240. Sade: iki eşit sütun
+    property <length> sol-w: T.sade ? (self.width - 2 * T.kenar - 20px) / 2 : 580px;
+    property <length> sag-x: T.sade ? T.kenar + sol-w + 20px : 652px;
+    property <length> sag-w: T.sade ? self.width - sag-x - T.kenar : 588px;
+    property <length> ust: T.sade ? 22px : 70px;
+    property <length> boy: T.sade ? self.height - ust - 42px : 690px;
     // ---------- sol: neden + hazır ayarlar ----------
     Rectangle {
-        x: 48px; y: 70px; width: 580px; height: 690px;
+        x: T.kenar; y: ust; width: sol-w; height: boy;
         // neden bu ayar
         Rectangle {
-            y: 0; width: 580px; height: 38px + gerekce.length * 30px + (not != "" ? 26px : 0);
+            y: 0; width: parent.width; height: 38px + gerekce.length * 34px + (not != "" ? 26px : 0);
             opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 120ms; }
-            border-radius: 16px; background: #0d0817d8; border-width: 1px; border-color: T.cizgi;
-            Text { x: 16px; y: 12px; text: @tr("HAZIR AYAR İSTERSEN {} UYGUN, ÇÜNKÜ:", oneri-ad); color: #b9a9d4; font-size: 11px; font-weight: 700; letter-spacing: 1.6px; }
-            HorizontalLayout { x: parent.width - self.width - 14px; width: self.preferred-width; y: 9px; height: 20px; spacing: 8px;
+            border-radius: T.sade ? 8px : 16px; background: T.panel; border-width: 1px; border-color: T.cizgi;
+            Text { x: 16px; y: 11px; width: parent.width - 32px - sv.width - 10px; overflow: elide; text: @tr("Hazır ayar istersen {} uygun, çünkü:", oneri-ad);
+                color: T.metin3; font-size: 12px; font-weight: 600; }
+            sv := HorizontalLayout { x: parent.width - self.width - 14px; width: self.preferred-width; y: 9px; height: 20px; spacing: 8px;
                 Text { text: @tr("Bilgisayarın:"); color: T.sonuk; font-size: 11.5px; vertical-alignment: center; }
                 Seviye { s: genel-seviye; ad: genel-seviye-ad; }
             }
             for g[i] in gerekce: Rectangle {
-                x: 16px; y: 34px + i * 30px; width: parent.width - 32px; height: 28px;
-                Seviye { x: 0; y: 4px; s: g.seviye; ad: g.seviye-ad; }
-                Text { x: 76px; width: 84px; text: g.ad; color: T.sonuk; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                Text { x: 162px; width: 166px; text: g.deger; color: white; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
-                Text { x: 334px; width: parent.width - 334px; text: g.etki; vertical-alignment: center; overflow: elide; font-size: 11.5px;
+                x: 16px; y: 34px + i * 34px; width: parent.width - 32px; height: 32px;
+                // dar sütunda (Sade) değer ve etki eşit pay alır
+                property <length> dw: min(140px, (self.width - 186px) / 2);
+                Seviye { x: 0; y: 6px; s: g.seviye; ad: g.seviye-ad; }
+                Text { x: 76px; width: 100px; height: parent.height; text: g.ad; color: T.sonuk; font-size: 12px; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+                Text { x: 180px; width: parent.dw; height: parent.height; text: g.deger; color: T.metin; font-size: 12px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+                Text { x: 186px + parent.dw; width: parent.width - self.x; height: parent.height; text: g.etki; vertical-alignment: center; wrap: word-wrap; overflow: elide; font-size: 11px;
                     color: g.seviye <= 1 ? #ffb3ba : g.seviye == 2 ? #ffdca8 : #bff5d6; }
             }
             if not != "": Text { x: 16px; y: parent.height - 26px; width: parent.width - 32px; text: "⚠ " + not; color: #ffcf8a;
                 font-size: 11.5px; overflow: elide; }
         }
         // hazır ayarlar
-        property <length> bas: 38px + gerekce.length * 30px + (not != "" ? 26px : 0) + 14px;
+        property <length> bas: 38px + gerekce.length * 34px + (not != "" ? 26px : 0) + 12px;
         for o[i] in onayarlar: Rectangle {
             property <bool> bu: i == secili;
-            x: gorun ? 0 : -20px; y: parent.bas + (i + 1) * 80px; width: 580px; height: 70px;
+            x: gorun ? 0 : -20px; y: parent.bas + (i + 1) * 76px; width: parent.width; height: 70px;
             opacity: gorun ? 1 : 0;
             animate x { duration: 700ms; delay: 220ms + i * 60ms; easing: T.yay; }
             animate opacity { duration: 450ms; delay: 220ms + i * 60ms; }
-            border-radius: 14px;
-            background: bu ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : ta.has-hover ? #ffffff0e : #0d0817d8;
+            border-radius: T.sade ? 8px : 14px;
+            background: bu ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : ta.has-hover ? #ffffff0e : T.panel;
             border-width: 1px;
             border-color: bu ? #ff6a9acc : o.oneri ? #7dffb066 : ta.has-hover ? #ffffff26 : #ffffff12;
             drop-shadow-blur: bu ? 22px : 0; drop-shadow-color: #ff3d7840;
@@ -100,9 +109,9 @@ export component GrafikSayfa inherits Rectangle {
                     Rectangle { height: 18px; width: st.preferred-width + 14px; border-radius: 9px; background: #ff3d7826;
                         st := Text { text: @tr("SEÇİLİ"); color: T.pembe-acik; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } } }
             }
-            Text { x: 62px; y: 36px; width: 330px; text: o.ozet; color: T.soluk; font-size: 12px; overflow: elide; }
+            Text { x: 62px; y: 34px; width: parent.width - 62px - 170px; height: 32px; text: o.ozet; color: T.soluk; font-size: 11.5px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
             Text { x: parent.width - 160px; y: 6px; width: 100px; horizontal-alignment: right;
-                text: o.fps; font-family: T.sayi; font-size: 30px; font-weight: 700; color: o.olculen ? T.yesil : white; }
+                text: o.fps; font-family: T.baslik; font-size: 30px; font-weight: 600; color: o.olculen ? T.yesil : T.metin; }
             Text { x: parent.width - 56px; y: 17px; text: "fps"; color: T.soluk; font-size: 12px; font-weight: 600; }
             Text { x: parent.width - 220px; y: 42px; width: 200px; horizontal-alignment: right;
                 text: o.olculen ? @tr("senin ölçümün") : @tr("yaklaşık {}", o.aralik); color: o.olculen ? #bff5d6 : T.sonuk; font-size: 11px; }
@@ -110,12 +119,12 @@ export component GrafikSayfa inherits Rectangle {
         }
         // Klasik: en üstte, önerilen ve en kararlısı (07.12, Yiğit). Rampa hiçbir grafik ayarına dokunmaz.
         Rectangle {
-            x: gorun ? 0 : -20px; y: parent.bas; width: 580px; height: 70px;
+            x: gorun ? 0 : -20px; y: parent.bas; width: parent.width; height: 70px;
             opacity: gorun ? 1 : 0;
             animate x { duration: 700ms; delay: 160ms; easing: T.yay; }
             animate opacity { duration: 450ms; delay: 160ms; }
-            border-radius: 14px;
-            background: klasik ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : kta.has-hover ? #ffffff0e : #0d0817d8;
+            border-radius: T.sade ? 8px : 14px;
+            background: klasik ? @linear-gradient(100deg, #ff3d7830 0%, #ff804012 100%) : kta.has-hover ? #ffffff0e : T.panel;
             border-width: 1px; border-color: klasik ? #ff6a9acc : #7dffb066;
             drop-shadow-blur: klasik ? 22px : 0; drop-shadow-color: #ff3d7840;
             animate background, border-color, drop-shadow-blur { duration: 220ms; }
@@ -132,7 +141,7 @@ export component GrafikSayfa inherits Rectangle {
                     Rectangle { height: 18px; width: kst.preferred-width + 14px; border-radius: 9px; background: #ff3d7826;
                         kst := Text { text: @tr("SEÇİLİ"); color: T.pembe-acik; font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; } } }
             }
-            Text { x: 62px; y: 36px; width: 330px; text: @tr("En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."); color: T.soluk; font-size: 12px; overflow: elide; }
+            Text { x: 62px; y: 34px; width: parent.width - 62px - 170px; height: 32px; text: @tr("En kararlısı: oyunun kendi ayarları, Rampa dokunmaz."); color: T.soluk; font-size: 11.5px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
             Text { x: parent.width - 220px; y: 0; width: 200px; height: parent.height; horizontal-alignment: right; vertical-alignment: center;
                 text: @tr("en kararlı"); color: T.yesil; font-size: 13px; font-weight: 700; }
             kta := TouchArea { mouse-cursor: pointer; clicked => { klasik-sec(); } }
@@ -141,29 +150,30 @@ export component GrafikSayfa inherits Rectangle {
 
     // ---------- sağ: ayarlar ----------
     kart := Kart {
-        x: 652px; yer-y: 70px; width: 588px; height: 690px;
+        x: sag-x; yer-y: T.sade ? ust + 36px : ust; width: sag-w; height: T.sade ? boy - 36px : boy;
         gorun: gorun; gecikme: 150ms;
-        baslik: @tr("AYARLAR");
+        baslik: @tr("Ayarlar");
         rozet: secili >= 0 ? onayarlar[secili].ad : klasik ? @tr("Klasik") : @tr("senin ayarın");
         rozet-renk: secili >= 0 || klasik ? T.pembe-acik : T.soluk;
         // sekmeler
         Rectangle {
-            x: 150px; y: 11px; width: 224px; height: 26px; border-radius: 13px; background: #ffffff08;
-            Rectangle { x: sekme == 0 ? 2px : 112px; y: 2px; width: 110px; height: 22px; border-radius: 11px; background: #ffffff1c;
+            x: 150px; y: 11px; width: 224px; height: 26px; border-radius: T.sade ? 6px : 13px; background: #ffffff08;
+            Rectangle { x: sekme == 0 ? 2px : 112px; y: 2px; width: 110px; height: 22px; border-radius: T.sade ? 5px : 11px; background: #ffffff1c;
                 animate x { duration: 300ms; easing: T.yay; } }
             for s[i] in [@tr("Ana ayarlar"), @tr("Tüm ayarlar ({})", tum.length)]: Rectangle {
                 x: 2px + i * 110px; y: 2px; width: 110px; height: 22px;
-                Text { text: s; color: sekme == i ? white : #8d80a6; font-size: 11.5px; font-weight: 600; }
+                Text { text: s; color: sekme == i ? white : T.sonuk; font-size: 11.5px; font-weight: 600; }
                 TouchArea { mouse-cursor: pointer; clicked => { sekme = i; } }
             }
         }
-        property <length> bas: sorun != "" ? 116px
+        property <length> bas: sorun != "" ? 58px + sorun-kutu.height + 10px
             : vram-uyari != "" ? 58px + vram-kutu.height + 10px
             : mesaj != "" ? 58px + mesaj-kutu.height + 10px
             : 58px;
         animate bas { duration: 300ms; easing: T.yay; }
-        if sorun != "": Kutu {
-            x: 20px; y: 58px; width: parent.width - 40px; height: 48px; tur: 2;
+        sorun-kutu := Kutu {
+            visible: sorun != "";
+            x: 20px; y: 58px; width: parent.width - 40px; tur: 2;
             metin: sorun;
             Tus { height: 28px; metin: @tr("Düzelt"); dolu: true; renk: T.kirmizi; tik => { duzelt(); } }
         }
@@ -177,12 +187,12 @@ export component GrafikSayfa inherits Rectangle {
         }
         // ana
         if sekme == 0: Rectangle {
-            x: 20px; y: kart.bas; width: parent.width - 34px; height: parent.height - kart.bas - 36px;
+            x: 20px; y: kart.bas; width: parent.width - 34px; height: parent.height - kart.bas - 50px;
             ana := Flickable {
                 width: parent.width; height: parent.height;
-                content-height: satirlar.length * 54px;
+                content-height: satirlar.length * 58px;
                 for s[i] in satirlar: AyarSatir {
-                    y: i * 54px; width: parent.width - 12px;
+                    y: i * 58px; width: parent.width - 12px;
                     ad: s.ad; aciklama: s.aciklama; sag: 190px;
                     Secici { width: 190px; deger: s.deger; vurgu: s.farkli; etkin: !oyun-acik;
                         onceki => { degistir(s.anahtar, -1); } sonraki => { degistir(s.anahtar, 1); } }
@@ -197,14 +207,14 @@ export component GrafikSayfa inherits Rectangle {
         }
         // hepsi: kaydırılan liste + kaydırma çubuğu
         if sekme == 1: Rectangle {
-            x: 20px; y: kart.bas; width: parent.width - 34px; height: parent.height - kart.bas - 36px;
+            x: 20px; y: kart.bas; width: parent.width - 34px; height: parent.height - kart.bas - 50px;
             liste := Flickable {
                 width: parent.width; height: parent.height;
-                content-height: tum.length * 50px + 10px;
+                content-height: tum.length * 58px + 10px;
                 for s[i] in tum: Rectangle {
-                    y: i * 50px; width: parent.width - 12px; height: 50px;
-                    if s.baslik: Text { y: 22px; text: s.ad; color: #ff8ab4; font-size: 11px; font-weight: 700; letter-spacing: 2px; }
-                    if s.baslik: Rectangle { y: 44px; height: 1px; background: #ffffff10; }
+                    y: i * 58px; width: parent.width - 12px; height: 58px;
+                    if s.baslik: Text { x: 0; y: 26px; text: s.ad; color: T.vurgu-yazi; font-size: 12px; font-weight: 700; letter-spacing: T.sade ? 0.4px : 2px; }
+                    if s.baslik: Rectangle { y: 50px; height: 1px; background: #ffffff10; }
                     if !s.baslik: AyarSatir {
                         y: 0; width: parent.width; ad: s.ad; aciklama: s.aciklama; sag: 186px;
                         Secici { width: 186px; deger: s.deger; vurgu: s.farkli; etkin: !oyun-acik;
@@ -218,7 +228,7 @@ export component GrafikSayfa inherits Rectangle {
                 Rectangle { y: -liste.content-y * parent.oran; height: parent.height * parent.oran; border-radius: 2px; background: #ffffff30; }
             }
         }
-        Text { x: 20px; y: parent.height - 30px; width: parent.width - 216px;
+        Text { x: 20px; y: parent.height - 40px; width: parent.width - 216px; height: 32px; wrap: word-wrap; vertical-alignment: center;
             text: oyun-acik ? @tr("Oyun açıkken değiştirilemez: oyun kapanınca yazılır. Oyun içinde F10 menüsü de var.")
                 : sekme == 1 ? @tr("Tekerlekle kaydır. Pembe çerçeve: oyunun kendi değerinden farklı. Değişiklik hemen kaydedilir.")
                 : @tr("Değişiklikler hemen larp'ın settings.ini'sine yazılır; ilk değişiklikte yedek alınır.");
@@ -231,7 +241,7 @@ export component GrafikSayfa inherits Rectangle {
     }
 
     if yalniz-larp: Rectangle {
-        background: #07040cd8;
+        background: T.ortu;
         TouchArea {}
         VerticalLayout { alignment: center; spacing: 10px;
             Text { text: @tr("Bu sayfa yalnız larp için"); horizontal-alignment: center; color: white; font-size: 24px; font-weight: 700; }

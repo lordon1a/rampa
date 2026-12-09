@@ -5,6 +5,9 @@ import { T, Kart, Tus, SayfaBaslik, BuyukTus, Kutu, Durum-Simge } from "ortak.sl
 // önem: 2 büyük etken, 1 olası etken, 0 bilgi
 export struct NedenSatir { onem: int, baslik: string, aciklama: string, tus: string, tus-id: string }
 
+// Rapor > Portlar: port başına açık dünya ortalaması ve en kötü %5 dilim (0 = ölçüm yok)
+export struct PortSatir { ad: string, ort: float, dusuk: float, oturum: int }
+
 export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string, build: string }
 
 export component RaporSayfa inherits Rectangle {
@@ -15,30 +18,56 @@ export component RaporSayfa inherits Rectangle {
     in property <string> paket-mesaj;
     in property <bool> paket-hazirlaniyor;
     in property <bool> larp-port: true;
+    // port karşılaştırması: konsol 0 ikisi, 1 Series S, 2 Series X; son 5 ya da 1 oturum
+    in property <[PortSatir]> portlar;
+    in property <float> port-olcek: 30;
+    in-out property <int> kars-konsol: 0;
+    in-out property <int> kars-son: 5;
+    callback kars-degisti();
+    in-out property <int> sol-gorunum: 0;    // 0 oturumlar, 1 portlar
     in property <[NedenSatir]> teshis;
     callback paket-hazirla();
     callback teshis-kopyala();
     callback eylem(string);
     callback log-ac();
 
+    // Gün batımı: sol 40..820, sağ 840..1240. Sade: sağ sütun 360, sol kalanı
+    property <length> sag-w: T.sade ? 360px : 400px;
+    property <length> sag-x: self.width - sag-w - (T.sade ? T.kenar : 40px);
+    property <length> sol-x: T.sade ? T.kenar : 40px;
+    property <length> ust: T.sade ? 22px : 70px;
     // ---------- sol: geçmiş ----------
     Kart {
-        x: 40px; yer-y: 70px; width: 780px; height: 690px;
+        x: sol-x; yer-y: ust; width: sag-x - sol-x - 20px; height: T.sade ? 736px : 690px;
         gorun: gorun; gecikme: 0ms;
-        baslik: @tr("OTURUMLAR");
+        baslik: @tr("Oturumlar");
         rozet: ozet; rozet-renk: T.soluk;
         property <float> en-yuksek: 60;
-        if oturumlar.length == 0: Text {
-            x: 20px; y: 80px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 14px;
+        // sekmeler: oturum listesi / port karşılaştırması (09.12 Yiğit: portları yan yana gör)
+        HorizontalLayout {
+            x: 20px; y: 56px; height: 28px; spacing: 0px; alignment: start;
+            for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır")]: Rectangle {
+                width: st.preferred-width + 26px;
+                border-top-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px; border-bottom-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px;
+                border-top-right-radius: i == 1 ? (T.sade ? 6px : 14px) : 0px; border-bottom-right-radius: i == 1 ? (T.sade ? 6px : 14px) : 0px;
+                background: sol-gorunum == i ? (T.sade ? #ff3d7833 : #ff3d7838) : sta.has-hover ? #ffffff10 : #ffffff06;
+                border-width: 1px; border-color: sol-gorunum == i ? #ff6a9a99 : #ffffff14;
+                animate background { duration: 150ms; }
+                st := Text { text: s; color: sol-gorunum == i ? white : T.metin3; font-size: 12px; font-weight: sol-gorunum == i ? 700 : 500; }
+                sta := TouchArea { mouse-cursor: pointer; clicked => { sol-gorunum = i; } }
+            }
+        }
+        if oturumlar.length == 0 && sol-gorunum == 0: Text {
+            x: 20px; y: 104px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 14px;
             text: @tr("Henüz ölçüm yok. Rampa'dan Oyna'ya basıp açık dünyada en az bir dakika oynadığın her oturum burada bir satır olur: hangi build, hangi ayar, ortalama kaç fps, kaç kez dondu. Menü ve iç mekânlar sayılmaz, yalnız açık dünya: build'leri böyle karşılaştırırsın.");
         }
         // grafik: son 24 oturumun ortalama fps'i (soldan eskiye → sağda en yeni)
-        if oturumlar.length > 0: g := Rectangle {
-            x: 20px; y: 66px; width: parent.width - 40px; height: 150px;
+        if oturumlar.length > 0 && sol-gorunum == 0: g := Rectangle {
+            x: 20px; y: 112px; width: parent.width - 40px; height: 130px;
             property <int> n: min(24, oturumlar.length);
             property <length> w: self.width / 24;
             for c in [60, 30]: Rectangle { y: g.height - g.height * c / 60; height: 1px; background: #ffffff10;
-                Text { x: 0; y: -14px; text: c + " fps"; color: #6f6388; font-size: 10px; } }
+                Text { x: 0; y: -14px; text: c + " fps"; color: T.silik; font-size: 10px; } }
             for o[i] in oturumlar: Rectangle {
                 property <int> sira: g.n - 1 - i;      // en yeni en sağda
                 visible: i < g.n;
@@ -48,64 +77,146 @@ export component RaporSayfa inherits Rectangle {
                 y: g.height - self.height;
                 border-radius: 4px;
                 background: o.donma > 0 ? @linear-gradient(180deg, #ffd25e 0%, #ff7a3d 100%) : @linear-gradient(180deg, #a77cf0 0%, #5d34b8 100%);
-                Text { y: -16px; width: parent.width; horizontal-alignment: center; text: round(o.fps); color: #cdbfe2; font-size: 10px;
+                Text { y: -16px; width: parent.width; horizontal-alignment: center; text: round(o.fps); color: T.metin3; font-size: 10px;
                     visible: g.w > 22px; }
             }
         }
-        if oturumlar.length > 0: Rectangle { x: 20px; y: 232px; width: parent.width - 40px; height: 1px; background: #ffffff0c; }
+        if oturumlar.length > 0 && sol-gorunum == 0: Rectangle { x: 20px; y: 256px; width: parent.width - 40px; height: 1px; background: #ffffff0c; }
         // tablo başlığı
-        if oturumlar.length > 0: Rectangle {
-            x: 20px; y: 244px; width: parent.width - 40px; height: 24px;
-            for h[i] in [@tr("TARİH"), @tr("SÜRE"), @tr("DÜNYA FPS"), @tr("DONMA"), @tr("AYAR"), @tr("BUILD"), @tr("KONSOL")]: Text {
-                x: [0, 115, 195, 300, 380, 510, 655][i] * 1px; text: h; color: #6f6388; font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px;
+        // sütunlar Gün batımındaki 740 px'lik tabloya göre; dar alanda (Sade) orantılı daralır
+        property <float> f: min(1, (self.width - 40px) / 740px);
+        if oturumlar.length > 0 && sol-gorunum == 0: Rectangle {
+            x: 20px; y: 266px; width: parent.width - 40px; height: 24px; property <float> f: parent.f;
+            for h[i] in [@tr("Tarih"), @tr("Süre"), @tr("Dünya fps"), @tr("Donma"), @tr("Ayar"), @tr("Build"), @tr("Konsol")]: Text {
+                x: [0, 115, 195, 300, 380, 510, 655][i] * 1px * parent.f; text: h; color: T.sonuk; font-size: 11.5px; font-weight: 600;
                 vertical-alignment: center; }
         }
         for o[i] in oturumlar: Rectangle {
-            visible: i < 13;
-            x: 20px; y: 272px + i * 30px; width: parent.width - 40px; height: 28px;
+            visible: sol-gorunum == 0 && 294px + (i + 1) * 30px <= parent.height - 8px;
+            x: 20px; y: 294px + i * 30px; width: parent.width - 40px; height: 28px;
+            property <float> f: parent.f;
             opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 300ms + i * 40ms; }
-            border-radius: 7px; background: Math.mod(i, 2) == 0 ? #ffffff05 : transparent;
-            Text { x: 8px; text: o.tarih; color: #e6dcf5; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 115px; text: o.sure; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 195px; text: round(o.fps); color: white; font-family: T.sayi; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-            Text { x: 300px; text: o.donma; color: o.donma > 0 ? T.amber : T.soluk; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 380px; width: 125px; text: o.ayar; color: T.pembe-acik; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-            Text { x: 510px; width: 140px; text: o.build; color: #e6dcf5; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-            Text { x: 655px; text: o.konsol; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            border-radius: T.sade ? 5px : 7px; background: Math.mod(i, 2) == 0 ? #ffffff05 : transparent;
+            Text { x: 8px; width: 105px * parent.f; text: o.tarih; color: T.metin2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+            Text { x: 115px * parent.f; text: o.sure; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 195px * parent.f; text: round(o.fps); color: T.metin; font-family: T.baslik; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+            Text { x: 300px * parent.f; text: o.donma; color: o.donma > 0 ? T.amber : T.soluk; font-size: 12.5px; vertical-alignment: center; }
+            Text { x: 380px * parent.f; width: 125px * parent.f; text: o.ayar; color: T.pembe-acik; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+            Text { x: 510px * parent.f; width: 140px * parent.f; text: o.build; color: T.metin2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+            Text { x: 655px * parent.f; width: parent.width - self.x; text: o.konsol; color: T.soluk; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+        }
+
+        // ---------- port karşılaştırması ----------
+        if sol-gorunum == 1: Rectangle {
+            x: 20px; y: 56px; width: parent.width - 40px; height: parent.height - 56px - 16px;
+            // dar alanda (Sade) filtreler sekmelerin altına iner
+            property <bool> dar: self.width < 720px;
+            property <length> kay: dar ? 36px : 0px;
+            // filtreler (sağda)
+            HorizontalLayout {
+                x: dar ? 0px : parent.width - self.width; y: kay; height: 28px; spacing: 8px; alignment: end;
+                for grup[gi] in [0, 1]: Rectangle {
+                    property <[string]> adlar: gi == 0 ? [@tr("İkisi"), "Series S", "Series X"] : [@tr("Son 5 oturum"), @tr("Son oturum")];
+                    width: gi == 0 ? 3 * 74px + 4px : 2 * 104px + 4px;
+                    border-radius: T.sade ? 6px : 14px; background: #ffffff06; border-width: 1px; border-color: #ffffff14;
+                    for a[ai] in adlar: Rectangle {
+                        property <bool> secili: gi == 0 ? kars-konsol == ai : kars-son == (ai == 0 ? 5 : 1);
+                        x: 2px + ai * (gi == 0 ? 74px : 104px); y: 2px; width: gi == 0 ? 74px : 104px; height: parent.height - 4px;
+                        border-radius: T.sade ? 4px : 12px;
+                        background: secili ? (T.sade ? #ff3d7833 : #ff3d7838) : fta.has-hover ? #ffffff10 : transparent;
+                        animate background { duration: 150ms; }
+                        Text { text: a; color: secili ? white : T.metin3; font-size: 11.5px; font-weight: secili ? 700 : 500; }
+                        fta := TouchArea { mouse-cursor: pointer; clicked => {
+                            if gi == 0 { kars-konsol = ai; } else { kars-son = ai == 0 ? 5 : 1; }
+                            kars-degisti(); } }
+                    }
+                }
+            }
+            // açıklama
+            HorizontalLayout {
+                x: 0; y: 42px + kay; height: 16px; spacing: 6px; alignment: start;
+                VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px;
+                    background: @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%); } }
+                Text { text: @tr("ortalama fps"); color: T.metin3; font-size: 11.5px; vertical-alignment: center; }
+                Rectangle { width: 10px; }
+                VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: #6fd3ff; } }
+                Text { text: @tr("düşük fps (en kötü %5'lik anlar)"); color: T.metin3; font-size: 11.5px; vertical-alignment: center; }
+            }
+            Text { x: 0; y: parent.height - 28px; width: parent.width; height: 30px; wrap: word-wrap; overflow: elide; color: T.sonuk; font-size: 11px;
+                text: @tr("Yalnız açık dünya sayılır (menü, iç mekân ve shader hazırlığı hariç). Düşük fps bu sürümden sonraki oturumlarda ölçülür."); }
+            if portlar.length == 0: Text { x: 0; y: 90px + kay; width: parent.width; wrap: word-wrap; color: T.soluk; font-size: 13.5px;
+                text: @tr("Bu filtreyle ölçülmüş oturum yok. Bir portla açık dünyada en az bir dakika oyna, burada çubuğu çıkar."); }
+            // çubuklar
+            property <length> ad-w: min(190px, self.width * 0.28);
+            property <length> cubuk-x: ad-w + 14px;
+            property <length> cubuk-w: self.width - cubuk-x - 44px;
+            // ızgara
+            for c[ci] in Math.floor(port-olcek / 10) + 1: Rectangle {
+                x: parent.cubuk-x + parent.cubuk-w * (ci * 10) / port-olcek; y: 74px + kay; width: 1px; height: parent.height - 74px - kay - 52px;
+                background: ci == 0 ? #ffffff1c : #ffffff0a;
+                Text { x: -10px; y: parent.height + 4px; width: 20px; horizontal-alignment: center; text: ci * 10; color: T.silik; font-size: 10px; }
+            }
+            Flickable {
+                x: 0; y: 78px + kay; width: parent.width; height: parent.height - 78px - kay - 56px;
+                content-height: portlar.length * 50px;
+                for pt[i] in portlar: Rectangle {
+                    y: i * 50px; width: parent.width; height: 46px;
+                    Text { x: 0; y: 4px; width: ad-w; overflow: elide; text: pt.ad; color: T.metin; font-size: 13px; font-weight: 600; }
+                    Text { x: 0; y: 23px; width: ad-w; overflow: elide; color: T.sonuk; font-size: 10.5px;
+                        text: @tr("{} oturum", pt.oturum); }
+                    Rectangle {
+                        x: cubuk-x; y: 6px; height: 14px; border-radius: 4px;
+                        width: gorun ? max(3px, cubuk-w * min(1, pt.ort / port-olcek)) : 0px;
+                        animate width { duration: 700ms; delay: 100ms + i * 40ms; easing: T.yay; }
+                        background: @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
+                        Text { x: parent.width + 6px; text: round(pt.ort * 10) / 10; color: T.metin; font-size: 11.5px; font-weight: 700; }
+                    }
+                    Rectangle {
+                        x: cubuk-x; y: 24px; height: 12px; border-radius: 4px;
+                        width: pt.dusuk <= 0 ? 0px : gorun ? max(3px, cubuk-w * min(1, pt.dusuk / port-olcek)) : 0px;
+                        animate width { duration: 700ms; delay: 160ms + i * 40ms; easing: T.yay; }
+                        background: #6fd3ff;
+                    }
+                    Text { x: pt.dusuk <= 0 ? cubuk-x : cubuk-x + cubuk-w * min(1, pt.dusuk / port-olcek) + 6px; y: 22px; height: 16px;
+                        vertical-alignment: center; color: pt.dusuk <= 0 ? T.sonuk : #bfe9ff; font-size: 11px;
+                        text: pt.dusuk <= 0 ? @tr("düşük fps henüz ölçülmedi") : round(pt.dusuk * 10) / 10; }
+                }
+            }
         }
     }
 
     // ---------- sağ: takılma teşhisi + hata paketi ----------
     Kart {
-        x: 840px; yer-y: 70px; width: 400px; height: 448px;
+        x: sag-x; yer-y: ust; width: sag-w; height: 448px;
         gorun: gorun; gecikme: 120ms;
-        baslik: @tr("NEDEN TAKILDI?");
+        baslik: @tr("Neden takıldı?");
         nokta: teshis.length > 0 && teshis[0].onem == 2 ? T.amber : T.yesil;
-        property <length> ust: son-cikis != "" ? 64px + sc.preferred-height + 12px : 58px;
+        // "ust" adı sayfanın ust'unu gölgeliyordu: kart yer-y'si 58 px'e kayıyordu (sol kartla hizasız)
+        property <length> liste-y: son-cikis != "" ? 64px + sc.preferred-height + 12px : 58px;
         sc := Text { x: 20px; y: 58px; width: parent.width - 40px; wrap: word-wrap; font-size: 12.5px; color: #ffb3ba;
             text: son-cikis; visible: son-cikis != ""; }
         Flickable {
-            x: 14px; y: parent.ust; width: parent.width - 28px; height: parent.height - parent.ust - 10px;
+            x: 14px; y: parent.liste-y; width: parent.width - 28px; height: parent.height - parent.liste-y - 10px;
             content-height: teshis.length * 124px;
             for n[i] in teshis: Rectangle {
                 y: i * 124px; width: parent.width; height: 116px;
                 opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 200ms + i * 80ms; }
-                border-radius: 12px; background: n.onem == 2 ? #ffb84d0e : #ffffff05;
+                border-radius: T.sade ? 7px : 12px; background: n.onem == 2 ? #ffb84d0e : #ffffff05;
                 border-width: 1px; border-color: n.onem == 2 ? #ffb84d40 : #ffffff10;
                 Durum-Simge { x: 12px; y: 12px; durum: n.onem >= 1 ? 1 : 0; opacity: n.onem == 0 ? 0.6 : 1; }
                 Text { x: 42px; y: 12px; width: parent.width - 54px; text: n.baslik; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
                 Text { x: 42px; y: 34px; width: parent.width - 54px; height: n.tus != "" ? 46px : 72px; text: n.aciklama; wrap: word-wrap;
-                    color: #cdbfe2; font-size: 11.5px; overflow: elide; }
+                    color: T.metin3; font-size: 11.5px; overflow: elide; }
                 if n.tus != "": Tus { x: 42px; y: 82px; height: 26px; metin: n.tus; dolu: true; renk: n.onem == 2 ? T.amber : T.pembe-acik;
                     tik => { eylem(n.tus-id); } }
             }
         }
     }
     Kart {
-        x: 840px; yer-y: 534px; width: 400px; height: 226px;
+        x: sag-x; yer-y: ust + 464px; width: sag-w; height: (T.sade ? 736px : 690px) - 464px;   // alt kenar sol kartla aynı
         gorun: gorun; gecikme: 220ms;
-        baslik: @tr("HATA RAPORU");
-        Text { x: 20px; y: 56px; width: parent.width - 40px; wrap: word-wrap; color: #d6c9ea; font-size: 12px;
+        baslik: @tr("Hata raporu");
+        Text { x: 20px; y: 56px; width: parent.width - 40px; wrap: word-wrap; color: T.metin3; font-size: 12px;
             text: @tr("Oyun çöküyorsa kayıtları zip'te toplar ya da kullanıcı adı/yolları maskelenmiş kısa teşhis özetini Discord için tek tıkla panoya kopyalarız."); }
         HorizontalLayout { x: 20px; y: 116px; height: 40px; spacing: 8px; alignment: start;
             BuyukTus {

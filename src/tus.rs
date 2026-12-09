@@ -291,11 +291,18 @@ pub fn oku(paket_dir: &Path) -> Duzen {
     let mut d = Duzen::default();
     let metin = fs::read_to_string(paket_dir.join("controls.ini")).ok();
     d.klavye_surus = surus_varsayilan(paket_dir, metin.as_deref().and_then(profil_oku).as_deref());
+    // larp-dilih: bölümlü dosya ([foot], [vehicle], …); aynı eylem birçok bölümde olabilir. Rampa'nın tek
+    // satırlık listesi ilk geçeni gösterir (genelde [general]/[foot]), son bölümünki ([parachute]…) değil.
+    let dilih = dilih_mi(paket_dir);
+    let mut gorulen: std::collections::HashSet<String> = std::collections::HashSet::new();
     if let Some(m) = metin {
         for l in m.lines() {
             let t = l.split(['#', ';']).next().unwrap_or("").trim();
             let Some((k, v)) = t.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
+            if dilih && !gorulen.insert(k.to_ascii_lowercase()) {
+                continue;
+            }
             match k {
                 "sensitivity" => d.hassasiyet = v.replace(',', ".").parse().unwrap_or(d.hassasiyet),
                 "invert_y" => d.y_ters = v == "1",
@@ -422,7 +429,128 @@ fn tus_ayni(a: &str, b: &str) -> bool {
 /// (varsayılana eşit satırı siler: larp'ta anlamı aynıdır), `profile` satırına ve tanımadığı anahtarlara
 /// dokunmaz. Böylece hiçbir şey değiştirmeyen kullanıcının F10 profili "Modern" kalır; eski Rampa'nın
 /// döktüğü 29 satırlık tam liste ilk yazışta temizlenir.
+fn dilih_mi(paket_dir: &Path) -> bool {
+    crate::larp::Paket { dir: paket_dir.to_path_buf() }.dilih()
+}
+
+/// Bir atamanın tuşları: "C, MOUSE3 | HELD" → ["C", "MOUSE3"].
+fn girdiler(v: &str) -> Vec<String> {
+    v.split('|').next().unwrap_or("").split(',').map(|t| t.trim().to_ascii_uppercase()).filter(|t| !t.is_empty()).collect()
+}
+
+/// Rampa'nın tuş adı → larp-dilih controls.ini yazımı (dosyanın başındaki listedeki adlar). dilih'in tanımadığı
+/// tuş (Sağ Shift, Insert, Page Up…) `None`: o satır yazılmaz, dilih'in dosyası bozulmaz.
+fn dilih_tus(ad: &str) -> Option<String> {
+    let u = ad.trim().to_ascii_uppercase();
+    let sabit = match u.as_str() {
+        "SPACE" => "Space",
+        "SHIFT" | "LSHIFT" => "Shift",
+        "CTRL" | "LCTRL" | "CONTROL" => "Ctrl",
+        "ALT" | "LALT" => "Alt",
+        "TAB" => "Tab",
+        "ENTER" | "RETURN" => "Enter",
+        "ESC" | "ESCAPE" => "Esc",
+        "BACKSPACE" => "Backspace",
+        "UP" => "Up",
+        "DOWN" => "Down",
+        "LEFT" => "Left",
+        "RIGHT" => "Right",
+        "WHEELUP" => "WheelUp",
+        "WHEELDOWN" => "WheelDown",
+        "LMB" => "Mouse1",
+        "RMB" => "Mouse2",
+        "MMB" => "Mouse3",
+        "XBUTTON1" => "Mouse4",
+        "XBUTTON2" => "Mouse5",
+        _ => "",
+    };
+    if !sabit.is_empty() {
+        return Some(sabit.into());
+    }
+    let mut c = u.chars();
+    match (c.next(), u.len()) {
+        (Some(x), 1) if x.is_ascii_alphanumeric() || ";=,-./`[\\]'".contains(x) => Some(u),
+        _ if u.starts_with("MOUSE") && u[5..].parse::<u8>().is_ok_and(|n| (1..=5).contains(&n)) => Some(format!("Mouse{}", &u[5..])),
+        _ if u.starts_with('F') && u[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) => Some(u),
+        _ if u.starts_with("NUM") && u[3..].parse::<u8>().is_ok_and(|n| n <= 9) => Some(format!("Num{}", &u[3..])),
+        _ => None,
+    }
+}
+
+/// larp-dilih `controls.ini`: `[bölüm]`lü, satır `eylem = tuşlar | nasıl`. Resmi larp'ın düz yazıcısı burada
+/// ikinci bölümlerdeki aynı adlı satırları siler, "| held" kısmını atar, eksik anahtarları son bölüme ekler ve
+/// hassasiyeti 3'e çekerdi (dilih'in ölçeğinde 1 = 1:1). Burada yalnız oyuncunun Rampa'da değiştirdiği tuş, dosyada
+/// ilk geçtiği satırda değişir (nasıl kısmı ve diğer bölümler olduğu gibi); [mouse] hassasiyet / ters Y yalnız
+/// farklıysa. Dosya yoksa yazılmaz (dilih kendi yerleşik düzenini kullanır).
+fn dilih_controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
+    let yol = paket_dir.join("controls.ini");
+    let Ok(eski) = fs::read_to_string(&yol) else { return Ok(()) };
+    let mut gorulen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut bolum = String::new();
+    let mut degisti = false;
+    let mut out: Vec<String> = Vec::new();
+    for l in eski.lines() {
+        let t = l.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            bolum = t[1..t.len() - 1].trim().to_ascii_lowercase();
+            out.push(l.to_string());
+            continue;
+        }
+        let govde = l.split(['#', ';']).next().unwrap_or("");
+        let Some((k, v)) = govde.split_once('=') else {
+            out.push(l.to_string());
+            continue;
+        };
+        let k = k.trim();
+        let ilk = gorulen.insert(k.to_ascii_lowercase());
+        let mut yeni: Option<String> = None;
+        if bolum == "mouse" && k.eq_ignore_ascii_case("sensitivity") {
+            let simdi: f32 = v.trim().replace(',', ".").parse().unwrap_or(d.hassasiyet);
+            if (simdi - d.hassasiyet).abs() > 0.004 {
+                yeni = Some(format!("{k} = {}", format!("{:.2}", d.hassasiyet).trim_end_matches('0').trim_end_matches('.')));
+            }
+        } else if bolum == "mouse" && k.eq_ignore_ascii_case("invert_y") {
+            if (v.trim() == "1") != d.y_ters {
+                yeni = Some(format!("{k} = {}", d.y_ters as u8));
+            }
+        } else if ilk {
+            if let Some(i) = tus_idx(k) {
+                let istenen = d.tuslar.get(i).map(String::as_str).unwrap_or("");
+                if girdiler(istenen) != girdiler(v) {
+                    let tuslar: Option<Vec<String>> = girdiler(istenen).iter().map(|x| dilih_tus(x)).collect();
+                    if let Some(tuslar) = tuslar {
+                        let nasil = v.split_once('|').map(|(_, n)| n.trim()).filter(|n| !n.is_empty()).unwrap_or("held");
+                        yeni = Some(format!("{k} = {} | {nasil}", tuslar.join(", ")));
+                    }
+                }
+            }
+        }
+        match yeni {
+            Some(y) => {
+                // satır sonundaki yorum korunur
+                let yorum = &l[govde.len()..];
+                out.push(format!("{y}{}{yorum}", if yorum.is_empty() { "" } else { " " }));
+                degisti = true;
+            }
+            None => out.push(l.to_string()),
+        }
+    }
+    if !degisti {
+        return Ok(());
+    }
+    let yedek = paket_dir.join("controls.ini.rampa-yedek");
+    if !yedek.exists() {
+        fs::write(&yedek, &eski)?;
+    }
+    let mut m = out.join("\r\n");
+    m.push_str("\r\n");
+    fs::write(yol, m)
+}
+
 fn controls_yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
+    if dilih_mi(paket_dir) {
+        return dilih_controls_yaz(paket_dir, d);
+    }
     let yol = paket_dir.join("controls.ini");
     let eski = fs::read(&yol).ok();
     if let Some(eski) = &eski {
@@ -660,10 +788,40 @@ pub fn tus_adi(metin: &str) -> Option<String> {
     })
 }
 
-/// Ekranda gösterilen tuş adı.
-pub fn gorunen(ad: &str) -> String {
+/// Atamanın tuş kısmı boş mu. larp-dilih/Gimzzy "A | HELD", "C, MOUSE3 | HELD", atanmamışsa "| HELD" yazar.
+pub fn bos_mu(atama: &str) -> bool {
+    atama.split('|').next().unwrap_or("").trim().is_empty()
+}
+
+/// Ekranda gösterilen atama: "C, MOUSE3 | HELD" → "C / Mouse 3", "| HELD" → "—". Basma biçimi (HELD/TAP)
+/// larp'ın iç ayrıntısı, gösterilmez; dosyada olduğu gibi kalır.
+pub fn gorunen(atama: &str) -> String {
+    let tuslar: Vec<String> = atama
+        .split('|')
+        .next()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(tek_gorunen)
+        .collect();
+    if tuslar.is_empty() {
+        "—".into()
+    } else {
+        tuslar.join(" / ")
+    }
+}
+
+fn tek_gorunen(ad: &str) -> String {
     let en = crate::dil::en();
     match ad {
+        "WHEELUP" => if en { "Wheel ↑" } else { "Tekerlek ↑" }.into(),
+        "WHEELDOWN" => if en { "Wheel ↓" } else { "Tekerlek ↓" }.into(),
+        "LMB" | "MOUSE1" => if en { "Left click" } else { "Sol tık" }.into(),
+        "RMB" | "MOUSE2" => if en { "Right click" } else { "Sağ tık" }.into(),
+        "MMB" | "MOUSE3" => if en { "Middle click" } else { "Orta tık" }.into(),
+        "XBUTTON1" | "MOUSE4" => if en { "Mouse 4" } else { "Fare 4" }.into(),
+        "XBUTTON2" | "MOUSE5" => if en { "Mouse 5" } else { "Fare 5" }.into(),
         "SPACE" => if en { "Space" } else { "Boşluk" }.into(),
         "SHIFT" => "Shift".into(),
         "RSHIFT" => if en { "Right Shift" } else { "Sağ Shift" }.into(),
@@ -695,7 +853,7 @@ pub fn gorunen(ad: &str) -> String {
 pub fn cakisma(d: &Duzen) -> Option<(usize, usize)> {
     for i in 0..d.tuslar.len() {
         for j in i + 1..d.tuslar.len() {
-            if !d.tuslar[i].is_empty() && d.tuslar[i] == d.tuslar[j] {
+            if !bos_mu(&d.tuslar[i]) && d.tuslar[i] == d.tuslar[j] {
                 return Some((i, j));
             }
         }
@@ -714,7 +872,7 @@ pub fn cakisma_duzelt(d: &mut Duzen) -> usize {
     let mut gorulen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for i in 0..d.tuslar.len() {
         let k = d.tuslar[i].clone();
-        if k.is_empty() {
+        if bos_mu(&k) {
             continue;
         }
         if !gorulen.insert(k) {
@@ -745,6 +903,67 @@ pub fn cakisma_duzelt(d: &mut Duzen) -> usize {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn dilih_atamasi_okunur_gosterilir_bos_olan_cakismaz() {
+        assert_eq!(gorunen("A | HELD"), "A");
+        assert_eq!(gorunen("| HELD"), "—");
+        assert_eq!(gorunen(""), "—");
+        assert_eq!(gorunen("CTRL, C | TAP"), "Ctrl / C");
+        assert!(bos_mu("| HELD") && bos_mu("  ") && !bos_mu("W"));
+        // atanmamış iki satır ("| HELD") çakışma sayılmaz; gerçek aynı atama sayılır
+        let mut d = Duzen::default();
+        d.tuslar[0] = "| HELD".into();
+        d.tuslar[1] = "| HELD".into();
+        assert_eq!(cakisma(&d), None);
+        assert_eq!(cakisma_duzelt(&mut d), 0);
+        d.tuslar[2] = "Q | HELD".into();
+        d.tuslar[3] = "Q | HELD".into();
+        assert_eq!(cakisma(&d), Some((2, 3)));
+    }
+
+    #[test]
+    fn dilih_bolumlu_controls_bozulmaz_yalniz_degisen_satir_yazilir() {
+        let d = std::env::temp_dir().join(format!("rampa-tus-dilih-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("bin")).unwrap();
+        fs::write(d.join("larp-launcher.exe"), b"MZ").unwrap();
+        // dosya yoksa düz biçimde yeni dosya açılmaz (dilih yerleşik düzenini kullanır)
+        yaz(&d, &Duzen::default()).unwrap();
+        assert!(!d.join("controls.ini").exists());
+        // larp-dilih 1.2.4.2 controls.ini'sinden kesit
+        let ilk = "# larp-dilih's keyboard and mouse\r\npreset = 6\r\n\r\n[mouse]\r\nsensitivity = 1\r\ninvert_y = 0\r\n\r\n[general]\r\nmap = M | held\r\nlook_behind = Mouse3 | held\r\nlook_up =  | held\r\n\r\n[foot]\r\nmove_left = A | held\r\njump = Space | held\r\ncrouch = Ctrl, C | tap\r\n\r\n[vehicle]\r\nlook_behind = C, Mouse3 | held\r\n\r\n[swim]\r\nmove_left = A | held\r\n";
+        fs::write(d.join("controls.ini"), ilk).unwrap();
+        let mut duz = oku(&d);
+        assert_eq!(duz.hassasiyet, 1.0);
+        assert_eq!(duz.tuslar[tus_idx("look_behind").unwrap()], "MOUSE3 | HELD", "ilk geçen ([general])");
+        // hiçbir şey değişmediyse dosyaya dokunulmaz (eski düz yazıcı hassasiyeti 3'e çekip satırları siliyordu)
+        yaz(&d, &duz).unwrap();
+        assert_eq!(fs::read_to_string(d.join("controls.ini")).unwrap(), ilk);
+        assert!(!d.join("controls.ini.rampa-yedek").exists());
+        // oyuncu Rampa'da "Sola"yı Z, "Eğil"i Ctrl yaptı: yalnız [foot] satırları, "| nasıl" korunur
+        duz.tuslar[tus_idx("move_left").unwrap()] = "Z".into();
+        duz.tuslar[tus_idx("crouch").unwrap()] = "CTRL".into();
+        yaz(&d, &duz).unwrap();
+        let m = fs::read_to_string(d.join("controls.ini")).unwrap();
+        assert!(m.contains("[foot]\r\nmove_left = Z | held\r\n"), "{m}");
+        assert!(m.contains("crouch = Ctrl | tap"), "{m}");
+        assert!(m.contains("[swim]\r\nmove_left = A | held"), "diğer bölüm aynı kalır");
+        assert!(m.contains("[vehicle]\r\nlook_behind = C, Mouse3 | held"), "aynı adlı satır silinmez");
+        assert!(m.contains("sensitivity = 1\r\n") && m.contains("look_up =  | held"));
+        assert!(!m.contains("move_up") && !m.contains("keyboard_driving") && !m.contains("wheel_invert"), "eksik anahtar eklenmez");
+        assert_eq!(fs::read_to_string(d.join("controls.ini.rampa-yedek")).unwrap(), ilk);
+        // dilih'in tanımadığı tuş yazılmaz; hassasiyet değişirse [mouse]'ta
+        duz.tuslar[tus_idx("jump").unwrap()] = "INSERT".into();
+        duz.hassasiyet = 1.5;
+        yaz(&d, &duz).unwrap();
+        let m = fs::read_to_string(d.join("controls.ini")).unwrap();
+        assert!(m.contains("jump = Space | held") && m.contains("[mouse]\r\nsensitivity = 1.5\r\n"), "{m}");
+        assert_eq!(dilih_tus("mouse3").as_deref(), Some("Mouse3"));
+        assert_eq!(dilih_tus("F12").as_deref(), Some("F12"));
+        assert_eq!(dilih_tus("PGUP"), None);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn klavye_surus_larp_124_classic_varsayilaninda_acik() {

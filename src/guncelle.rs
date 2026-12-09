@@ -13,7 +13,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Kod reposu özel; sürümler herkese açık ayrı repoda (yalnız imzalı rampa.exe + .sig).
+/// Kod lordon1a/rampa'da; sürümler ayrı repoda (imzalı rampa.exe + .sig, bilgi için kaynak zip).
 pub const REPO: &str = "lordon1a/rampa-surumler";
 pub const EXE: &str = "rampa.exe";
 pub const IMZA: &str = "rampa.exe.sig";

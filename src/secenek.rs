@@ -108,6 +108,24 @@ pub const EKLER: &[Ek] = &[
         degerler: &[("default", "Otomatik (sürücü)", "Automatic (driver)"), ("3.1", "3.1 (RX 9000 kararlı)", "3.1 (RX 9000 stable)")],
         yer: Yer::Ortam("LARP_FSR_FG_VERSION"),
     },
+    // FG gölgelenmesi (ghosting) denemeleri: Gimzzy V3+, larp-dilih ve larp 1.2.6 exe'si okur (oyun içinde
+    // "Frame gen" ayarları fg_dilated / fg_jittered, aynı değişkenler). larp 1.3.0'da yok: orada satır görünmez.
+    Ek {
+        id: "ek_fg_dilated",
+        ad: ("FG: genişletilmiş hareket (dilated)", "FG: dilated motion"),
+        ac: ("Kare üretiminde hareket eden şeylerin arkasında iz (ghosting) kalıyorsa aç. Portun kendi ayarı; sonraki açılışta etkili.",
+             "Turn on if moving things leave a trail (ghosting) with frame generation. The port's own setting; applies at the next start."),
+        degerler: &[("default", "Portun varsayılanı", "Port default"), ("1", "Açık", "On"), ("0", "Kapalı", "Off")],
+        yer: Yer::Ortam("LARP_SLFG_DILATED"),
+    },
+    Ek {
+        id: "ek_fg_jittered",
+        ad: ("FG: titreşimli hareket (jittered)", "FG: jittered motion"),
+        ac: ("Gölgelenme sürerse dilated ile birlikte dene; Açık ya da Kapalı hangisi daha temizse. Sonraki açılışta etkili.",
+             "If ghosting stays, try it with dilated: On or Off, whichever looks cleaner. Applies at the next start."),
+        degerler: &[("default", "Portun varsayılanı", "Port default"), ("1", "Açık", "On"), ("0", "Kapalı", "Off")],
+        yer: Yer::Ortam("LARP_SLFG_JITTERED"),
+    },
     Ek {
         id: "ek_isin",
         ad: ("Işın izleme", "Ray tracing"),
@@ -157,7 +175,32 @@ pub fn bul(id: &str) -> Option<&'static Ek> {
 /// Bu pakette görünen satırlar.
 pub fn gorunen(p: &Paket) -> impl Iterator<Item = &'static Ek> {
     let g = p.gimzzy_tabani();
-    EKLER.iter().filter(move |e| g || !matches!(e.yer, Yer::Gimzzy(_)))
+    let fg = fg_hareket_var(&p.dir.join("bin").join("larp.exe"));
+    EKLER.iter().filter(move |e| match e.yer {
+        Yer::Gimzzy(_) => g,
+        Yer::Ortam(ad) if ad.starts_with("LARP_SLFG_") => fg,
+        _ => true,
+    })
+}
+
+/// Bu larp.exe FG hareket değişkenlerini (`LARP_SLFG_DILATED/JITTERED`) okuyor mu. exe yüzlerce MB olabilir:
+/// yol + değişme zamanı başına bir kez okunur.
+pub fn fg_hareket_var(exe: &Path) -> bool {
+    use std::sync::Mutex;
+    static ON: Mutex<Option<(std::path::PathBuf, Option<std::time::SystemTime>, bool)>> = Mutex::new(None);
+    let zaman = std::fs::metadata(exe).and_then(|m| m.modified()).ok();
+    let mut k = ON.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((y, z, v)) = k.as_ref() {
+        if y == exe && *z == zaman {
+            return *v;
+        }
+    }
+    let v = std::fs::read(exe).is_ok_and(|b| {
+        let iz = b"LARP_SLFG_DILATED";
+        b.windows(iz.len()).any(|w| w == iz)
+    });
+    *k = Some((exe.to_path_buf(), zaman, v));
+    v
 }
 
 pub fn deger(p: &Paket, a: &Ayar, e: &Ek) -> String {

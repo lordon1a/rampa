@@ -1183,3 +1183,522 @@ msgstr "One click · Phone YT/TikTok"
 
 msgid "SAS-CNF indir"
 msgstr "Download SAS-CNF"
+
+msgid "Tek tık · DualSense + DLSS/bellek fix"
+msgstr "One click · DualSense + DLSS/memory fix"
+
+msgid "larp-dilih indir"
+msgstr "Download larp-dilih"
+
+msgid "Tümünü güncelle ({})"
+msgstr "Update all ({})"
+
+msgid "Oto güncelle: Açık"
+msgstr "Auto update: On"
+
+msgid "Oto güncelle: Kapalı"
+msgstr "Auto update: Off"
+
+msgid "RTX 20/30, AMD ve GTX kartlar için çoklu kare üretimi (OptiScaler / HelixSR-FG). 3x, FSR'ın 2x'inden akıcı; 4x'te hafif gölgelenme olabilir."
+msgstr "Multi frame generation for RTX 20/30, AMD and GTX cards (OptiScaler / HelixSR-FG). 3x is smoother than FSR's 2x; 4x may show slight ghosting."
+
+msgid "Kendine göre ayarla."
+msgstr "Make it yours."
+
+msgid "Dil, görünüm ve Rampa'nın arka planda yaptıkları. Değişiklikler hemen kaydedilir."
+msgstr "Language, looks and what Rampa does in the background. Changes are saved right away."
+
+msgid "Hakkında"
+msgstr "About"
+
+msgid "Rampa {}. Oyun dosyası içermez; larp ve modlar resmi GitHub sürümlerinden indirilir, güncellemeler imzalıdır."
+msgstr "Rampa {}. Contains no game files; larp and mods come from their official GitHub releases, and updates are signed."
+
+msgid "Ayar dosyası"
+msgstr "Settings file"
+
+msgid "DİL"
+msgstr "LANGUAGE"
+
+msgid "Otomatik"
+msgstr "Automatic"
+
+msgid "Windows: {}"
+msgstr "Windows: {}"
+
+msgid "GÖRÜNÜM"
+msgstr "APPEARANCE"
+
+msgid "Arayüz boyutu"
+msgstr "Interface size"
+
+msgid "Şimdi yeniden başlat"
+msgstr "Restart now"
+
+msgid "Hareketli arka plan"
+msgstr "Animated background"
+
+msgid "Kapalıyken pencere hiç kıpırdamaz, işlemci boşta kalır."
+msgstr "When off, nothing moves and the CPU stays idle."
+
+msgid "Tema"
+msgstr "Theme"
+
+msgid "Sahne ve renkler."
+msgstr "Scene and colors."
+
+msgid "ARKA PLANDA"
+msgstr "IN THE BACKGROUND"
+
+msgid "larp'ı kendiliğinden güncelle"
+msgstr "Update larp automatically"
+
+msgid "Yeni larp sürümü çıkınca arka planda indirir."
+msgstr "Downloads new larp releases in the background."
+
+msgid "Modları kendiliğinden güncelle"
+msgstr "Update mods automatically"
+
+msgid "Kurulu modların yeni sürümünü arka planda kurar."
+msgstr "Installs new versions of your mods in the background."
+
+msgid "Discord'da göster"
+msgstr "Show on Discord"
+
+msgid "Discord profilinde \"larp oynuyor\" yazar."
+msgstr "Your Discord profile shows \"Playing larp\"."
+
+msgid "Oyun açılınca küçül"
+msgstr "Minimize when the game starts"
+
+msgid "Oyun başlayınca Rampa görev çubuğuna iner."
+msgstr "Rampa goes to the taskbar when the game starts."
+
+msgid "Ayarlar"
+msgstr "Settings"
+
+msgid "Sayfalar"
+msgstr "Pages"
+
+msgid "{} kurulu"
+msgstr "{} installed"
+
+msgid "{} öneri"
+msgstr "{} to fix"
+
+msgid "özel"
+msgstr "custom"
+
+msgid "Kol"
+msgstr "Controller"
+
+msgid "Klavye"
+msgstr "Keyboard"
+
+msgid "yok"
+msgstr "none"
+
+msgid "açık"
+msgstr "on"
+
+msgid "kapalı"
+msgstr "off"
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Değiştir"
+msgstr "Change"
+
+msgid "Oyun açık"
+msgstr "Game running"
+
+msgid "Hazırlanıyor…"
+msgstr "Preparing…"
+
+msgid "Logları aç"
+msgstr "Open logs"
+
+msgid "Oyun açılmadan önce shader'lar hazırlanıyor. Bitince oyun kendiliğinden açılır."
+msgstr "Preparing shaders before the game starts. The game opens by itself when this is done."
+
+msgid "HAZIRLANIYOR"
+msgstr "PREPARING"
+
+msgid "Sistem kontrol ediliyor…"
+msgstr "Checking your system…"
+
+msgid "{} öneri · Sistem'de düzelt"
+msgstr "{} to fix · fix in System"
+
+msgid "Shader'lar hazırlanıyor"
+msgstr "Preparing shaders"
+
+msgid "Kontrol ediliyor"
+msgstr "Checking"
+
+msgid "Hazır"
+msgstr "Ready"
+
+msgid "Neredeyse hazır"
+msgstr "Almost ready"
+
+msgid "Bir adım kaldı"
+msgstr "One step left"
+
+msgid "{} öneri var."
+msgstr "{} things to fix."
+
+msgid "Sistem hazır."
+msgstr "System ready."
+
+msgid "Düzeltmeden de oynayabilirsin; ilk saat biraz takılabilir."
+msgstr "You can play without fixing them; the first hour may stutter a bit."
+
+msgid "{} kontrolün hepsi tamam."
+msgstr "All {} checks passed."
+
+msgid "Sistem'de düzelt"
+msgstr "Fix in System"
+
+msgid "Ayrıntılar"
+msgstr "Details"
+
+msgid "OYUN AÇILMADAN ÖNCE · SHADER'LAR HAZIRLANIYOR"
+msgstr "BEFORE THE GAME STARTS · PREPARING SHADERS"
+
+msgid "İlk açılış: shader'lar hazırlanıyor"
+msgstr "First launch: preparing shaders"
+
+msgid "Oyun kapalıyken tüm çekirdeklerle yapılır; sonraki Oyna kaldığı yerden devam eder."
+msgstr "Runs on every core while the game is closed; the next Play continues where this stopped."
+
+msgid "İptal et ve oyna"
+msgstr "Cancel and play"
+
+msgid "Hangi port ile oynayacaksın?"
+msgstr "Which port do you want to play with?"
+
+msgid "Başka port (exe)…"
+msgstr "Another port (exe)…"
+
+msgid "Eski larp sürümü"
+msgstr "Older larp version"
+
+msgid "Hangi portla oynuyorsun?"
+msgstr "Which port are you playing with?"
+
+msgid "Port değiştir: larp, Gimzzy, larp-dilih…"
+msgstr "Change port: larp, Gimzzy, larp-dilih…"
+
+msgid "Dil"
+msgstr "Language"
+
+msgid "Görünüm"
+msgstr "Look"
+
+msgid "Gün batımı sahnesi ya da larp-dilih gibi sade gri."
+msgstr "The sunset scene, or plain grey like larp-dilih."
+
+msgid "Sahne"
+msgstr "Scene"
+
+msgid "Yalnız Gün batımı görünümünde."
+msgstr "Only with the Sunset look."
+
+msgid "Normal ya da yılbaşı (kar yağar)."
+msgstr "Normal or winter (it snows)."
+
+msgid "Arka planda"
+msgstr "In the background"
+
+msgid "Hazır ayar istersen {} uygun, çünkü:"
+msgstr "If you want a preset, {} fits, because:"
+
+msgid "+18 · Yetişkin içerik · oyunun arşivinde geri alınabilir yama"
+msgstr "18+ · Adult content · reversible patch in the game archive"
+
+msgid "Oynanış, menü ve altyapı modları"
+msgstr "Gameplay, menu and framework mods"
+
+msgid "Kare üretimi ve performans (NVIDIA RTX)"
+msgstr "Frame generation and performance (NVIDIA RTX)"
+
+msgid "larp paketi"
+msgstr "larp package"
+
+msgid "yalnız başlatma"
+msgstr "launch only"
+
+msgid "tam destek"
+msgstr "full support"
+
+msgid "Aç"
+msgstr "Open"
+
+msgid "{} · derlenmiş shader'lar"
+msgstr "{} · compiled shaders"
+
+msgid "Temizle"
+msgstr "Clear"
+
+msgid "Son haberler"
+msgstr "Latest news"
+
+msgid "Discord'da tartış"
+msgstr "Discuss on Discord"
+
+msgid "Rampa {} hazır"
+msgstr "Rampa {} is ready"
+
+msgid "Yeniden başlatınca kurulur."
+msgstr "Installs when you restart."
+
+msgid "İmzalı güncelleme, ayarların kalır."
+msgstr "Signed update; your settings stay."
+
+msgid "Yeniden başlat"
+msgstr "Restart"
+
+msgid "Şu an: {}. Kayıtların ve modların taşınır."
+msgstr "Now: {}. Your saves and mods come along."
+
+msgid "Mod"
+msgstr "Mod"
+
+msgid "{} modun yeni sürümü var"
+msgstr "Mod updates available: {}"
+
+msgid "Tek tıkla hepsini güncelle."
+msgstr "Update them all in one click."
+
+msgid "Her şey güncel"
+msgstr "Everything is up to date"
+
+msgid "Rampa {} ve {} son sürümde."
+msgstr "Rampa {} and {} are on the latest version."
+
+msgid "Şimdi"
+msgstr "Now"
+
+msgid "Yeni modlar eklendi"
+msgstr "New mods added"
+
+msgid "Modlar sayfasında YENİ rozetiyle duruyor."
+msgstr "They carry a NEW badge on the Mods page."
+
+msgid "Yama"
+msgstr "Patch"
+
+msgid "Türkçe yama {}"
+msgstr "Turkish patch {}"
+
+msgid "Kurulu değil: tek tıkla kur."
+msgstr "Not installed: install in one click."
+
+msgid "Kurulu ve güncel."
+msgstr "Installed and up to date."
+
+msgid "Yeni sürüm var."
+msgstr "New version available."
+
+msgid "Kur"
+msgstr "Install"
+
+msgid "Önerilen mod"
+msgstr "Suggested mod"
+
+msgid "Tüm modlar"
+msgstr "All mods"
+
+msgid "İndiriliyor · %{}"
+msgstr "Downloading · {}%"
+
+msgid "Tek tıkla kur"
+msgstr "Install in one click"
+
+msgid "Önerdiğim modların hepsi kurulu."
+msgstr "Every mod I suggest is installed."
+
+msgid "Mod listesi yükleniyor…"
+msgstr "Loading the mod list…"
+
+msgid "Modlar sayfasını aç"
+msgstr "Open the Mods page"
+
+msgid "Son oturum"
+msgstr "Last session"
+
+msgid "Kaç FPS alırsın?"
+msgstr "How many FPS will you get?"
+
+msgid "Konsol profili"
+msgstr "Console profile"
+
+msgid "Ekran kartı belleğine göre seçilir."
+msgstr "Picked by your graphics card memory."
+
+msgid "Grafik ön ayarı"
+msgstr "Graphics preset"
+
+msgid "Başka bir port seçtin. Hazır ayarlar yalnız larp'ta var."
+msgstr "You picked another port. Presets are only in larp."
+
+msgid "Beklenen FPS"
+msgstr "Expected FPS"
+
+msgid "Oturumlar"
+msgstr "Sessions"
+
+msgid "Tarih"
+msgstr "Date"
+
+msgid "Süre"
+msgstr "Length"
+
+msgid "Dünya fps"
+msgstr "World fps"
+
+msgid "Donma"
+msgstr "Freezes"
+
+msgid "Build"
+msgstr "Build"
+
+msgid "Konsol"
+msgstr "Console"
+
+msgid "Neden takıldı?"
+msgstr "Why did it stutter?"
+
+msgid "Hata raporu"
+msgstr "Error report"
+
+msgid "Arka planda RAM yiyenler"
+msgstr "Background RAM hogs"
+
+msgid "Optimizasyon sonucu"
+msgstr "Optimization result"
+
+msgid "Donanım"
+msgstr "Hardware"
+
+msgid "Kalkış kontrolü"
+msgstr "Pre-flight check"
+
+msgid "Güncellemeler ve bakım"
+msgstr "Updates and upkeep"
+
+msgid "Oyunu Türkçe oyna"
+msgstr "Play the game in Turkish"
+
+msgid "Durum"
+msgstr "Status"
+
+msgid "Tuş atamaları"
+msgstr "Key bindings"
+
+msgid "şimdi"
+msgstr "now"
+
+msgid "değiştir"
+msgstr "switch"
+
+msgid "Rampa'yı nasıl görmek istersin?"
+msgstr "How do you want Rampa to look?"
+
+msgid "İki görünüm var, ikisi de aynı işi yapar. Seçtiğin kaydedilir; istediğin an üstteki Görünüm düğmesinden ya da Ayarlar'dan değiştirebilirsin."
+msgstr "There are two looks and both do the same job. Your pick is saved; change it any time with the Look button up top or in Settings."
+
+msgid "Gün batımı"
+msgstr "Sunset"
+
+msgid "Sade"
+msgstr "Minimal"
+
+msgid "Synthwave sahne, neon, hareketli arka plan."
+msgstr "Synthwave scene, neon, animated background."
+
+msgid "Yan menü, düz gri kartlar, sakin ve okunaklı."
+msgstr "Side menu, flat grey cards, calm and easy to read."
+
+msgid "Bunu seç"
+msgstr "Pick this"
+
+msgid "PAKETLE GELDİ"
+msgstr "BUNDLED"
+
+msgid "Shader'lar hazırlanıyor · Rampa"
+msgstr "Preparing shaders · Rampa"
+
+msgid "Oyun kapalıyken, tüm çekirdeklerde. Bitince oyun kendiliğinden açılır."
+msgstr "With the game closed, on every core. The game starts by itself when this is done."
+
+msgid "Durduruluyor…"
+msgstr "Stopping…"
+
+msgid "İptal edersen oyun hemen açılır, eksikleri kendisi yapar (biraz takılabilir). Sonraki Oyna kaldığı yerden sürer."
+msgstr "Cancel starts the game now: it makes what is missing itself, with some stutter. The next Play goes on where this stopped."
+
+msgid "topluluk"
+msgstr "community"
+
+msgid "✓ Shader hazır · {}"
+msgstr "✓ Shaders ready · {}"
+
+msgid "Shader yok · ilk açılış uzun sürer"
+msgstr "No shaders yet · first start takes long"
+
+msgid "seçmek için tıkla"
+msgstr "click to choose"
+
+msgid "Otomatik · {}"
+msgstr "Automatic · {}"
+
+msgid "Tek tıkla kur, çakışmasız oyna. Resmi GitHub sürümlerinden doğrulanarak kurulur; oyun dosyasına dokunulmaz."
+msgstr "One click to install, play without conflicts. Installed verified from official GitHub releases; game files are never touched."
+
+msgid "Önce larp klasörünü seç"
+msgstr "Pick the larp folder first"
+
+msgid "Yeni sürüm · {}"
+msgstr "New version · {}"
+
+msgid "Kapalı · {}"
+msgstr "Off · {}"
+
+msgid "Kurulu · {}"
+msgstr "Installed · {}"
+
+msgid "Kurulu değil · {}"
+msgstr "Not installed · {}"
+
+msgid "Kurulu değil"
+msgstr "Not installed"
+
+msgid "Portları karşılaştır"
+msgstr "Compare ports"
+
+msgid "İkisi"
+msgstr "Both"
+
+msgid "Son 5 oturum"
+msgstr "Last 5 sessions"
+
+msgid "ortalama fps"
+msgstr "average fps"
+
+msgid "düşük fps (en kötü %5'lik anlar)"
+msgstr "low fps (worst 5% of moments)"
+
+msgid "Yalnız açık dünya sayılır (menü, iç mekân ve shader hazırlığı hariç). Düşük fps bu sürümden sonraki oturumlarda ölçülür."
+msgstr "Only the open world counts (no menus, interiors or shader preparation). Low fps is measured in sessions from this version on."
+
+msgid "Bu filtreyle ölçülmüş oturum yok. Bir portla açık dünyada en az bir dakika oyna, burada çubuğu çıkar."
+msgstr "No measured sessions for this filter. Play at least a minute in the open world with a port and its bar shows up here."
+
+msgid "{} oturum"
+msgstr "{} sessions"
+
+msgid "düşük fps henüz ölçülmedi"
+msgstr "low fps not measured yet"

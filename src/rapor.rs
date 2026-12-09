@@ -28,6 +28,25 @@ pub struct Oturum {
     pub dunya_fps: f32,
     pub dunya_dk: u32,
     pub dunya_cizim: u32,
+    /// açık dünyada, shader hazırlanmazken olan >1 sn donmalar (menü, yükleme ekranı ve derleme donmaları hariç;
+    /// 09.12: kayıtta "3 donma, 17,7 sn" görünen oturumun dünyada 0 donması, en uzunu 536 ms vardı)
+    pub dunya_donma: u32,
+    pub dunya_en_uzun_ms: f32,
+    /// açık dünyadaki 5 sn'lik dilimlerin en kötü %5'inin fps'i (larp kare kare süre yazmaz; gerçek "%1 low"
+    /// hesaplanamaz). Port karşılaştırmasında takılmaların göstergesi
+    pub dunya_dusuk: f32,
+    /// larp'ın gerçekten çalıştırdığı kare üretimi çarpanı (logdaki son "… of the title (Nx)" / "… asked; … so Nx").
+    /// settings.ini istenen değeri tutar; kart desteklemezse larp düşürür (09.12: 4x istendi, 2x çalıştı)
+    pub fg: Option<f32>,
+}
+
+/// Sıralı (küçükten büyüğe) dilim fps'lerinin en kötü %5'i: o dilimlerin ortalaması (en az bir dilim).
+pub fn dusuk_dilim(sirali: &[f32]) -> f32 {
+    if sirali.is_empty() {
+        return 0.0;
+    }
+    let n = (sirali.len() as f32 * 0.05).ceil().max(1.0) as usize;
+    sirali[..n].iter().sum::<f32>() / n as f32
 }
 
 /// Açık dünya eşiği (kare başına çizim). 07.12 ölçümü, 3070 Ti Laptop: < 500 menü (60+ fps), 500-1500 iç
@@ -49,6 +68,20 @@ fn sayi_sonra(s: &str, bas: &str) -> Option<f32> {
     let i = s.find(bas)? + bas.len();
     let t: String = s[i..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
     t.parse().ok()
+}
+
+/// "… generated to each frame of the title (2x)" ya da "frame generation: 4x asked; … so 2x" → 2
+fn fg_satiri(l: &str) -> Option<f32> {
+    let parca = if let Some(i) = l.find("of the title (") {
+        &l[i + "of the title (".len()..]
+    } else if l.contains("frame generation: ") && l.contains(" asked;") {
+        &l[l.rfind(", so ")? + ", so ".len()..]
+    } else {
+        return None;
+    };
+    let n: String = parca.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let n: f32 = n.parse().ok()?;
+    (parca[n.to_string().len()..].starts_with('x') && (1.0..=8.0).contains(&n)).then_some(n)
 }
 
 pub fn oku(log_dir: &Path) -> Oturum {
@@ -73,7 +106,15 @@ pub fn oku_dosya(yol: &Path) -> Oturum {
     let mut uzun = Vec::new();
     let mut derleme: Vec<u32> = Vec::new();
     let mut takilma = 0u32;
+    // larp her raporda önce "times between presents", sonra fps satırını basar; pencerede ≤1 present varsa
+    // present satırı hiç gelmez. Ayrı listeler sırayla eşlenirse bir kayar (09.12: 142 fps satırına 141 present):
+    // present bekletilir, fps satırı gelince o pencereye yazılır
+    let mut bekleyen_uzun: Option<f32> = None;
+    let mut fg: Option<f32> = None;
     for l in metin.lines() {
+        if let Some(n) = fg_satiri(l) {
+            fg = Some(n);
+        }
         if l.contains("stall: no frame begun") {
             takilma += 1;
         }
@@ -90,10 +131,9 @@ pub fn oku_dosya(yol: &Path) -> Oturum {
             // hazırlanan + hazır olmadığı için atlanan
             let atlanan = sayi_once(l, " without a host pipeline").unwrap_or(0.0) as u32;
             derleme.push(hazirlanan(l).unwrap_or(0) + atlanan);
+            uzun.push(bekleyen_uzun.take().unwrap_or(0.0));
         } else if l.contains("times between presents") {
-            if let Some(u) = sayi_sonra(l, "longest ") {
-                uzun.push(u);
-            }
+            bekleyen_uzun = sayi_sonra(l, "longest ");
         }
     }
     if fps.is_empty() {
@@ -111,11 +151,47 @@ pub fn oku_dosya(yol: &Path) -> Oturum {
     let dunya: Vec<usize> = (0..fps.len())
         .filter(|i| fps[*i] >= 10.0 && cizim.get(*i).copied().unwrap_or(0.0) >= DUNYA_CIZIM && derleme.get(*i).copied().unwrap_or(0) == 0)
         .collect();
+    // dünya donması: açık dünya penceresi (çizim eşiği), bu ve önceki pencerede derleme yok. fps alt sınırı yok:
+    // gerçek donma penceresinin fps'i zaten düşüktür
+    // kapanış: sondaki 5 fps altı pencereler (en az son pencere). 09.12 gerçek log: "title: ending"den önce 2,0 fps
+    // (3,6 sn donma) ve 2,9 fps iki pencere
+    let kuyruk = fps.iter().rev().take_while(|f| **f < 5.0).count().max(1);
+    let kapanis_bas = fps.len().saturating_sub(kuyruk);
+    let dunya_donma_i: Vec<usize> = donma_i
+        .iter()
+        .copied()
+        .filter(|i| {
+            cizim.get(*i).copied().unwrap_or(0.0) >= DUNYA_CIZIM
+                && derleme.get(*i).copied().unwrap_or(0) == 0
+                && (*i == 0 || derleme.get(*i - 1).copied().unwrap_or(0) == 0)
+                // oyunun kapanışı oyun içi donma sayılmaz
+                && *i < kapanis_bas
+        })
+        .collect();
+    let dunya_en_uzun_ms = (0..uzun.len())
+        .filter(|i| {
+            cizim.get(*i).copied().unwrap_or(0.0) >= DUNYA_CIZIM
+                && derleme.get(*i).copied().unwrap_or(0) == 0
+                && (*i == 0 || derleme.get(*i - 1).copied().unwrap_or(0) == 0)
+                // oyunun kapanışı oyun içi donma sayılmaz
+                && *i < kapanis_bas
+        })
+        .map(|i| uzun[i])
+        .fold(0.0, f32::max);
     let ort_i = |v: &[f32]| if dunya.is_empty() { 0.0 } else { dunya.iter().map(|i| v.get(*i).copied().unwrap_or(0.0)).sum::<f32>() / dunya.len() as f32 };
+    let dunya_dusuk = {
+        let mut v: Vec<f32> = dunya.iter().filter_map(|i| fps.get(*i).copied()).collect();
+        v.sort_by(|a, b| a.total_cmp(b));
+        dusuk_dilim(&v)
+    };
     Oturum {
         dunya_fps: ort_i(&fps),
+        dunya_dusuk,
         dunya_dk: (dunya.len() as u32 * 5).div_ceil(60),
         dunya_cizim: ort_i(&cizim) as u32,
+        dunya_donma: dunya_donma_i.len() as u32,
+        dunya_en_uzun_ms,
+        fg,
         var: true,
         dakika: (fps.len() as u32 * 5).div_ceil(60),
         ort_fps: ort,
@@ -140,18 +216,38 @@ mod test {
         let _ = fs::create_dir_all(&d);
         let mut m = String::new();
         // 3 pencere: 1. shader hazırlanırken donma, 2. temiz, 3. shader yokken donma
-        for (fps, hazir, uzun) in [(20.0, 300, 1500.0), (30.0, 0, 40.0), (25.0, 0, 1200.0)] {
-            m += &format!("I larp_gpu::host: {fps} fps, 40 ms/frame (x), 6000 draws/frame; dropped per frame: 0 without a host pipeline ({hazir} being made), 0 indirect
-");
-            m += &format!("I larp_gpu::host: times between presents over 100 frames: shortest 1 ms, median 30, longest {uzun}; z
-");
-        }
-        m += "W stall: no frame begun for 20 s (frame 9354)
-";
+        // larp'ın gerçek sırası: önce "times between presents", sonra fps satırı (09.12 play.log)
+        let mut ekle = |m: &mut String, fps: f32, cizim: u32, hazir: u32, uzun: Option<f32>| {
+            if let Some(u) = uzun {
+                *m += &format!("I larp_gpu::host::meter: times between presents over 100 frames: shortest 1 ms, median 30, longest {u}; z\n");
+            }
+            *m += &format!("I larp_gpu::host::meter: {fps} fps, 40 ms/frame (x), {cizim} draws/frame; dropped per frame: 0 without a host pipeline ({hazir} being made), 0 indirect\n");
+        };
+        // 1 yükleme ekranı donması (çizim az), 2 shader hazırlanırken donma, 3 hemen sonrası (önceki pencerede derleme),
+        // 4 present satırı yok (≤1 kare), 5 temiz dünya, 6 dünyada gerçek donma, 7 menü 60 fps
+        ekle(&mut m, 2.0, 1, 0, Some(1200.0));
+        ekle(&mut m, 20.0, 6000, 300, Some(17730.0));
+        ekle(&mut m, 25.0, 6000, 0, Some(1100.0));
+        ekle(&mut m, 0.5, 6000, 0, None);
+        ekle(&mut m, 18.0, 6000, 0, Some(60.0));
+        ekle(&mut m, 4.0, 7000, 0, Some(3600.0));
+        ekle(&mut m, 60.0, 12, 0, Some(17.0));
+        // kapanış: sondaki iki düşük fps penceresi dünyada donar, sayılmaz
+        ekle(&mut m, 2.0, 12661, 0, Some(3637.0));
+        ekle(&mut m, 2.9, 11176, 0, Some(952.0));
+        m += "W stall: no frame begun for 20 s (frame 9354)\n";
         let y = d.join("play.log");
         fs::write(&y, m).unwrap();
         let o = oku_dosya(&y);
-        assert_eq!((o.donma, o.derleme_donma, o.en_cok_derleme, o.takilma), (2, 1, 300, 1));
+        assert_eq!(o.kareler, vec![1200.0, 17730.0, 1100.0, 0.0, 60.0, 3600.0, 17.0, 3637.0, 952.0], "pencere başına bir değer, kaymadan");
+        assert_eq!((o.donma, o.derleme_donma, o.en_cok_derleme, o.takilma), (5, 2, 300, 1));
+        assert_eq!(o.dunya_donma, 1, "yalnız 6. pencere: dünyada, derleme yok");
+        assert_eq!(o.dunya_en_uzun_ms, 3600.0);
+        assert_eq!(o.fg, None);
+        assert_eq!(fg_satiri("I larp: DLSS frame generation: 2 frames generated to each frame of the title (4x)"), Some(4.0));
+        assert_eq!(fg_satiri("W larp: FSR frame generation: 4x asked; this card and driver generate at most 1 to each frame, so 2x"), Some(2.0));
+        assert_eq!(fg_satiri("I larp_gpu::host: 22.5 fps"), None);
+        assert!((o.dunya_fps - 21.5).abs() < 0.01, "dünya fps yalnız 3. ve 5. pencere: menü (60), yükleme ve derleme sayılmaz, {}", o.dunya_fps);
         let _ = fs::remove_dir_all(d);
     }
 }

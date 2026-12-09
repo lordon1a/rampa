@@ -1,5 +1,5 @@
 //! Arka plan iş parçacığı:
-//! 1) Yardımcı alt komutsa hemen çıkar (nv-profile, zip-logs, help vb.).
+//! 1) Yardımcı alt komutsa hemen çıkar (nv-profile, precompile, zip-logs, help vb.).
 //! 2) Kurulu modları (VISE, mods\ViceHook.dll, mods\protagonist-swap.dll vb.) yükler.
 //! 3) RAMPA_TUSLAR=0 değilse oyun görüntüsünü (disk BLAKE3 veya evrensel PE+kod imzasıyla)
 //!    bulur ve klavye tuş simgesi kancasını kurar.
@@ -30,6 +30,9 @@ fn is_utility_subcommand() -> bool {
         if matches!(
             a.as_str(),
             "nv-profile"
+                | "nvprofile"   // larp-dilih
+                | "precompile"  // larp-dilih shader ön derlemesi: oyunsuz süreç, mod DLL'i yüklenmez
+                | "pads"
                 | "zip-logs"
                 | "shaders"
                 | "warm"
@@ -75,8 +78,17 @@ fn key_prompts_enabled() -> bool {
             v.trim().to_ascii_lowercase().as_str(),
             "0" | "off" | "false" | "no" | "hayir"
         ),
-        Err(_) => true,
+        // Rampa her zaman RAMPA_TUSLAR verir. Yoksa oyunu başka biri açtı: larp-dilih'in kendi başlatıcısı
+        // (paket kökünde larp-launcher.exe) tuş simgelerini kendisi çizer; ikinci kanca simgeleri çift gösterirdi.
+        Err(_) => !dilih_paketi(),
     }
+}
+
+fn dilih_paketi() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().and_then(|bin| bin.parent()).map(|kok| kok.join("larp-launcher.exe")))
+        .is_some_and(|p| p.is_file())
 }
 
 pub fn run(self_module: usize) {

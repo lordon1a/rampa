@@ -21,6 +21,50 @@ pub struct Kayit {
     /// Oturumdaki kare üretimi çarpanı (1 kapalı, 2 = 2x …), bilgi için. `ort_fps` zaten oyunun kendi kare
     /// hızıdır (larp üretilen kareleri saymaz). 0: eski kayıt, bilinmiyor.
     pub fg: f32,
+    /// açık dünyadaki 5 sn dilimlerinin en kötü %5'i (fps). 0: eski kayıt, bilinmiyor
+    pub dusuk_fps: f32,
+}
+
+/// Port karşılaştırmasının bir satırı (Rapor > Portlar).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortSonuc {
+    pub larp: String,
+    pub ort: f32,
+    /// en kötü %5 dilimlerin ortalaması; 0 = bu port için ölçüm yok (eski kayıtlar)
+    pub dusuk: f32,
+    pub oturum: usize,
+}
+
+/// Açık dünya ölçümlerini porta göre toplar: `konsol` None = ikisi, Some(true) = Series X; her porttan en yeni
+/// `son` oturum. Yüksek ortalamadan düşüğe.
+pub fn karsilastir(kayitlar: &[Kayit], konsol: Option<bool>, son: usize) -> Vec<PortSonuc> {
+    let mut adlar: Vec<&str> = Vec::new();
+    for k in kayitlar {
+        // "?" = port adı bilinmeyen eski kayıt
+        if !adlar.contains(&k.larp.as_str()) && !k.larp.is_empty() && k.larp != "?" {
+            adlar.push(&k.larp);
+        }
+    }
+    let mut v: Vec<PortSonuc> = adlar
+        .into_iter()
+        .filter_map(|ad| {
+            let mut s: Vec<&Kayit> = kayitlar
+                .iter()
+                .filter(|k| k.larp == ad && olcum_mu(k) && konsol.map_or(true, |x| k.series_x == x))
+                .collect();
+            if s.is_empty() {
+                return None;
+            }
+            let bas = s.len().saturating_sub(son.max(1));
+            s.drain(..bas);
+            let ort = s.iter().map(|k| k.ort_fps).sum::<f32>() / s.len() as f32;
+            let d: Vec<f32> = s.iter().map(|k| k.dusuk_fps).filter(|f| *f > 0.0).collect();
+            let dusuk = if d.is_empty() { 0.0 } else { d.iter().sum::<f32>() / d.len() as f32 };
+            Some(PortSonuc { larp: ad.to_string(), ort, dusuk, oturum: s.len() })
+        })
+        .collect();
+    v.sort_by(|a, b| b.ort.total_cmp(&a.ort));
+    v
 }
 
 /// Açık dünyada ölçülmüş kayıt mı (Rapor ve tahmin yalnız bunları sayar). Eski sürümler 500 çizimden
@@ -35,8 +79,8 @@ fn dosya() -> Option<PathBuf> {
 
 fn satir(k: &Kayit) -> String {
     let temiz = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-    format!("{}\t{}\t{:.1}\t{}\t{:.0}\t{}\t{}\t{}\t{}\t{:.0}\n", k.zaman, k.dakika, k.ort_fps, k.donma, k.en_uzun_ms, k.cizim,
-            temiz(&k.onayar), if k.series_x { "x" } else { "s" }, temiz(&k.larp), k.fg)
+    format!("{}\t{}\t{:.1}\t{}\t{:.0}\t{}\t{}\t{}\t{}\t{:.0}\t{:.1}\n", k.zaman, k.dakika, k.ort_fps, k.donma, k.en_uzun_ms, k.cizim,
+            temiz(&k.onayar), if k.series_x { "x" } else { "s" }, temiz(&k.larp), k.fg, k.dusuk_fps)
 }
 
 fn ayristir(l: &str) -> Option<Kayit> {
@@ -55,6 +99,7 @@ fn ayristir(l: &str) -> Option<Kayit> {
         series_x: p[7] == "x",
         larp: p[8].trim().into(),
         fg: p.get(9).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0),
+        dusuk_fps: p.get(10).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0),
     })
 }
 
@@ -82,9 +127,10 @@ pub fn kaydet_yol(yol: &Path, log_dir: &Path, onayar: &str, series_x: bool, larp
         return None;
     }
     // larp'ın fps'i oyunun kendi kareleri (kare üretimi sayılmaz, 07.12 logla doğrulandı): bölünmez
-    let fg = fg.max(1.0);
-    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps, donma: o.donma, en_uzun_ms: o.en_uzun_ms, cizim: o.dunya_cizim,
-                    onayar: onayar.into(), series_x, larp: larp.into(), fg };
+    // çarpan: larp'ın logda yazdığı (gerçekten çalışan), yoksa settings.ini'deki istek
+    let fg = o.fg.unwrap_or(fg).max(1.0);
+    let k = Kayit { zaman, dakika: o.dunya_dk, ort_fps: o.dunya_fps, donma: o.dunya_donma, en_uzun_ms: o.dunya_en_uzun_ms, cizim: o.dunya_cizim,
+                    onayar: onayar.into(), series_x, larp: larp.into(), fg, dusuk_fps: o.dunya_dusuk };
     if let Some(d) = yol.parent() {
         let _ = fs::create_dir_all(d);
     }
@@ -189,5 +235,26 @@ mod test {
         assert_eq!(s.len(), 11);
         assert_eq!(&s[2..3], ".");
         assert_eq!(&s[5..6], " ");
+    }
+
+    #[test]
+    fn portlar_konsola_ve_son_oturumlara_gore_karsilastirilir() {
+        let k = |larp: &str, fps: f32, x: bool, dusuk: f32| Kayit { larp: larp.into(), ort_fps: fps, series_x: x, dusuk_fps: dusuk,
+                                                                     cizim: 5000, dakika: 3, ..Default::default() };
+        let g = vec![k("A", 10.0, false, 0.0), k("A", 20.0, false, 12.0), k("B", 30.0, true, 20.0), k("A", 30.0, false, 14.0),
+                     Kayit { larp: "C".into(), ort_fps: 90.0, cizim: 10, ..Default::default() }];
+        let v = karsilastir(&g, None, 5);
+        assert_eq!(v.iter().map(|p| p.larp.as_str()).collect::<Vec<_>>(), ["B", "A"], "menü kaydı (C) sayılmaz, yüksekten düşüğe");
+        assert_eq!(v[1].ort, 20.0);
+        assert_eq!(v[1].dusuk, 13.0, "bilinmeyen (0) düşük ortalamaya girmez");
+        let son = karsilastir(&g, Some(false), 1);
+        assert_eq!(son, vec![PortSonuc { larp: "A".into(), ort: 30.0, dusuk: 14.0, oturum: 1 }]);
+        assert!(karsilastir(&g, Some(true), 5).iter().all(|p| p.larp == "B"));
+        // kayıt satırı yeni sütunu taşır, eski satır 0 okunur
+        let s = satir(&g[1]);
+        assert_eq!(ayristir(s.trim_end()).unwrap().dusuk_fps, 12.0);
+        assert_eq!(ayristir("1\t2\t3.0\t0\t0\t9\tP\ts\tA\t1").unwrap().dusuk_fps, 0.0);
+        assert_eq!(crate::rapor::dusuk_dilim(&[5.0, 10.0, 20.0]), 5.0);
+        assert_eq!(crate::rapor::dusuk_dilim(&(1..=40).map(|i| i as f32).collect::<Vec<_>>()), 1.5);
     }
 }

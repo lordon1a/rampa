@@ -334,7 +334,7 @@ pub fn arsiv(oyun: &Path) -> Option<PathBuf> {
 
 /// Windows Restart Manager (`rstrtmgr.dll`) ile dosyayı kilitli tutan programların adlarını bulur.
 #[cfg(windows)]
-fn kilitleyen_programlar(yol: &Path) -> Vec<String> {
+pub(crate) fn kilitleyen_programlar(yol: &Path) -> Vec<String> {
     use core::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
 
@@ -434,7 +434,7 @@ fn kilitleyen_programlar(yol: &Path) -> Vec<String> {
 }
 
 #[cfg(not(windows))]
-fn kilitleyen_programlar(_yol: &Path) -> Vec<String> {
+pub(crate) fn kilitleyen_programlar(_yol: &Path) -> Vec<String> {
     Vec::new()
 }
 

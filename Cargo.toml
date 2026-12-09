@@ -1,6 +1,6 @@
 [package]
 name = "rampa"
-version = "0.6.29"
+version = "0.6.36"
 edition = "2021"
 description = "larp için Türkçe başlatıcı (oyun dosyası içermez)"
 
@@ -24,6 +24,8 @@ sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"]
 # güncelleme imzası (yalnız doğrulama; imzalama araclar/imza.rs'te)
 ed25519-dalek = "2"
 getrandom = "0.2"
+# t!("türkçe", "english", ..): diğer diller derlemede dil/<kod>/LC_MESSAGES/rampa.po'dan gömülür
+dil_makro = { path = "dil_makro" }
 
 [[bin]]
 name = "rampa"

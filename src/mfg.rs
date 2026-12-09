@@ -16,7 +16,7 @@ pub const REPO: &str = "dashdogy/MFG-Unlocker";
 /// bin\streamline'da arar. Rampa onları NVIDIA'nın resmi SDK sürümünden alır (larp interposer'ın imzasını da denetler).
 pub const SL_REPO: &str = "NVIDIA-RTX/Streamline";
 pub const SL_DOSYALAR: [&str; 5] = ["sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll"];
-const SL_IZ: &str = "rampa.txt";
+pub const SL_IZ: &str = "rampa.txt";
 
 pub fn streamline_var(bin: &Path) -> bool {
     SL_DOSYALAR.iter().all(|d| bin.join("streamline").join(d).is_file())
@@ -105,9 +105,30 @@ pub struct Durum {
     pub yabanci: bool,
 }
 
+/// larp-dilih'in kendi MFG Unlocker kopyası (bin\mfg\winmm.dll; Rampa'nın MFGUnlocker.dll'i yok)
+pub fn dilih_kopyasi(bin: &Path) -> bool {
+    !dll_yolu(bin).is_file() && bin.join(KLASOR).join("winmm.dll").is_file()
+}
+
+/// MFG Unlocker oyunda gerçekten yüklenecek mi. dilih'in kendi kopyası her dilih paketinde durur ama yalnız
+/// dilih başlatıcısında "MFG Unlocker" açıksa (launcher.ini mfg_unlocker=on, varsayılan off) yüklenir.
+pub fn etkin(bin: &Path) -> bool {
+    durum(bin).kurulu
+        && (!dilih_kopyasi(bin) || crate::dilih::baslatici_ayar().get("mfg_unlocker").map(String::as_str) == Some("on"))
+}
+
 pub fn durum(bin: &Path) -> Durum {
     let dll = dll_yolu(bin);
     if !dll.is_file() {
+        // larp-dilih kendi MFG Unlocker'ını bin\mfg\winmm.dll adıyla getirir (CHANGELOG 1.2.4): paketin,
+        // Rampa ikinci kopya kurmaz, silmez
+        let winmm = bin.join(KLASOR).join("winmm.dll");
+        if winmm.is_file() {
+            let surum = fs::read_to_string(bin.join(KLASOR).join("MFGUnlocker-version.txt"))
+                .map(|s| s.lines().next().unwrap_or("").trim().to_string())
+                .unwrap_or_default();
+            return Durum { kurulu: true, surum, yabanci: true };
+        }
         return Durum::default();
     }
     match fs::read_to_string(bin.join(KLASOR).join(IZ)) {

@@ -58,6 +58,11 @@ impl Paket {
                     return format!("larp-dilih {v}");
                 }
             }
+            // elle indirilen paket (Rampa'nın işareti yok): CHANGELOG.md'nin ilk sürüm başlığı. Klasör adı
+            // yeniden adlandırılmış olabilir; BUILD.txt'te yalnız commit var ("larp-dilih tester package larp-dilih-5bce028d6")
+            if let Some(v) = fs::read_to_string(self.dir.join("CHANGELOG.md")).ok().and_then(|m| crate::dilih::changelog_surum(&m)) {
+                return format!("larp-dilih {v}");
+            }
             if let Some(ad) = self.dir.file_name().and_then(|n| n.to_str()) {
                 if let Some(v) = sas_ad_surum(ad) {
                     return format!("larp-dilih {v}");
@@ -141,13 +146,22 @@ impl Paket {
     }
 
     /// larp-dilih paketi (`RicerBoy/DropItLikeItsHot`, CNF tabanlı + DualSense, DLSS/bellek fix'leri).
+    /// larp-dilih klasörüne resmi larp güncellemesi açılmış mı (Rampa v0.6.31 ve öncesi hatası, 09.12): BUILD.txt
+    /// resmi larp'ın ("LarpCity …" / "larp v…"), bin\larp.exe artık dilih'in değil. Oyun bu karışık klasörde çökebilir;
+    /// Rampa dilih'i yeni klasöre yeniden kurar (ayarlar ve kayıtlar taşınır).
+    pub fn dilih_bozuk(&self) -> bool {
+        self.dilih() && Self::dilih_bozuk_mu(&self.dir)
+    }
+
+    /// Klasördeki BUILD.txt resmi larp'ın paketinden mi (larp-dilih kendisi "larp-dilih tester package …" yazar).
+    pub fn dilih_bozuk_mu(dir: &Path) -> bool {
+        let Ok(b) = fs::read_to_string(dir.join("BUILD.txt")) else { return false };
+        let ilk = b.trim_start_matches('\u{feff}').lines().next().unwrap_or("").to_ascii_lowercase();
+        !ilk.contains("dilih") && (ilk.starts_with("larpcity") || ilk.starts_with("larp v"))
+    }
+
     pub fn dilih(&self) -> bool {
-        self.dir.join(".rampa-dilih-surum").is_file()
-            || self.dir.join("larp-launcher.exe").is_file()
-            || fs::read_to_string(self.dir.join("BUILD.txt"))
-                .ok()
-                .and_then(|b| b.lines().next().map(|l| l.to_ascii_lowercase().contains("larp-dilih")))
-                .unwrap_or(false)
+        dilih_klasoru(&self.dir)
     }
 
     /// Gimzzy'nin exe'si ve launch.ps1'i: COPYRIGHT-GIMZZY.txt'li paket ya da CHANGES.txt'i "GIMZZY" diye başlayan
@@ -186,8 +200,14 @@ impl Paket {
         }
     }
 
-    /// Kayıtlar ve ayarlar (LARP_DATA_DIR).
+    /// Kayıtlar ve ayarlar (LARP_DATA_DIR). larp-dilih: başlatıcısında Folders'tan başka klasör seçildiyse o
+    /// (`launcher.ini` `data_dir`, bütün dilih sürümlerinde ortak; klasör yoksa paketin data\'sı, dilih gibi).
     pub fn data_dir(&self) -> PathBuf {
+        if self.dilih() {
+            if let Some(d) = crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "data_dir") {
+                return d;
+            }
+        }
         self.ev_alti("data")
     }
 
@@ -199,6 +219,10 @@ impl Paket {
     /// Shader önbelleği (LARP_CACHE_DIR). Gimzzy: cache-dir.txt ('default' = paketin cache\'i).
     pub fn cache_dir(&self) -> PathBuf {
         let yerel = self.dir.join("cache");
+        if self.dilih() {
+            // dilih başlatıcısının Folders → cache_dir'i (Rampa'nın ön derlemesi ve oyun aynı önbelleği kullansın)
+            return crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "cache_dir").unwrap_or(yerel);
+        }
         if !self.gimzzy() {
             return yerel;
         }
@@ -247,6 +271,25 @@ impl Paket {
     /// - Gimzzy (`bin\nvidia-profile.ps1` varsa): `-Status` 0 dönerse `1 GB` ayarlıdır.
     /// - Resmi larp: `larp.exe nv-profile` -> `profile "larp", shader heap 1024 MiB (0x40000000)`.
     pub fn shader_heap(&self) -> Option<String> {
+        // larp-dilih: alt komut `nvprofile` (tiresiz; `nv-profile` dilih'te yok, hata verip "ayarsız" gösteriyordu).
+        // Yöneticisiz çalışınca yalnız bakar: 0 = ayarlı, 2 = yazmak için yönetici gerekir (ayarsız), 3 = NVIDIA değil.
+        // dilih'in kendi başlatıcısı da önce böyle çalıştırır (MainForm.NvprofileAsking).
+        if self.dilih() {
+            let mut c = Command::new(self.larp_exe());
+            c.arg("nvprofile").current_dir(&self.dir);
+            #[cfg(windows)]
+            c.creation_flags(CREATE_NO_WINDOW);
+            let o = c.output().ok()?;
+            if o.status.code() != Some(0) {
+                return None;
+            }
+            let metin = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+            return Some(match crate::dilih::heap_mb(&metin) {
+                Some(mb) if mb % 1024 == 0 => format!("{} GB", mb / 1024),
+                Some(mb) => format!("{mb} MB"),
+                None => t!("ayarlı", "set"),
+            });
+        }
         let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
         if ps1.is_file() {
             let mut c = Command::new("powershell");
@@ -276,7 +319,11 @@ impl Paket {
     /// Gimzzy'de `bin\nvidia-profile.ps1`, resmi larp'ta `larp.exe nv-profile --mb 1024` çalıştırır.
     pub fn shader_heap_ayarla(&self) {
         let ps1 = self.dir.join("bin").join("nvidia-profile.ps1");
-        let cmd = if ps1.is_file() {
+        let cmd = if self.dilih() {
+            // dilih'in kendisi boyutu seçer (12 GB+ kartta 2048, altında 1024 MiB; elle büyütülmüşse korur)
+            let exe = self.larp_exe().display().to_string().replace('\'', "''");
+            format!("Start-Process -FilePath '{exe}' -ArgumentList 'nvprofile' -Verb RunAs -Wait -WindowStyle Hidden")
+        } else if ps1.is_file() {
             let p = ps1.display().to_string().replace('\'', "''");
             format!("Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"{p}\"' -Verb RunAs -Wait")
         } else {
@@ -322,6 +369,26 @@ pub fn ayar_tasi(eski: &Paket, yeni: &Paket) -> Vec<&'static str> {
 /// Yeni pakete geçerken modlar ve Türkçe yama da gelir (yenisinde yoksa; eskisi yerinde kalır).
 /// `hepsi`: `mods\`'taki elle konmuş DLL'ler de (kullanıcının kendi eski paketi); değilse yalnız Rampa'nın kurdukları.
 /// Döner: taşınanların adları ("Türkçe yama", mod adları).
+/// Yeni dilih klasörüne eski dilih klasörünün shader/pipeline önbelleği (09.12 Yiğit: "dilih'le oyuna girmiştim,
+/// yine shader yükledi"). Yeni klasörde olmayan önbellek alt klasörleri (`pipelines`: önceki oturumların pipeline
+/// listesi ve blob'ları; `shaders`, `images`, `dstorage`) taşınır: aynı diskte anında. Var olanlara dokunulmaz; dilih'in
+/// ön derlemesi (`--if-needed`) geçersiz kalanı kendisi yeniden yapar. Döner: taşınan alt klasör sayısı.
+pub fn dilih_onbellek_devral(eski: &Paket, yeni: &Paket) -> u32 {
+    let (e, y) = (eski.cache_dir(), yeni.cache_dir());
+    if !e.is_dir() || crate::bakim::ayni_yol(&e, &y) || crate::bakim::ayni_yol(&eski.dir, &yeni.dir) {
+        return 0;
+    }
+    let _ = fs::create_dir_all(&y);
+    let mut n = 0;
+    for ad in ["pipelines", "shaders", "images", "dstorage"] {
+        let (k, h) = (e.join(ad), y.join(ad));
+        if k.is_dir() && !h.exists() && fs::rename(&k, &h).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
 pub fn eklenti_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
     let mut v = Vec::new();
     if eski.dir == yeni.dir {
@@ -331,6 +398,11 @@ pub fn eklenti_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
         v.push(t!("Türkçe yama", "Turkish patch"));
     }
     v.extend(crate::modlar::pakete_tasi(eski, yeni, hepsi));
+    // larp-dilih'in MFG Unlocker'ı: dilih başlatıcısının düğmesi bin\mfg\winmm.dll'e indirir, zip'te yok
+    let (em, ym) = (eski.dir.join("bin").join("mfg"), yeni.dir.join("bin").join("mfg"));
+    if eski.dilih() && yeni.dilih() && em.join("winmm.dll").is_file() && !ym.join("winmm.dll").exists() && kopyala(&em, &ym).is_ok() {
+        v.push("MFG Unlocker".into());
+    }
     v
 }
 
@@ -470,6 +542,56 @@ mod test {
     }
 
     #[test]
+    fn dilih_xemfg_ve_mfg_unlocker_yeni_klasore_tasinir() {
+        let kok = std::env::temp_dir().join(format!("rampa-dilih-mod-tasi-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let (e, y) = (Paket { dir: kok.join("larp-dilih-v1.2.4.2") }, Paket { dir: kok.join("larp-dilih-v1.2.4.3") });
+        for d in [&e, &y] {
+            fs::create_dir_all(d.dir.join("bin")).unwrap();
+            fs::write(d.dir.join("larp-launcher.exe"), b"MZ").unwrap();
+        }
+        let eb = e.dir.join("bin");
+        fs::write(eb.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["OptiScaler.ini","dxgi.dll"],"pasif":false}"#).unwrap();
+        fs::write(eb.join("OptiScaler.ini"), b"[Menu]").unwrap();
+        fs::write(eb.join("dxgi.dll"), b"MZ_OPTI").unwrap();
+        fs::create_dir_all(eb.join("mfg")).unwrap();
+        fs::write(eb.join("mfg").join("winmm.dll"), b"MZ_MFG").unwrap();
+        fs::write(eb.join("mfg").join("MFGUnlocker-version.txt"), b"v1.7.3").unwrap();
+        let tasinan = eklenti_tasi(&e, &y, true);
+        let yb = y.dir.join("bin");
+        assert_eq!(fs::read(yb.join("dxgi.dll")).unwrap(), b"MZ_OPTI", "{tasinan:?}");
+        assert!(yb.join("OptiScaler.ini").is_file() && yb.join(".rampa-mod-eziogg_xemfg.json").is_file());
+        assert_eq!(fs::read(yb.join("mfg").join("winmm.dll")).unwrap(), b"MZ_MFG");
+        assert!(tasinan.iter().any(|t| t == "MFG Unlocker"), "{tasinan:?}");
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn dilih_onbellegi_yeni_klasore_tasinir() {
+        let kok = std::env::temp_dir().join(format!("rampa-dilih-onbellek-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&kok);
+        let (e, y) = (Paket { dir: kok.join("larp-dilih-v1.2.4.2") }, Paket { dir: kok.join("larp-dilih-v1.2.4.3") });
+        for d in [&e, &y] {
+            fs::create_dir_all(d.dir.join("bin")).unwrap();
+            fs::write(d.dir.join("larp-launcher.exe"), b"MZ").unwrap();
+        }
+        fs::create_dir_all(e.dir.join("cache").join("pipelines")).unwrap();
+        fs::write(e.dir.join("cache").join("pipelines").join("created-pipelines.bin"), b"liste").unwrap();
+        fs::create_dir_all(e.dir.join("cache").join("shaders")).unwrap();
+        fs::write(e.dir.join("cache").join("shaders").join("eski"), b"e").unwrap();
+        // yeni klasörün ön derlemesi shaders'ı başlatmış: ona dokunulmaz, yalnız eksik pipelines gelir
+        fs::create_dir_all(y.dir.join("cache").join("shaders")).unwrap();
+        fs::write(y.dir.join("cache").join("shaders").join("yeni"), b"y").unwrap();
+        assert_eq!(dilih_onbellek_devral(&e, &y), 1);
+        assert_eq!(fs::read(y.dir.join("cache").join("pipelines").join("created-pipelines.bin")).unwrap(), b"liste");
+        assert!(y.dir.join("cache").join("shaders").join("yeni").is_file() && !y.dir.join("cache").join("shaders").join("eski").exists());
+        // aynı klasör ve ikinci çağrı: bir şey yapmaz
+        assert_eq!(dilih_onbellek_devral(&y, &y), 0);
+        assert_eq!(dilih_onbellek_devral(&e, &y), 0);
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
     fn yeni_pakete_ayar_ve_kayit_tasinir() {
         let kok = std::env::temp_dir().join(format!("rampa-tasi-{}", std::process::id()));
         let _ = fs::remove_dir_all(&kok);
@@ -579,4 +701,14 @@ abc
         assert_eq!(p.oyun_dir(), Some(oyun));
         let _ = fs::remove_dir_all(&k);
     }
+}
+
+/// Paket klasörü larp-dilih mi (Rampa'nın sürüm izi, dilih başlatıcısı ya da BUILD.txt'in ilk satırı).
+pub fn dilih_klasoru(dir: &Path) -> bool {
+    dir.join(".rampa-dilih-surum").is_file()
+        || dir.join("larp-launcher.exe").is_file()
+        || fs::read_to_string(dir.join("BUILD.txt"))
+            .ok()
+            .and_then(|b| b.lines().next().map(|l| l.to_ascii_lowercase().contains("larp-dilih")))
+            .unwrap_or(false)
 }

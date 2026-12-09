@@ -1,0 +1,165 @@
+// Ayarlar sayfası (sağ üstteki dişli): dil, görünüm, Rampa'nın arka planda yaptıkları, hakkında.
+// Her değişiklik hemen rampa.ini'ye yazılır; yalnız arayüz boyutu yeniden başlatınca geçer.
+
+import { T, Kart, Tus, SayfaBaslik, Anahtar, AyarSatir, Secici } from "ortak.slint";
+
+export component AyarlarSayfa inherits Rectangle {
+    in property <bool> gorun;
+    in property <bool> ingilizce;
+    // dil: diller = kendi dilindeki adlar (Rust'taki dil::HEPSI sırası); secili -1 = Windows dili
+    in property <[string]> diller;
+    in property <int> dil-secili: -1;
+    in property <string> sistem-dil;
+    callback dil-sec(int);
+    // arayüz boyutu
+    in property <string> olcek-metin;
+    in property <string> olcek-not;
+    in property <bool> olcek-bekliyor;          // değişti, yeniden başlatınca geçecek
+    callback olcek-onceki();
+    callback olcek-sonraki();
+    callback yeniden-baslat();
+    // görünüm
+    in property <bool> hareket: true;
+    callback hareket-degistir(bool);
+    in property <string> tema-ad;
+    callback tema-degistir();
+    in property <string> gorunum-ad;        // Gün batımı / Sade
+    callback gorunum-degistir();
+    // arka plan
+    in property <bool> discord-rpc;
+    callback discord-rpc-degistir();
+    in property <bool> oto-larp-gunc;
+    callback oto-larp-gunc-degistir();
+    in property <bool> oto-mod-gunc;
+    callback oto-mod-gunc-degistir();
+    in property <bool> kucul;
+    callback kucul-degistir(bool);
+    // hakkında
+    in property <string> rampa-surum;
+    callback klasor-ac(string);
+
+    // Düzen (09.12 Yiğit: "dengesiz, simetrik değil"): üstte başlık, altında iki eşit sütunlu ızgara.
+    // 1. sıra Görünüm | Arka planda (aynı boy), 2. sıra Dil | Hakkında (aynı boy). Kenarlar Modlar sayfasıyla aynı.
+    property <length> alan-w: self.width - 2 * T.kenar;
+    property <length> kw: (alan-w - 20px) / 2;
+    property <length> sag-x: T.kenar + kw + 20px;
+    property <length> ust: T.sade ? 22px : 64px;
+    property <length> sira1: ust + sb.alt + (T.sade ? 24px : 22px);
+    property <length> sira1-h: 326px;
+    property <length> sira2: sira1 + sira1-h + 16px;
+    property <int> dil-kolon: 3;
+    property <length> sira2-h: 56px + Math.ceil((diller.length + 1) / dil-kolon) * 42px + 10px;
+
+    sb := SayfaBaslik {
+        x: T.kenar; y: ust; width: min(760px, alan-w - (T.sade ? 90px : 0px)); gorun: gorun; baslik-boy: 40px;
+        ust: @tr("AYARLAR");
+        baslik: @tr("Kendine göre ayarla.");
+        metin: @tr("Dil, görünüm ve Rampa'nın arka planda yaptıkları. Değişiklikler hemen kaydedilir.");
+    }
+
+    // ---------- 1. sıra sol: görünüm ----------
+    Kart {
+        x: T.kenar; yer-y: sira1; width: kw; height: sira1-h;
+        gorun: gorun; gecikme: 60ms;
+        baslik: @tr("Görünüm");
+        AyarSatir {
+            x: 20px; y: 56px; width: parent.width - 40px; sag: 150px;
+            ad: @tr("Arayüz boyutu");
+            aciklama: olcek-not;
+            Secici { width: 150px; y: 10px; deger: olcek-metin; vurgu: olcek-bekliyor;
+                onceki => { olcek-onceki(); } sonraki => { olcek-sonraki(); } }
+        }
+        if olcek-bekliyor: Tus {
+            x: 20px; y: 112px; height: 26px; metin: @tr("Şimdi yeniden başlat"); dolu: true; renk: T.pembe-acik;
+            simge: "M20 12 A8 8 0 1 1 17.7 6.3 M20 4 L20 9 L15 9";
+            tik => { yeniden-baslat(); }
+        }
+        AyarSatir {
+            x: 20px; y: olcek-bekliyor ? 146px : 120px; width: parent.width - 40px; sag: 50px;
+            animate y { duration: 250ms; easing: T.yay; }
+            ad: @tr("Hareketli arka plan");
+            aciklama: @tr("Kapalıyken pencere hiç kıpırdamaz, işlemci boşta kalır.");
+            Anahtar { acik: hareket; degisti(a) => { hareket-degistir(a); } }
+        }
+        AyarSatir {
+            x: 20px; y: olcek-bekliyor ? 204px : 184px; width: parent.width - 40px; sag: 150px;
+            animate y { duration: 250ms; easing: T.yay; }
+            ad: @tr("Görünüm");
+            aciklama: @tr("Gün batımı sahnesi ya da larp-dilih gibi sade gri.");
+            Secici { width: 150px; y: 10px; deger: gorunum-ad; vurgu: T.sade; onceki => { gorunum-degistir(); } sonraki => { gorunum-degistir(); } }
+        }
+        AyarSatir {
+            x: 20px; y: olcek-bekliyor ? 262px : 248px; width: parent.width - 40px; sag: 150px;
+            animate y { duration: 250ms; easing: T.yay; }
+            ad: @tr("Sahne");
+            aciklama: T.sade ? @tr("Yalnız Gün batımı görünümünde.") : @tr("Normal ya da yılbaşı (kar yağar).");
+            Secici { width: 150px; y: 10px; deger: tema-ad; etkin: !T.sade; onceki => { tema-degistir(); tema-degistir(); } sonraki => { tema-degistir(); } }
+        }
+    }
+
+    // ---------- 1. sıra sağ: arka planda ----------
+    Kart {
+        x: sag-x; yer-y: sira1; width: kw; height: sira1-h;
+        gorun: gorun; gecikme: 120ms;
+        baslik: @tr("Arka planda");
+        for s[i] in [
+            { ad: @tr("larp'ı kendiliğinden güncelle"), ac: @tr("Yeni larp sürümü çıkınca arka planda indirir."), acik: oto-larp-gunc },
+            { ad: @tr("Modları kendiliğinden güncelle"), ac: @tr("Kurulu modların yeni sürümünü arka planda kurar."), acik: oto-mod-gunc },
+            { ad: @tr("Discord'da göster"), ac: @tr("Discord profilinde \"larp oynuyor\" yazar."), acik: discord-rpc },
+            { ad: @tr("Oyun açılınca küçül"), ac: @tr("Oyun başlayınca Rampa görev çubuğuna iner."), acik: kucul },
+        ]: AyarSatir {
+            x: 20px; y: 56px + i * 64px; width: parent.width - 40px; sag: 50px;
+            ad: s.ad; aciklama: s.ac;
+            Anahtar { acik: s.acik;
+                degisti(a) => {
+                    if i == 0 { oto-larp-gunc-degistir(); }
+                    else if i == 1 { oto-mod-gunc-degistir(); }
+                    else if i == 2 { discord-rpc-degistir(); }
+                    else { kucul-degistir(a); }
+                } }
+        }
+    }
+
+    // ---------- 2. sıra sol: dil (3 sütunlu ızgara) ----------
+    Kart {
+        x: T.kenar; yer-y: sira2; width: kw; height: sira2-h;
+        gorun: gorun; gecikme: 180ms;
+        baslik: @tr("Dil");
+        rozet: ingilizce ? "" : "Language";   // yanlışlıkla okuyamadığı dile geçen bulsun
+        property <length> hw: (self.width - 24px - (dil-kolon - 1) * 6px) / dil-kolon;
+        for i in diller.length + 1: Rectangle {
+            property <int> deger: i - 1;                       // -1 Otomatik
+            property <bool> secili: dil-secili == deger;
+            x: 12px + Math.mod(i, dil-kolon) * (parent.hw + 6px);
+            y: 54px + Math.floor(i / dil-kolon) * 42px;
+            width: parent.hw; height: 36px;
+            border-radius: T.sade ? 6px : 10px;
+            background: secili ? (T.sade ? #333333 : @linear-gradient(160deg, #ff3d7826 0%, #ff804010 100%)) : dta.has-hover ? #ffffff0a : transparent;
+            border-width: secili ? 1px : 0px; border-color: #ff6a9a99;
+            animate background { duration: 150ms; }
+            Rectangle { x: 10px; width: 15px; height: 15px; border-radius: 7.5px; border-width: 2px;
+                border-color: secili ? T.pembe : T.sonuk;
+                Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: T.pembe; opacity: secili ? 1 : 0;
+                    animate opacity { duration: 150ms; } } }
+            Text { x: 34px; width: parent.width - 42px; vertical-alignment: center; overflow: elide;
+                text: deger < 0 ? @tr("Otomatik · {}", sistem-dil) : diller[deger];
+                color: secili ? T.metin : T.metin2; font-size: 13px; font-weight: secili ? 600 : 400; }
+            dta := TouchArea { mouse-cursor: pointer; clicked => { if !secili { dil-sec(deger); } } }
+        }
+    }
+
+    // ---------- 2. sıra sağ: hakkında ----------
+    Kart {
+        x: sag-x; yer-y: sira2; width: kw; height: sira2-h;
+        gorun: gorun; gecikme: 240ms;
+        baslik: @tr("Hakkında");
+        rozet: rampa-surum;
+        Text { x: 20px; y: 56px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 13px;
+            text: @tr("Rampa {}. Oyun dosyası içermez; larp ve modlar resmi GitHub sürümlerinden indirilir, güncellemeler imzalıdır.", rampa-surum); }
+        HorizontalLayout {
+            x: 20px; y: parent.height - 50px; height: 30px; spacing: 8px; alignment: start;
+            Tus { metin: @tr("Loglar"); simge: "M6 3 L15 3 L19 7 L19 21 L6 21 Z M9 12 L16 12 M9 16 L14 16"; tik => { klasor-ac("log"); } }
+            Tus { metin: @tr("Ayar dosyası"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { klasor-ac("ayar"); } }
+        }
+    }
+}

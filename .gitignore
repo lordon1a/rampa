@@ -17,3 +17,5 @@
 # sanal kullanıcı denemesinde PowerShell önbelleği
 /Microsoft/
 /duyuru/
+
+__pycache__/

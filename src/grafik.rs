@@ -240,6 +240,51 @@ fn anahtar_eslesir(a: &str, b: &str) -> bool {
             .any(|&(eski, yeni)| (a == eski && b == yeni) || (a == yeni && b == eski))
 }
 
+/// larp-dilih'in kendi notu (#180, larp.exe): "16 x 16 blocks with soft or lamp shadows above Low"; güneş gölgesi
+/// Low'da da bloklu ("its Low gives blocky tiles"). Rampa bu ayarlara kendiliğinden dokunmaz: uyarır, oyuncu
+/// Düzelt'e basarsa dilih'in kendi "Auto"sundaki sınırlara çeker.
+pub fn dilih_golge(dosya: &Path) -> Option<(String, Vec<(&'static str, &'static str, String)>)> {
+    let m = fs::read_to_string(dosya).ok()?;
+    let ust = |k: &str| deger_bul(&m, k).is_some_and(|v| matches!(v.as_str(), "medium" | "high" | "ultra"));
+    let mut neler = Vec::new();
+    let mut duz = Vec::new();
+    if ust("rt_local_shadows") {
+        neler.push(t!("lamba gölgeleri", "lamp shadows"));
+        duz.push(("untested", "rt_local_shadows", "low".to_string()));
+    }
+    if ust("shadow_soft_shadows") {
+        neler.push(t!("yumuşak gölgeler", "soft shadows"));
+        duz.push(("untested", "shadow_soft_shadows", "low".to_string()));
+    }
+    let gunes_dusuk = deger_bul(&m, "rt_directional_shadows").is_some_and(|v| v == "low");
+    if gunes_dusuk {
+        neler.push(t!("güneş gölgesi Low", "sun shadows on Low"));
+        duz.push(("untested", "rt_directional_shadows", "medium".to_string()));
+    }
+    if duz.is_empty() {
+        return None;
+    }
+    Some((t!("dilih'te {} zeminde siyah kareler yapar (dilih #180). Düzelt: Low'a çeker, güneşi Medium'da tutar.",
+             "On dilih, {} makes black squares on the ground (dilih #180). Fix: sets them to Low, keeps the sun at Medium.",
+             neler.join(", ")), duz))
+}
+
+/// Hazır ayar dilih'te: yumuşak ve lamba gölgesi en çok Low, güneş gölgesi en az Medium (#180).
+pub fn dilih_golge_sinirla(v: &mut [(&'static str, &'static str, String)]) {
+    for (_, k, d) in v.iter_mut() {
+        match *k {
+            "rt_local_shadows" | "shadow_soft_shadows" if matches!(d.as_str(), "medium" | "high" | "ultra") => *d = "low".into(),
+            "rt_directional_shadows" if d == "low" => *d = "medium".into(),
+            _ => {}
+        }
+    }
+}
+
+/// settings.ini bir larp-dilih paketinin mi (`<paket>\data\7952987A\settings.ini`).
+fn dilih_dosyasi(dosya: &Path) -> bool {
+    dosya.ancestors().nth(3).is_some_and(crate::larp::dilih_klasoru)
+}
+
 fn deger_bul(m: &str, anahtar: &str) -> Option<String> {
     m.lines().find_map(|l| {
         let t = l.trim();
@@ -359,8 +404,14 @@ pub fn yaz(dosya: &Path, kv: &[(&str, &str, String)]) -> std::io::Result<()> {
 /// Dosya hangi hazır ayara uyuyor (None = kullanıcının kendi ayarı).
 pub fn onayar_bul(dosya: &Path, kart: Kart, vram_gb: f32) -> Option<usize> {
     let m = fs::read_to_string(dosya).ok()?;
-    (0..ONAYAR.len()).find(|i| onayar_degerleri(*i, kart, vram_gb).iter()
-        .all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str()))
+    let dilih = dilih_dosyasi(dosya);
+    (0..ONAYAR.len()).find(|i| {
+        let mut v = onayar_degerleri(*i, kart, vram_gb);
+        if dilih {
+            dilih_golge_sinirla(&mut v);
+        }
+        v.iter().all(|(_, k, v)| deger_bul(&m, k).as_deref().unwrap_or("default") == v.as_str())
+    })
 }
 
 /// Gimzzy V4'ün yeni settings.ini'ye yazdığı kendi F10 seçimleri, bölümleriyle: Gimzzy kaynağı
@@ -409,16 +460,52 @@ fn satir_degerleri(m: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Klasik'in tabanı: hangi paket. larp-dilih'te settings.ini'nin bir kısmını dilih başlatıcısı (larp-launcher)
+/// somut değerlerle yazar ve "default"u kabul etmez (`Settings.Pull` yalnız listedeki değeri alır, sonraki Play'de
+/// kendi değerini geri yazar): Klasik bu anahtarlara dokunmaz, onlar dilih'te "paketin hali"dir.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Taban {
+    pub gimzzy_v4: bool,
+    pub dilih: bool,
+}
+
+impl Taban {
+    pub const GIMZZY_V4: Taban = Taban { gimzzy_v4: true, dilih: false };
+    pub const DILIH: Taban = Taban { gimzzy_v4: false, dilih: true };
+
+    pub fn of(p: &crate::larp::Paket) -> Taban {
+        Taban { gimzzy_v4: p.gimzzy_v4(), dilih: p.dilih() }
+    }
+
+    pub fn korunur(&self, k: &str) -> bool {
+        self.dilih && DILIH_BASLATICI.iter().any(|a| anahtar_eslesir(a, k))
+    }
+}
+
+/// larp-dilih başlatıcısının (larp-launcher `Settings.Push`) settings.ini'ye yazdığı anahtarlar.
+pub const DILIH_BASLATICI: &[&str] = &[
+    "resolution", "upscaler", "upscaler_mode", "frame_generation", "frame_rate", "first_person",
+    "upscaler_sharpening", "exposure", "texture_detail", "hud_placement", "hud_scale", "perf_position",
+    "perf_size", "pad_rumble", "ds_triggers", "ds_trigger_strength", "ds_haptics", "ds_lightbar",
+    "mouse_sensitivity", "aim_sensitivity", "vehicle_sensitivity", "vram_limit", "frame_generator",
+    "prepare_shaders", "rt_directional_shadows", "rt_local_shadows", "bvh_quality", "rt_dynamic_shadows",
+    "rt_lod_light_shadows",
+];
+
 /// Klasik: settings.ini paketin kutudan çıktığı hale döner, hiçbir ayar korunmaz (08.12, Yiğit). Resmi larp'ta her
 /// anahtar "default"; Gimzzy V4'te Gimzzy'nin kendi seçimleri ([`GIMZZY_TAZE`]) ve gerisi "default". Yorumlar ve
 /// sıra kalır; önceki dosya her seferinde settings.ini.klasik-oncesi'ne yazılır. Dosya yoksa dokunulmaz: oyun ilk
 /// açılışta taze olanı kendisi yazar.
-pub fn klasik_yaz(dosya: &Path, gimzzy_v4: bool) -> std::io::Result<()> {
+pub fn klasik_yaz(dosya: &Path, taban: Taban) -> std::io::Result<()> {
+    let gimzzy_v4 = taban.gimzzy_v4;
     let Ok(m) = fs::read_to_string(dosya) else { return Ok(()) };
     guvenli_yaz(&dosya.with_extension("ini.klasik-oncesi"), &m)?;
     let anahtarlar = satir_degerleri(&m);
-    let mut kv: Vec<(&str, &str, String)> =
-        anahtarlar.iter().map(|(k, _)| ("picture", k.as_str(), taze_deger(k, gimzzy_v4).to_string())).collect();
+    let mut kv: Vec<(&str, &str, String)> = anahtarlar
+        .iter()
+        .filter(|(k, _)| !taban.korunur(k))
+        .map(|(k, _)| ("picture", k.as_str(), taze_deger(k, gimzzy_v4).to_string()))
+        .collect();
     if gimzzy_v4 {
         kv.extend(GIMZZY_TAZE.iter().map(|(b, k, v)| (*b, *k, v.to_string())));
     }
@@ -427,10 +514,11 @@ pub fn klasik_yaz(dosya: &Path, gimzzy_v4: bool) -> std::io::Result<()> {
 
 /// Dosya Klasik mi (paketin taze hali): her satır taze değerinde, Gimzzy V4'te Gimzzy'nin her seçimi yerinde.
 /// Rampa'nın açılışta yazdıkları ([`ACILISTA_RAMPA`]) sayılmaz. Dosya yoksa Klasik (oyun taze olanı yazacak).
-pub fn klasik_mi(dosya: &Path, gimzzy_v4: bool) -> bool {
+pub fn klasik_mi(dosya: &Path, taban: Taban) -> bool {
+    let gimzzy_v4 = taban.gimzzy_v4;
     let Ok(m) = fs::read_to_string(dosya) else { return true };
     let satirlar = satir_degerleri(&m);
-    let sayilir = |k: &str| !ACILISTA_RAMPA.iter().any(|a| anahtar_eslesir(a, k));
+    let sayilir = |k: &str| !ACILISTA_RAMPA.iter().any(|a| anahtar_eslesir(a, k)) && !taban.korunur(k);
     satirlar.iter().filter(|(k, _)| sayilir(k)).all(|(k, v)| v == taze_deger(k, gimzzy_v4))
         && (!gimzzy_v4
             || GIMZZY_TAZE.iter().filter(|(_, k, _)| sayilir(k)).all(|(_, k, v)| {
@@ -439,7 +527,11 @@ pub fn klasik_mi(dosya: &Path, gimzzy_v4: bool) -> bool {
 }
 
 pub fn onayar_yaz(dosya: &Path, i: usize, kart: Kart, vram_gb: f32) -> std::io::Result<()> {
-    yaz(dosya, &onayar_degerleri(i, kart, vram_gb))
+    let mut v = onayar_degerleri(i, kart, vram_gb);
+    if dilih_dosyasi(dosya) {
+        dilih_golge_sinirla(&mut v);
+    }
+    yaz(dosya, &v)
 }
 
 /// Dosyadaki değer (yoksa "default").
@@ -744,7 +836,7 @@ pub fn ayar_kodu_olustur(dosya: &Path, series_x: bool, ek: &std::collections::BT
 
 /// Panodan veya metinden gelen `RAMPA1:...` kodunu doğrular, izinli ayarları `settings.ini` ve `Ayar`'a yazar.
 /// Dönen değer: uygulanan ayar sayısı.
-pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, gimzzy_v4: bool) -> Result<usize, String> {
+pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, taban: Taban) -> Result<usize, String> {
     use flate2::read::ZlibDecoder;
     use std::io::Read;
 
@@ -771,7 +863,7 @@ pub fn ayar_kodu_uygula(ham: &str, dosya: &Path, a: &mut crate::ayar::Ayar, gimz
         return Err(t!("Bu ayar kodu daha yeni bir Rampa sürümünden.", "This settings code is from a newer Rampa version."));
     }
     // Önce temiz taban: eski özel ayarlar kalmasın
-    klasik_yaz(dosya, gimzzy_v4).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
+    klasik_yaz(dosya, taban).map_err(|e| t!("Ayar dosyası yazılamadı: {e}", "Could not write settings.ini: {e}"))?;
     let mut ciftler: Vec<(&str, &str, String)> = Vec::new();
     for (k, v) in &paket.s {
         if let Some(t) = crate::tablo::TUM.iter().find(|t| anahtar_eslesir(t.anahtar, k.as_str())) {
@@ -830,6 +922,31 @@ mod test {
     }
 
     #[test]
+    fn dilih_klasik_baslatici_secimlerini_korur() {
+        // Yiğit'in dilih settings.ini'sinden: başlatıcının yazdıkları somut, gerisi Rampa/F10
+        let f = gecici("dilih");
+        fs::write(
+            &f,
+            "[picture]\r\nresolution = 1920x1080\r\nupscaler = dlss\r\nframe_generation = 4x\r\nframe_generator = mvfg\r\nprepare_shaders = auto\r\nmotion_blur = on\r\ngamma = 1.2\r\n",
+        )
+        .unwrap();
+        assert!(!klasik_mi(&f, Taban::DILIH), "motion_blur/gamma değişik: Klasik değil");
+        klasik_yaz(&f, Taban::DILIH).unwrap();
+        assert_eq!(deger(&f, "resolution"), "1920x1080");
+        assert_eq!(deger(&f, "upscaler"), "dlss");
+        assert_eq!(deger(&f, "frame_generation"), "4x");
+        assert_eq!(deger(&f, "frame_generator"), "mvfg");
+        assert_eq!(deger(&f, "prepare_shaders"), "auto");
+        assert_eq!(deger(&f, "motion_blur"), "default");
+        assert_eq!(deger(&f, "gamma"), "default");
+        assert!(klasik_mi(&f, Taban::DILIH));
+        // resmi larp'ta aynı dosya hepsi default olur
+        assert!(!klasik_mi(&f, Taban::default()));
+        klasik_yaz(&f, Taban::default()).unwrap();
+        assert_eq!(deger(&f, "upscaler"), "default");
+    }
+
+    #[test]
     fn klasik_resmi_larpta_her_anahtar_default() {
         let f = gecici("klasik");
         fs::write(&f, "; Ayarlar
@@ -843,10 +960,10 @@ key_icons = keyboard
 first_person = on
 ").unwrap();
         onayar_yaz(&f, 0, Kart::Rtx, 8.0).unwrap();
-        assert!(!klasik_mi(&f, false));
+        assert!(!klasik_mi(&f, Taban::default()));
         let once = fs::read_to_string(&f).unwrap();
-        klasik_yaz(&f, false).unwrap();
-        assert!(klasik_mi(&f, false));
+        klasik_yaz(&f, Taban::default()).unwrap();
+        assert!(klasik_mi(&f, Taban::default()));
         let m = fs::read_to_string(&f).unwrap();
         assert!(satir_degerleri(&m).iter().all(|(_, v)| v == "default"), "hiçbir ayar korunmaz: {m}");
         assert!(m.contains("; ölçekleyici"), "yorumlar kalır");
@@ -868,10 +985,10 @@ first_person = off
 [untested]
 water_quality = low
 ").unwrap();
-        assert!(!klasik_mi(&f, true));
-        klasik_yaz(&f, true).unwrap();
-        assert!(klasik_mi(&f, true));
-        assert!(!klasik_mi(&f, false), "Gimzzy'nin seçimleri resmi larp'ta Klasik değil");
+        assert!(!klasik_mi(&f, Taban::GIMZZY_V4));
+        klasik_yaz(&f, Taban::GIMZZY_V4).unwrap();
+        assert!(klasik_mi(&f, Taban::GIMZZY_V4));
+        assert!(!klasik_mi(&f, Taban::default()), "Gimzzy'nin seçimleri resmi larp'ta Klasik değil");
         for (_, k, v) in GIMZZY_TAZE {
             assert_eq!(deger(&f, k), *v, "{k}");
         }
@@ -880,17 +997,17 @@ water_quality = low
         }
         // Rampa'nın açılışta yazdığı tuş simgesi (TrueKeys) Klasik'i bozmaz; başka bir ayar bozar
         yaz(&f, &[("controls", "key_icons", "off".into())]).unwrap();
-        assert!(klasik_mi(&f, true));
+        assert!(klasik_mi(&f, Taban::GIMZZY_V4));
         yaz(&f, &[("picture", "reflex", "off".into())]).unwrap();
-        assert!(!klasik_mi(&f, true));
+        assert!(!klasik_mi(&f, Taban::GIMZZY_V4));
     }
 
     #[test]
     fn klasik_dosya_yoksa_dokunmaz() {
         let f = gecici("klasik-yok");
-        klasik_yaz(&f, true).unwrap();
+        klasik_yaz(&f, Taban::GIMZZY_V4).unwrap();
         assert!(!f.exists(), "oyun taze dosyayı kendisi yazar");
-        assert!(klasik_mi(&f, true) && klasik_mi(&f, false));
+        assert!(klasik_mi(&f, Taban::GIMZZY_V4) && klasik_mi(&f, Taban::default()));
     }
 
     #[test]
@@ -964,7 +1081,7 @@ upscaler = default
         let mut p = fs::metadata(&f).unwrap().permissions();
         p.set_readonly(true);
         fs::set_permissions(&f, p).unwrap();
-        klasik_yaz(&f, false).unwrap();
+        klasik_yaz(&f, Taban::default()).unwrap();
         assert!(f.with_extension("ini.klasik-oncesi").exists());
         // izin dışı bir hata (klasör yok) kendi hatasıyla döner, boşuna yeniden denenmez
         let yok = f.with_file_name("yok-klasor").join("a.ini");
@@ -1079,7 +1196,7 @@ upscaler = default
         assert!(kod.starts_with("RAMPA1:"));
         // Discord kod bloğu içinden yapıştırma
         let mut a = crate::ayar::Ayar::default();
-        let n = ayar_kodu_uygula(&format!("``` {kod} ```"), &f2, &mut a, false).unwrap();
+        let n = ayar_kodu_uygula(&format!("``` {kod} ```"), &f2, &mut a, Taban::default()).unwrap();
         assert!(n >= 5);
         assert!(a.series_x);
         assert_eq!(a.ek.get("ek_cozunurluk").map(String::as_str), Some("1600x900"));
@@ -1087,8 +1204,8 @@ upscaler = default
         assert_eq!(deger(&f2, "upscaler_mode"), "performance");
         assert_eq!(deger(&f2, "water_quality"), "low");
         // Bozuk kod reddedilir
-        assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a, false).is_err());
-        assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a, false).is_err());
+        assert!(ayar_kodu_uygula("rastgele metin", &f2, &mut a, Taban::default()).is_err());
+        assert!(ayar_kodu_uygula("RAMPA1:!!!bozuk", &f2, &mut a, Taban::default()).is_err());
         let _ = fs::remove_dir_all(d);
     }
 
@@ -1111,5 +1228,38 @@ upscaler = default
         let s = satirlar(&f);
         assert_eq!(s.iter().find(|r| r.anahtar == "lod_scale").unwrap().deger, "2");
         assert_eq!(s.iter().find(|r| r.anahtar == "antilag2").unwrap().deger, "on");
+    }
+
+    #[test]
+    fn dilih_golge_bloklari_uyarilir_ve_hazir_ayar_sinirlanir() {
+        let d = std::env::temp_dir().join(format!("rampa_dilih_golge_{}", std::process::id()));
+        let f = d.join("data").join("7952987A").join("settings.ini");
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, "[untested]
+rt_directional_shadows = high
+rt_local_shadows = medium
+shadow_soft_shadows = default
+").unwrap();
+        let (_, duz) = dilih_golge(&f).expect("lamba gölgesi Medium: uyarı");
+        assert_eq!(duz, vec![("untested", "rt_local_shadows", "low".to_string())]);
+        fs::write(&f, "[untested]
+rt_directional_shadows = low
+shadow_soft_shadows = low
+").unwrap();
+        assert_eq!(dilih_golge(&f).unwrap().1, vec![("untested", "rt_directional_shadows", "medium".to_string())]);
+        fs::write(&f, "[untested]
+rt_local_shadows = low
+").unwrap();
+        assert!(dilih_golge(&f).is_none());
+        // dilih değilken hazır ayar olduğu gibi; dilih'te Dengeli/Kalite gölgeleri Low'a sınırlanır
+        assert!(!dilih_dosyasi(&f));
+        fs::write(d.join("larp-launcher.exe"), b"MZ").unwrap();
+        assert!(dilih_dosyasi(&f));
+        for i in 0..ONAYAR.len() {
+            onayar_yaz(&f, i, Kart::Rtx, 8.0).unwrap();
+            assert!(dilih_golge(&f).is_none(), "hazır ayar {i} dilih'te blok yapmaz");
+            assert_eq!(onayar_bul(&f, Kart::Rtx, 8.0), Some(i), "hazır ayar {i} yine tanınır");
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 }

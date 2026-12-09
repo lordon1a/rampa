@@ -10,7 +10,7 @@ use std::path::Path;
 
 pub const REPO: &str = "lonewolf0622/HelixSR";
 /// Rampa'nın izi: 1. satır sürüm, sonra kurulan dosyalar (bin'e göre)
-const IZ: &str = "rampa-helixsr.txt";
+pub const IZ: &str = "rampa-helixsr.txt";
 /// zip içindeki kaynak klasör (kökten sonra)
 const KAYNAK: &str = "helixsr-scaler/";
 
@@ -109,7 +109,8 @@ pub fn kur(zip: &Path, bin: &Path, surum: &str, nvidia_rtx: bool) -> Result<(), 
         return Err(t!("larp'ın bin klasöründe başka bir dxgi.dll var (başka bir mod). Önce onu kaldır.",
                       "There's another dxgi.dll in larp's bin folder (another mod). Remove it first."));
     }
-    if crate::mfg::durum(bin).kurulu {
+    // dilih'in kendi kopyası sayılmaz: HelixSR kuruluyken Rampa dilih'i LARP_MFG_UNLOCKER=0 ile açar
+    if crate::mfg::durum(bin).kurulu && !crate::mfg::dilih_kopyasi(bin) {
         return Err(t!("MFG Unlocker kurulu: ikisi aynı anda çalışmaz. Önce MFG Unlocker'ı kaldır.",
                       "MFG Unlocker is installed: the two don't work together. Remove MFG Unlocker first."));
     }

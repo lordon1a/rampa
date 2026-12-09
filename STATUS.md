@@ -1,5 +1,127 @@
 # Rampa — STATUS
 
+## Arayüz yenilemesi (08.12, Yiğit: "yabancı kullanıcıya hazır, çok dil, ayarlar tuşu, slop görüntüyü at, kaymaları düzelt")
+Hepsini Claude yapar (Yiğit: "codex'e verme"). Sıra: v0.6.30 (sığdırma + kesin hatalar + çok dil altyapısı) → Ayarlar
+sayfası (dişli, TR/EN hapının yerine) → yeni görünüm için 2-3 tasarım örneği, Yiğit onayı → çeviriler → yeni tasarım sayfa sayfa.
+- **Denetim (08.12, target/ekran/denetim/*.png, 8 sayfa TR+EN):** (1) pencere sabit 1280x800 mantıksal; %150 ölçekli 1080p
+  dizüstünde 1920x1200 fiziksel → ekrandan taşıyor, sağ/alt kesik (SLINT_SCALE_FACTOR=1.5 ile görüldü) = "menüler kaymış"ın
+  ana adayı. (2) Her şey mutlak konumlu (x/y px); uzun metin elide (Grafik açıklamaları, ayar değerleri "…" ile kesik).
+  (3) EN'de çevrilmemiş: Modlar "Tümünü güncelle", "Oto güncelle". (4) Tuşlar: larp-dilih bindings "A | HELD" ham yazıyor,
+  atanmamış "| HELD" satırları birbiriyle sahte çakışma (kırmızı) gösteriyor. (5) Yabancıya Türkçe sekmesi/"No Turkish patch".
+  (6) Görsel: synthwave güneş/palmiye sahnesi + krom başlık PNG'si + her yerde harf aralıklı büyük başlık + pembe parıltı
+  = "slop"; kartlar sahnenin üstünde yüzüyor. Yazılım çizici + Segoe UI/Bahnschrift.
+- **v0.6.30 (08.12):** `src/pencere.rs`: açılışta imlecin olduğu ekranın çalışma alanı + DPI okunur, 1280x800 sığmıyorsa
+  SLINT_SCALE_FACTOR küçültülür (1080p %150 → 1.29) ve pencere ortalanır; deneme `RAMPA_TEST_EKRAN=1920x1032@1.5`
+  (görüldü: 1652x1032, tamamı ekranda). Tuş gösterimi `tus::gorunen` "C, MOUSE3 | HELD" → "C / Middle click", boş → "—";
+  `bos_mu` ile boş atamalar çakışma sayılmaz (görüldü). Türkçe sekmesi, "Türkçe yama yok" ve Yardım'daki Türkçe sorusu
+  yalnız Türkçe arayüzde. 6 eksik EN çeviri. **Çok dil altyapısı:** `dil_makro/` proc-macro `t!`: Tr/En çağrı yerinde,
+  es/pt_BR/de/fr/it/pl/ru `dil/<kod>/LC_MESSAGES/rampa.po`'dan (msgid Türkçe, Slint ile aynı dosya) derlemede; yer tutucu
+  uymazsa İngilizce; örtük `{ad}` yakalamaları açık `ad = ad` olur. `dil::Dil` (9 dil), `sistem_dili()` Windows UI dilinden
+  (uk/be → ru, bilinmeyen → en), rampa.ini `dil = <kod>`, `dil_degistir(ui, Option<Dil>)`. `araclar/ceviri.py cikar|denetle|disa|ice`;
+  çevrilmemiş girdi msgstr=İngilizce + `#. ceviri: yok` (Slint boş/fuzzy'de Türkçe kaynağı gösterir, rspolib translated()).
+  1004 girdi/dil, şu an 0 çeviri. 137 test + dil_makro 2 test. Yayında (sha256 57EB619D…E819, "Latest").
+- **Yön kararı (08.12, Yiğit):** 3 yeni görünüm örneği (Otoyol/Gösterge/Sade) beğenilmedi: "bizimkini seviyorum, geliştirilmesi
+  lazım". Mevcut synthwave görünüm kalır; yalnız hatalar/sığma/okunurluk düzeltilir. **Yayın kuralı:** yayından önce yeni
+  derlemeyi Yiğit'in ekranında aç, onay verirse yayınla.
+- **Sonraki sürüm (yayınlanmadı, Yiğit onayı bekliyor; target\hizli\rampa.exe açıldı):** Ayarlar sayfası (sağ üst dişli, TR/EN
+  hapının yerine; `ui/ayarlar.slint`, sayfa 8): dil listesi (Otomatik = Windows dili + 9 dil, kendi adlarıyla), arayüz boyutu
+  (Otomatik/80-150%, `ayar.olcek`, açılışta uygulanır, "Şimdi yeniden başlat"), hareketli arka plan (`ayar.hareket`, Rust saati de
+  durur), tema, larp/mod oto güncelleme, Discord, oyun açılınca küçül (`ayar.kucul` ilk kez arayüzde), Hakkında + Loglar/Ayar
+  dosyası. Sistem bakım kartındaki Discord/Oto larp/Tema düğmeleri → tek "Ayarlar" düğmesi. Okunurluk: `AyarSatir` açıklaması 2
+  satıra kayar (56 px; Grafik listesi 58 px aralık, Tuşlar anahtarları 52 px tek satır); Grafik gerekçe satırları ve hazır ayar
+  özetleri 2 satır; Grafik listesi alt yazıya binmez; Secici uzun değeri küçültür; Oyna "Kaç FPS" çipleri 3x2 (FpsCip), "fps"
+  sayının yanında, açıklama 2 satır; Modlar kart adı altındaki geçiş koyulaştı (kapak üstte şerit). TR "{1} donmadan {0} tanesi"
+  (eski "2 donmanın 3'ü" ters). 138 test. Görüldü: target/ekran/denetim/v3_tr_{0,1,6,8}.png, v2_en_{2,3,8}.png.
+- **Kalan:** 7 dilin çevirisi (ceviri.py disa/ice; her dil ~49k karakter EN), Tuşlar sol sütun sıkışık, Satir değer kesilmesi
+  (güç planı adı), commit (v0.6.30 + bu iş birlikte, yayından sonra).
+- **İki görünüm (09.12 01:00, Yiğit taslakları onayladı; KODLANDI, derleniyor, YAYINLANMADI):** Ayarlar → Görünüm:
+  Gün batımı / Sade (`ayar.gorunum`, `T.sade`, test için `RAMPA_TEST_GORUNUM=sade`). Sade = 232 px yan menü + sağda meta,
+  düz gri kartlar, port kutusu ve Oyna sol altta. Port değiştirme görünür: Gün batımı'nda larp paketi ilk satırı "Değiştir" +
+  port menüsünde "Port değiştir…"; Sade'de yan menü port kutusu. 9 sayfa iki görünümde ekran görüntüsüyle bakıldı
+  (`target\ss\`); düzeltilen: sağ kartlar pencere tuşlarının altına giriyordu (Sade'de y 58), Modlar üst satırı, Tuşlar
+  alt butonu, Ayarlar Hakkında taşması, Son haberler'de Türkçe yama satırı (sürüm açılışta sorulur). EN çeviri tamam (108);
+  7 dil henüz yok. Kanıtlanmadı: ilk çekimde Sade sayfa 0'ın Modlar açması (bir daha görülmedi).
+- **09.12 01:30 (hesap değişince devam):** `tuslar\src\worker.rs` yardımcı alt komutlara `nvprofile`, `precompile`, `pads`
+  eklendi (dilih precompile sürecine mod DLL'i yüklenmez). EN "{} mods have a new version" → "Mod updates available: {}" (tüm po).
+  Derleme + `cargo test --profile hizli` 146/146. 36 ekran (9 sayfa × 2 görünüm × TR/EN) `target\ss\` bakıldı, hata yok
+  (ekran.ps1 bazen ilk kareyi boş/siyah yakalıyor; yeniden çekince düzgün, Rampa hatası değil).
+- **09.12 öğlen, YAYINLANMADI (Yiğit deniyor) — KURAL: Rampa aracıdır, portun build'ine dokunmaz.** Yeni klasöre onarım pipeline listesini, XeMFG/OptiScaler'ı ve bin\mfg'yi taşımamıştı → ~80k pipeline oyunda derlendi (log: listed=0, 35/200 pencerede 772'ye kadar çizim düştü = karelenme), Insert çalışmadı. Düzeltmeler: dilih_onbellek_devral (kurulumda + Oyna'da önbelleği boşsa), pakete_tasi bin'deki bütün kart modları, eklenti_tasi dilih bin\mfg, dilih'e LARP_TRAINER/LARP_PROMPTS ve Rampa xinput1_4.dll verilmez, hazırlık penceresi sürüklenir + geçen süre, port listesi kayar + shader rozeti, RAM penceresi taşmaz. Yiğit'in klasörü elle düzeltildi (scratchpad dilih_kurtar.py). 154 test.
+- **v0.6.36 (09.12 öğle):** DLSS 5 "Kaldır" hep "Erişim engellendi (os error 5)" veriyordu (Yiğit, oyun kapalı): kurucu bin'den çalışınca Windows bin\dxgi.dll'i (OptiScaler) ona yüklüyor, kurucu kendi açtığı dosyayı silemiyor. Elle doğrulandı: bin'den çalıştırınca hata, boş klasörden çalıştırınca 17 dosya temiz silindi (Yiğit'in Gimzzy V4'ünden kaldırıldı). Artık geçici boş klasörden çalışır; kurucu portun bin'ine değil %APPDATA%\Ramparaclar'a saklanır. Rapor > "Portları karşılaştır": port başına açık dünya ortalaması + düşük fps (dünya dilimlerinin en kötü %5'i; larp kare kare süre yazmaz, gerçek %1 low hesaplanamaz), İkisi/Series S/Series X, Son 5/Son oturum; düşük fps yeni oturumlarda ölçülür (oturumlar.tsv 11. sütun). Katalog +4: x3GPS (mods), Custom Radio Station, Open All Interiors, Modmee Character Editor (VISE eklentisi: VISE yoksa "önce VISE'i kur"); zip düzenleri gerçek zip'lerle test edildi, oyunda kurulup denenmedi. Kaynak kod artık her yayında lordon1a/rampa'ya gönderilir + etiketlenir, sürüme kaynak zip'i eklenir (yayinla.ps1 commit edilmemiş değişiklikte durur).
+- **v0.6.35 (09.12):** Series X her portta gerçekten X: Rampa X'te `--console` vermiyordu; resmi larp 1.1.10/1.2.4-amd/1.2.6/1.3.0 ve dilih 1.2.4.2 o zaman F10 menüsünde son seçilen konsolu kullanır (larp-src run.rs `chosen_console`, `larp.exe run --help`: "Without it, the one chosen in the settings menu, else Series X") → oyuncu F10'da S seçtiyse Rampa'daki X etkisizdi. Gimzzy V4, KeyboardFix, dilih 1.2.4.3'te varsayılan zaten X. Artık her zaman `--console series-x|series-s` (dilih başlatıcısı da hep verir). 8 exe'nin yardımında iki değer de var. 155 test. Oyunda X ile denenmedi (bu PC'deki bütün loglar Series S).
+- **v0.6.34 (09.12 öğle):** Modlar: başlık iki temada tek düzen (solda kategoriler, sağda kısa hedef klasör = tıkla aç, oto güncelle, liste/kart); yeni kart ızgarası (Steam kitaplığı mantığı, kendi görünümümüz: 4 sütun, kapak + üstüne gelince açıklama, durum satırı, tek düğme; rampa.ini `mod_kart`, test RAMPA_TEST_MOD_KART=1). Ayarlar 2×2 eşit kart (Görünüm|Arka planda, Dil 3 sütun|Hakkında). Rapor sağ kartı 36 px aşağıda başlıyordu (iç `ust` özelliği sayfanınkini gölgeliyordu) → hizalı, alt kenarlar eşit. Sistem sol kartı sağ sütunla aynı alt kenara. Sade yan menüye Discord düğmesi; Gün batımı Discord hapı yazılı ve parlak.
+  dilih karelenmesi (zeminde 16×16 siyah kare): dilih'in kendi #180 notu, lamba/yumuşak gölge Low üstünde. Bizden de vardı: Rampa'nın Dengeli/Kalite/Ultra hazır ayarları shadow_soft_shadows/rt_local_shadows'u medium+ yazıyordu (Yiğit'in klasik-oncesi yedeğinde soft=medium). Artık dilih'te hazır ayar bunları Low'da, güneşi Medium'da tutar; Grafik'te uyarı + Düzelt (yalnız basınca yazar). Yiğit'in şu anki rt_local_shadows=medium'u F10/dilih başlatıcısında seçilmiş (Custom), oyun açıkken dosyayı geri yazdı.
+  FG gölgelenmesi: Grafik'e "FG: dilated / jittered motion" (LARP_SLFG_DILATED/JITTERED; Gimzzy V3+, dilih, larp 1.2.6 exe'si okur, 1.3.0'da yok → yalnız exe'de iz varsa görünür). Varsayılan: değişken verilmez.
+- **v0.6.33 (09.12 sabah, yayınlandı 10:15):** dilih ön derlemesi artık dilih başlatıcısının PrepareForm'u gibi ayrı pencerede (`ui/hazirlik.slint` HazirlikPencere: aşama, sayı, %, çubuk, kalan, İptal et ve oyna, ✕ = iptal; ~3 sn'de dönen kontrolde görünmez: 1,5 sn sonra ya da list dışı ilk ilerlemede açılır; Rampa'nın ortasında, sürüklenir). Oyna'daki panel yalnız oyun içi ilk derleme için. Test: RAMPA_TEST_HAZIRLIK=1.
+  **v0.6.33 (09.12 sabah):** Yiğit "dilih'te shader beklemesi yapmıyor": sebep klasörün resmi larp exe'siyle ezilmiş olması (precompile yok → Rampa adımı atlıyordu) ve onarımın "oyun kapanınca"ya kalması (08:53 Oyna bozuk exe ile açıldı). Düzeltme: bozuk dilih'te Oyna önce onarır, oyunu açmaz; precompile tanıma dilih'in println metnini de kabul eder. Resmi larp ve Gimzzy exe'lerinde precompile komutu yok (Gimzzy oyun içinde menüde bekletir, LARP_WARM).
+- **v0.6.32 (09.12 gece) — yayınlandı, sha256 doğrulandı:**
+  - **dilih senkronu** (Opus denetimi `DILIH_DESTEK.md` sonrası; her bulgu kodda doğrulandı):
+    - Klasik/optimize/ayar kodu dilih başlatıcısının settings.ini anahtarlarını (`grafik::DILIH_BASLATICI`, 29 anahtar)
+      silmez (`grafik::Taban`); önceden siliyordu, dilih Play'de geri yazıyordu (gidip gelme).
+    - HelixSR kuruluysa `LARP_MFG_UNLOCKER=0` (dilih'in `bin\mfg\winmm.dll`'i ile birlikte yüklenmez).
+    - MFG kartı dilih'in kendi `bin\mfg\winmm.dll`'ini (v1.7.3) "paketin" sayar: ikinci kopya kurdurmaz, silmez.
+    - launcher.ini `priority` (above/high) oyuna uygulanır (`baslat::oncelik_bayragi`); ön derleme Normal'de kalır.
+    - Ekran modu Rampa'da seçilmediyse dilih varsayılanı `LARP_DISPLAY_MODE=borderless` (launcher `window=window` değilse).
+    - `tuslar` DLL: `RAMPA_TUSLAR` yoksa (dilih kendi başlatıcısı) tuş simgesi kancası açılmaz; `precompile`, `nvprofile`,
+      `pads` yardımcı komut.
+    - Genel mod kurulumu paketin aynı adlı dosyasını ezmeden önce `<ad>.rampa-yedek` yapar, kaldırınca geri koyar.
+  - **Ön derleme takılması** (Discord 09.12: "25.985 / 25.985"te bekliyor): stderr her durumda okunur (log açılamazsa
+    boru dolup kilitlenirdi); bekçi 90 sn hiç satır yoksa ya da 180 sn sayı ilerlemezse süreci durdurur ve oyunu açar
+    (larp ~0,5 sn'de bir satır basar; Yiğit'te shader ~70 sn, pipeline 83.799 adet ~25 dk). %100'de "bir dakikadan az
+    kaldı" yerine "son shader'lar bitiyor, sonra pipeline'lar". Kanıtsız: oyuncudaki takılmanın kök sebebi (logu yok).
+  - **Görünüm herkesin önünde:** Gün batımı üst şeridinde "Görünüm" düğmesi (güncelleme hapı varken yalnız simge),
+    Sade yan menüsünde "Görünüm · değiştir". İlk açılışta / güncellemeden sonra bir kez "Rampa'yı nasıl görmek istersin?"
+    penceresi (iki önizleme, `ui/img/onizleme_*.png`), seçim `rampa.ini gorunum_secildi = 1`. Test: `RAMPA_TEST_GORUNUM_SOR=1`.
+    Pencere açıkken Sade Oyna gölgesi kapalı (yazılım çizici karartmanın üstünde beyaz çerçeve bırakıyordu).
+  - **KRİTİK (09.12 02:00, Yiğit'in makinesinde görüldü):** v0.6.31 ve öncesi oto larp güncellemesi dilih'e resmi larp
+    v1.3.0-rc.1 UPDATE'ini açtı (`larp-dilih-v1.2.4.2\bin\larp.exe` 01:46'da resmi exe, BUILD.txt "LarpCity v1.3.0-rc.1").
+    Kök: `indir::surum_sayi("larp-dilih v1.2.4.2")` = 0 → her resmi sürüm "yeni". Düzeltme: dilih yalnız
+    `RicerBoy/DropItLikeItsHot`'tan güncellenir (`gunc_denetle` dilih_l), `larp_guncelle` dilih'te `dilih_paket_indir`'e
+    gider (yeni klasör, ayar/kayıt/mod taşınır), oto resmi güncelleme dilih'te yok; `Paket::dilih_bozuk` (BUILD.txt resmi)
+    → Rampa kendisi onarır (bildirimle). `dilih_hazir_aday` da aynı sürüm ayrıştırma hatasıyla hiç eşleşmiyordu: düzeldi,
+    bozuk klasör hazır sayılmaz. `larp_ata` dilih'i resmi sürüme sabitlemez.
+  - **Streamline kartı** (Discord, Gimzzy son paket): paketin kendi `bin\streamline`'ı (rampa.txt yok) "PAKETLE GELDİ":
+    güncelle/kaldır/aç-kapa yok, oto mod güncellemesi dokunmaz (`ModDurum::paketin`).
+  - **larp v1.3.0-rc.1 uyumu** (Opus denetimi, exe metinleri + mods.rs diff): mod yükleme, alt komutlar, LARP_*, settings.ini
+    anahtarları değişmedi; Rampa'nın modları ve Türkçe yama (bin\mods) çalışır. Yeni: ViceHook .asi'leri kendisi yükler.
+  - **Rapor verisi:** present/fps satırları kaymadan eşlenir (larp önce present basar, ≤1 karede present yok); kayda ve
+    karta yalnız açık dünya donması (çizim ≥1500, bu ve önceki pencerede derleme yok, sondaki <5 fps kapanış penceresi
+    hariç; gerçek logda 3 donma → 0, en uzun 536 ms); menüde kalınan oturumda fps "—"; FG çarpanı logdaki gerçek değer
+    ("so 2x"). dilih başlatıcısıyla oynanan oturumlar Rapor'a girmez (bilinçli, açık).
+  - **Akış bütçesi:** değer MB gösterilir ("3500 MB · 8 GB kart"), seçilen konsolun kendi bütçesinin (S 3977 / X 6236 MB)
+    üstü döngüde yok, eski değer "bu konsolda etkisiz" der; açıklama düzeltildi (yalnız düşürür, düşürmek bulanıklaştırır).
+  - **dilih + XeSS:** XeMFG kartı dilih'te çalışır (dilih'in MFG Unlocker v1.7.3'ü `xemfgStandalone` tanıyor; kart
+    MFGUnlocker.dll + RTXMFG-XeSS libs kurar, Rampa DLL yolunu verir); menü tuşu dilih'te Backspace, AMD'de de çalışır.
+  - **İkinci tur (Opus bağımsız inceleme, hepsi doğrulanıp düzeltildi):** dilih'in kendi MFG kopyası HelixSR kurulumunu
+    engelliyordu ve RTX 20/30'da DLSS 3x+ FG'yi "destekli" gösteriyordu → `mfg::dilih_kopyasi` / `mfg::etkin`
+    (launcher.ini mfg_unlocker=on ise etkin); onarım hazır klasöre geçince "güncelle" hapı temizlenir; bozuk dilih'te
+    yanıltıcı "sabit/oto kapalı" durumu yok; onarım oturumda bir kez (başarısızsa döngü yok), yarım açılan klasör
+    silinir; ön derleme bekçisi öldürmeden 10 sn sonra boru kapanmasa da bitişi kendisi çağırır (Oyna kilitlenmez),
+    eşikler 180 sn sessiz / 300 sn ilerlemesiz; önerilen mod +18 ve FG'yi önermez. Açık (küçük): kapatılan modun
+    `.rampa-yedek`'i geri gelmez. dilih ekran modu yalnız borderless/window (launcher kaynağıyla doğrulandı).
+  - **Bilinen:** Yiğit'in dilih klasörü bozuk; v0.6.32 açılınca onarım başlar. dilih'te `nvprofile` doğrulanamadı (exe
+    ezildi; launcher kaynağı `nvprofile` diyor).
+  - 152 test. Canlı dilih oyunuyla denenmedi (ön derleme 25 dk sürebilir).
+- **v0.6.31 YAYINDA (09.12, Yiğit "Yayınla"):** yukarıdaki iki görünüm + Ayarlar + dilih ön derleme işi + TrueKeys düzeltmesi
+  (Discord: "keeping the game's FidelityFX loader: Erişim engellendi (os error 5)"): kurulumdan önce
+  amd_fidelityfx_loader_xbox(.dll/_original.dll/.pasif) + input_icons_truekeys.gfx salt okunur bayrağı kalkar; yine os error 5
+  ise kilitleyen program adı (Restart Manager) ya da "Program Files/XboxGames'ten taşı, yönetici, antivirüs istisnası".
+  Kanıtsız: oyuncuda sebebin salt okunur olduğu. 147/147 test. sha256 c55a0800…37e8, indirilenle aynı, Latest. Commit yok.
+  Not: yayinla.ps1 `powershell -File ... -Taslak:$false` ile bool hatası verir, `2>&1` ile cargo stderr'i hata sayılır →
+  PowerShell aracında `& araclar\yayinla.ps1 -Taslak:$false` yönlendirmesiz çalıştır.
+- **Yeni Oyna tasarımı (09.12, taslak; yukarıdaki iş bunu kodladı):** Oyna'dan Sistem kontrolü kalkar →
+  yerine "Son haberler" (hero'da "2 öneri · Sistem'de düzelt" hapı); larp paketi simetrik (etiket | değer | aynı genişlikte
+  eylem; "Paket değiştir" üst şeritte zaten var, Önbelleği temizle Önbellek satırına); Son oturum küçük; "Önerilen mod" kutusu;
+  alt sıra üç eşit kutu. Yeni kutu: köşeler 22/6/22/6, üst kenarda pembe→turuncu çizgi, başlık harf aralıksız cümle düzeni,
+  Segoe UI Variable Display (SegUIVar.ttf kurulu; Slint'te adla yüklenip yüklenmediği denenmedi). İkinci tema "larp-dilih
+  mantığı": yan menü + sağda meta değerler (Cascadia Mono), düz gri kartlar, segmentli seçiciler, Oyna sol altta, renk/logo
+  bizim. Taslaklar: scratchpad `mockup\v3_synth.png`, `mockup\v4_sade.png`.
+- **Alt ajan (09.12, Opus 5.5 medium, Yiğit istedi):** larp-dilih tam destek: Rampa'dan dilih açılınca dilih'in shader ön
+  derlemesi (Preparing shaders) HER SEFER çalışsın, atlanmasın; Türkçe yama + modlar dilih düzeninde. Yalnız `src/*.rs` + po;
+  arayüz bende. Rapor `DILIH_DESTEK.md`. BİTTİ (diff'e baktım): her Oyna'da `larp.exe precompile --progress [--if-needed]`
+  (dilih'in kendi adımı), ilerleme Oyna'daki shader panelinde, "İptal et ve oyna" tek çıkış; dilih launcher.ini ortamı,
+  `nvprofile` adı, controls.ini bölümlü yazım, DelusionFix dilih'e kurulmaz. Canlı oyunla denenmedi. Açık: Rampa'nın
+  xinput1_4.dll yükleyicisi precompile sürecine de mod DLL'i yüklüyor (`tuslar\src\worker.rs`), dilih öncelik ayarı.
+
 ## Optimizasyon listesi — tek tek karar (08.12, Yiğit; kodlanmadı, kararlar bitince tek sürüm)
 - **M1 Shader heap (güncel, 08.12 kontrolü):** Rampa kendiliğinden yazmaz (bugün de yazmıyor: yalnız "Ayarla" / "Tek tıkla optimize" tıklanınca). Düğme opsiyonel kalır.
   - Gerçek: resmi larp bu ayarı hiç yapmaz; sürücü 512 MB'ta kalır, larp açılışta "en az 1024" diye uyarır (`larp-src/apps/larp/src/advisor.rs`) ve belgesi 512 MB'ı yükleme sonrası `0x887A0005` çökmesiyle bağlar (README, docs/faq.md). Yani larp'ta "dokunma" = çökmeye açık. Gimzzy ise ilk açılışta sorup 1 GB yapar (`bin\nvidia-profile.ps1`, profil `cnf`).

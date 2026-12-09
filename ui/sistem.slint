@@ -50,28 +50,33 @@ export component SistemSayfa inherits Rectangle {
     callback onbellek-aktar();
     callback eski-temizlik-ac();
     callback discord-rpc-degistir();
+    callback ayarlar-ac();
     callback oto-larp-gunc-degistir();
     callback tema-degistir();
 
+    // Gün batımı: sol 48..596, sağ 640..1240. Sade: iki eşit sütun (yan menünün sağındaki alan)
+    property <length> sol-w: T.sade ? (self.width - 2 * T.kenar - 20px) / 2 : 548px;
+    property <length> sag-x: T.sade ? T.kenar + sol-w + 20px : 640px;
+    property <length> sag-w: T.sade ? self.width - sag-x - T.kenar : 600px;
     // ---------- sol (x: 48..596, sağ kartla 44px temiz boşluk) ----------
     Rectangle {
-        x: 48px; y: 80px; width: 548px; height: 686px;
-        SayfaBaslik {
-            width: 536px; gorun: gorun; baslik-boy: 42px;
+        x: T.kenar; y: T.sade ? 22px : 80px; width: sol-w; height: 686px;
+        sb := SayfaBaslik {
+            width: parent.width - 12px; gorun: gorun; baslik-boy: 42px;
             ust: karar-seviye < 0 ? @tr("SİSTEM") : @tr("BU BİLGİSAYAR OYUNU KALDIRIR MI?");
             baslik: karar-seviye < 0 ? @tr("Tek tıkla hazırla.") : karar-baslik;
             metin: karar-seviye < 0 ? @tr("Rampa bilgisayarına bakar, oyunu yavaşlatan ayarları düzeltir ve donanımına uyan grafik ayarını seçer. Hiçbir oyun dosyasına dokunmaz.") : "";
         }
         // karar: renkli şerit + ayrıntı (hangi ayarla kaç fps, FG, RAM)
-        property <length> karar-alt: karar-seviye < 0 ? 192px : km.y + km.preferred-height + 16px;
+        property <length> karar-alt: karar-seviye < 0 ? (T.sade ? sb.alt + 22px : 192px) : km.y + km.preferred-height + 16px;
         if karar-seviye >= 0: Rectangle {
-            x: 0; y: 76px; width: 4px; height: km.preferred-height; border-radius: 2px;
+            x: 0; y: km.y; width: 4px; height: km.preferred-height; border-radius: 2px;
             background: karar-seviye == 0 ? T.kirmizi : karar-seviye == 1 ? T.amber : T.yesil;
             opacity: gorun ? 1 : 0; animate opacity { duration: 450ms; delay: 150ms; }
         }
         km := Text {
-            x: 16px; y: 76px; width: 520px; visible: karar-seviye >= 0; text: karar-metin; wrap: word-wrap;
-            color: #d6c9ea; font-size: 13px;
+            x: 16px; y: T.sade ? sb.alt + 12px : 76px; width: parent.width - 28px; visible: karar-seviye >= 0; text: karar-metin; wrap: word-wrap;
+            color: T.metin3; font-size: 13px;
             opacity: gorun ? 1 : 0; animate opacity { duration: 450ms; delay: 150ms; }
         }
         BuyukTus {
@@ -81,22 +86,25 @@ export component SistemSayfa inherits Rectangle {
             etkin: !optimize-suruyor && !kontrol-suruyor && larp-port && !oyun-acik;
             tik => { optimize(); }
         }
-        Text { x: 0; y: karar-alt + 68px; width: 524px; wrap: word-wrap; color: T.sonuk; font-size: 11.5px;
+        Text { x: 0; y: karar-alt + 68px; width: parent.width - 24px; wrap: word-wrap; color: T.sonuk; font-size: 11.5px;
             text: larp-port ? @tr("Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Gimzzy ve resmi larp), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür.")
                             : @tr("Tek tık optimize yalnız larp için. Başka bir port seçtin."); }
+        // sol sütunun alt kenarı sağdaki "Güncellemeler ve bakım" kartıyla aynı (09.12 Yiğit: dengesiz)
+        property <length> sol-alt: T.sade ? 734px : 686px;
+        property <length> alt-kart-h: max(130px, sol-alt - karar-alt - 124px);
         // RAM yiyenler
         ram-kart := Kart {
-            x: 0; yer-y: karar-alt + 124px; width: 540px; height: min(266px, 58px + max(1, ram-yiyenler.length) * 32px + 14px);
+            x: 0; yer-y: karar-alt + 124px; width: parent.width - 8px; height: alt-kart-h;
             gorun: gorun && adimlar.length == 0; gecikme: 250ms;
             visible: adimlar.length == 0;
-            baslik: @tr("ARKA PLANDA RAM YİYENLER");
+            baslik: @tr("Arka planda RAM yiyenler");
             rozet: ram-ozet; rozet-renk: T.soluk;
             if ram-yiyenler.length == 0: Text { x: 20px; y: 60px; text: @tr("Oyunla yarışan büyük bir program yok."); color: T.soluk; font-size: 13px; }
             for b[i] in ram-yiyenler: Rectangle {
-                visible: i < 6;
+                visible: 56px + (i + 1) * 32px <= ram-kart.height - 10px;
                 x: 20px; y: 56px + i * 32px; width: parent.width - 40px; height: 30px;
-                Text { x: 0; width: 220px; text: b.ad; color: #e6dcf5; font-size: 13px; vertical-alignment: center; overflow: elide; }
-                Text { x: 230px; width: 120px; text: b.deger; color: T.amber; font-size: 13px; vertical-alignment: center; }
+                Text { x: 0; width: min(220px, parent.width - 230px); text: b.ad; color: T.metin2; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                Text { x: min(230px, parent.width - 220px); width: 110px; text: b.deger; color: T.amber; font-size: 13px; vertical-alignment: center; }
                 if ram-eylem[i] != "": Tus { x: parent.width - self.width; y: 3px; height: 24px; metin: @tr("Kapat"); dolu: true; renk: T.amber;
                     tik => { ram-kapat(ram-eylem[i]); } }
                 if ram-eylem[i] == "": Text { x: parent.width - self.width; text: @tr("kendin kapat"); color: T.sonuk; font-size: 11.5px; vertical-alignment: center; }
@@ -105,14 +113,14 @@ export component SistemSayfa inherits Rectangle {
                 x: ram-kart.rozet-x - 32px; y: 12px; width: 24px; height: 22px; mouse-cursor: pointer;
                 clicked => { ram-yenile(); }
                 Path { width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24; commands: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
-                    stroke: parent.has-hover ? white : #8d80a6; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
+                    stroke: parent.has-hover ? white : T.sonuk; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
             }
         }
         // yapılanlar (optimize adımları kartı)
         if adimlar.length > 0: Kart {
-            x: 0; yer-y: karar-alt + 124px; width: 540px; height: min(266px, 58px + adimlar.length * 32px + 14px);
+            x: 0; yer-y: karar-alt + 124px; width: parent.width - 8px; height: alt-kart-h;
             gorun: gorun; gecikme: 0ms;
-            baslik: @tr("OPTİMİZASYON SONUCU");
+            baslik: @tr("Optimizasyon sonucu");
             nokta: T.yesil;
             Tus { x: parent.width - self.width - 14px; y: 10px; height: 24px; metin: @tr("Tamam"); tik => { adimlar-kapat(); } }
             Flickable {
@@ -130,23 +138,23 @@ export component SistemSayfa inherits Rectangle {
 
     // ---------- sağ üst: donanım (70..256) ----------
     Kart {
-        x: 640px; yer-y: 70px; width: 600px; height: 186px;
+        x: sag-x; yer-y: T.sade ? 58px : 70px; width: sag-w; height: 186px;
         gorun: gorun; gecikme: 100ms;
-        baslik: @tr("DONANIM");
+        baslik: @tr("Donanım");
         for b[i] in donanim: Rectangle {
             visible: i < 4;
             x: 20px; y: 54px + i * 30px; width: parent.width - 40px; height: 28px;
             Text { x: 0; width: 140px; text: b.ad; color: T.sonuk; font-size: 12.5px; vertical-alignment: center; }
-            Text { x: 144px; width: parent.width - 144px; text: b.deger; color: #e6dcf5; font-size: 12.5px; horizontal-alignment: right;
+            Text { x: 144px; width: parent.width - 144px; text: b.deger; color: T.metin2; font-size: 12.5px; horizontal-alignment: right;
                 vertical-alignment: center; overflow: elide; }
         }
     }
 
     // ---------- sağ orta: kalkış kontrolü — tam 6 satır sığar, fazlası kayar (268..530) ----------
     kk := Kart {
-        x: 640px; yer-y: 268px; width: 600px; height: 262px;
+        x: sag-x; yer-y: T.sade ? 256px : 268px; width: sag-w; height: 262px;
         gorun: gorun; gecikme: 200ms;
-        baslik: @tr("KALKIŞ KONTROLÜ");
+        baslik: @tr("Kalkış kontrolü");
         nokta: kontrol-suruyor ? T.soluk : kontrol-renk == 0 ? T.yesil : kontrol-renk == 1 ? T.amber : T.kirmizi;
         rozet: kontrol-suruyor ? @tr("bakıyorum…") : @tr("{} tamam", kontrol-ozet);
         rozet-renk: kontrol-suruyor ? T.soluk : kontrol-renk == 0 ? T.yesil : kontrol-renk == 1 ? T.amber : T.kirmizi;
@@ -173,15 +181,15 @@ export component SistemSayfa inherits Rectangle {
             x: kk.rozet-x - 32px; y: 12px; width: 24px; height: 22px; mouse-cursor: pointer;
             clicked => { yenile(); }
             Path { width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24; commands: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
-                stroke: parent.has-hover ? white : #8d80a6; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
+                stroke: parent.has-hover ? white : T.sonuk; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
         }
     }
 
     // ---------- sağ alt: güncellemeler + bakım (540..766) ----------
     gk := Kart {
-        x: 640px; yer-y: 540px; width: 600px; height: 226px;
+        x: sag-x; yer-y: T.sade ? 530px : 540px; width: sag-w; height: 226px;
         gorun: gorun; gecikme: 300ms;
-        baslik: @tr("GÜNCELLEMELER VE BAKIM");
+        baslik: @tr("Güncellemeler ve bakım");
         rozet: gunc-durum; rozet-renk: T.soluk;
         for g[i] in [{ ad: "Rampa", mevcut: rampa-surum, yeni: rampa-yeni }, { ad: "larp", mevcut: larp-surum, yeni: larp-yeni }]: Rectangle {
             x: 20px; y: 52px + i * 34px; width: parent.width - 40px; height: 32px;
@@ -217,40 +225,26 @@ export component SistemSayfa inherits Rectangle {
                 height: 32px;
                 metin: eski-sayi > 0 ? @tr("Eski ({} · {})", eski-sayi, eski-boyut) : @tr("Eski temizle");
                 simge: "M5 7 L19 7 M9 7 L9 5 L15 5 L15 7 M7 7 L8 20 L16 20 L17 7";
-                renk: eski-sayi > 0 ? T.amber : #b9a9d4;
+                renk: eski-sayi > 0 ? T.amber : T.soluk;
                 dolu: eski-sayi > 0;
                 tik => { eski-temizlik-ac(); }
             }
+            // Discord, oto larp güncelleme ve tema Ayarlar sayfasına taşındı
             Tus {
                 height: 32px;
-                metin: discord-rpc ? @tr("Discord: Açık") : @tr("Discord: Kapalı");
-                simge: "M6 9 C8 7 16 7 18 9 L19 16 C17 18 14 18 13 16 L11 16 C10 18 7 18 5 16 Z M9.5 13 A1 1 0 1 0 9.5 13.01 M14.5 13 A1 1 0 1 0 14.5 13.01";
-                renk: discord-rpc ? #8ea1e1 : #8d80a6;
-                dolu: discord-rpc;
-                tik => { discord-rpc-degistir(); }
-            }
-            Tus {
-                height: 32px;
-                metin: oto-larp-gunc ? @tr("Oto larp: Açık") : @tr("Oto larp: Kapalı");
-                simge: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
-                renk: oto-larp-gunc ? T.yesil : T.amber;
-                dolu: oto-larp-gunc;
-                tik => { oto-larp-gunc-degistir(); }
+                metin: @tr("Ayarlar");
+                simge: "M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 Z M10.5 3 L13.5 3 L14 5.5 L16.2 6.7 L18.5 5.8 L20 8.4 L18.2 10 L18.2 14 L20 15.6 L18.5 18.2 L16.2 17.3 L14 18.5 L13.5 21 L10.5 21 L10 18.5 L7.8 17.3 L5.5 18.2 L4 15.6 L5.8 14 L5.8 10 L4 8.4 L5.5 5.8 L7.8 6.7 L10 5.5 Z";
+                renk: #c9a6ff;
+                tik => { ayarlar-ac(); }
             }
         }
         if !gunc-suruyor: Text { x: 20px; y: 180px; width: parent.width - 40px; color: T.sonuk; font-size: 11px; wrap: word-wrap;
             text: @tr("Önbellek aktar: eski larp, Gimzzy ya da Vertex klasöründeki derlenmiş shader'ları taşır. Rampa imzalı güncellenir."); }
-        if tema-etiket != "": Tus {
-            x: gk.rozet-x - 32px - self.width - 10px; y: 11px; height: 24px;
-            metin: tema-etiket;
-            renk: #c9a6ff;
-            tik => { tema-degistir(); }
-        }
         TouchArea {
             x: gk.rozet-x - 32px; y: 12px; width: 24px; height: 22px; mouse-cursor: pointer;
             clicked => { gunc-denetle(); }
             Path { width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24; commands: "M20 12 A8 8 0 1 1 17 5.5 M20 4 L20 9 L15 9";
-                stroke: parent.has-hover ? white : #8d80a6; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
+                stroke: parent.has-hover ? white : T.sonuk; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
         }
     }
 }

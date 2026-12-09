@@ -1,0 +1,14 @@
+[package]
+name = "dil_makro"
+version = "0.1.0"
+edition = "2021"
+description = "Rampa t!(\"türkçe\", \"english\", ..) makrosu: dil/<kod>/LC_MESSAGES/rampa.po çevirilerini derlemede gömer"
+
+[lib]
+proc-macro = true
+path = "lib.rs"
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

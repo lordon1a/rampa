@@ -2,11 +2,13 @@
 //! Rampa: larp için Türkçe başlatıcı. Oyun ya da larp dosyası içermez.
 
 #[macro_use]
+extern crate dil_makro; // t!("türkçe", "english", ..)
 mod dil;
 mod ayar;
 mod bakim;
 mod baslat;
 mod bul;
+mod dilih;
 mod discord_rpc;
 mod gecmis;
 mod grafik;
@@ -19,6 +21,7 @@ mod larp;
 mod larp_indir;
 mod mfg;
 mod modlar;
+mod pencere;
 mod rapor;
 mod secenek;
 mod sistem;
@@ -206,12 +209,78 @@ struct Durum {
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
     oto_rampa: bool,
     oto_larp: bool,
+    /// bozuk dilih onarımı bu oturumda bir kez kendiliğinden denendi (başarısızsa her denetimde yeniden açılmasın)
+    dilih_onarim_denendi: bool,
     tus_bekliyor: bool,
     son_denetim: Instant,
+    /// larp-dilih: Oyna'dan önce süren shader ön derlemesi (bitince ya da iptal edilince oyun açılır)
+    on_derleme: Option<dilih::OnDerleme>,
 }
 
 thread_local! {
     static DURUM: RefCell<Option<Rc<RefCell<Durum>>>> = const { RefCell::new(None) };
+}
+
+thread_local! {
+    /// larp-dilih ön derlemesinin ayrı penceresi (dilih başlatıcısının "Preparing shaders" penceresi gibi)
+    static HAZIRLIK: RefCell<Option<HazirlikPencere>> = const { RefCell::new(None) };
+    /// hazırlığın başlangıcı: pencerede geçen süre (ilerleme durgun görünse de çalıştığı anlaşılsın)
+    static HAZIRLIK_BAS: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Hazırlık penceresini kurar (henüz göstermez): Rampa'nın görünümü ve dili, ortasına konum.
+fn hazirlik_penceresi_kur(ui: &AppWindow) {
+    let Ok(w) = HazirlikPencere::new() else { return };
+    w.global::<T>().set_sade(ui.global::<T>().get_sade());
+    w.set_ingilizce(ui.get_ingilizce());
+    w.on_iptal(|| {
+        let kol = durum().borrow().on_derleme.clone();
+        if let Some(k) = kol {
+            k.iptal_et();
+        }
+        HAZIRLIK.with(|h| {
+            if let Some(w) = h.borrow().as_ref() {
+                w.set_durduruluyor(true);
+            }
+        });
+    });
+    let zw = w.as_weak();
+    w.on_surukle(move || {
+        if let Some(w) = zw.upgrade() {
+            use slint::winit_030::WinitWindowAccessor;
+            w.window().with_winit_window(|ww| {
+                let _ = ww.drag_window();
+            });
+        }
+    });
+    // Rampa penceresinin ortasına
+    let ana_konum = ui.window().position();
+    let ana_boyut = ui.window().size();
+    let olcek = ui.window().scale_factor();
+    let (gw, gy) = ((560.0 * olcek) as i32, (300.0 * olcek) as i32);
+    w.window().set_position(slint::PhysicalPosition::new(
+        ana_konum.x + (ana_boyut.width as i32 - gw) / 2,
+        ana_konum.y + (ana_boyut.height as i32 - gy) / 2,
+    ));
+    HAZIRLIK.with(|h| *h.borrow_mut() = Some(w));
+    HAZIRLIK_BAS.with(|b| b.set(Some(Instant::now())));
+}
+
+fn hazirlik_goster() {
+    HAZIRLIK.with(|h| {
+        if let Some(w) = h.borrow().as_ref() {
+            if !w.window().is_visible() {
+                let _ = w.show();
+            }
+        }
+    });
+}
+
+fn hazirlik_kapat() {
+    let w = HAZIRLIK.with(|h| h.borrow_mut().take());
+    if let Some(w) = w {
+        let _ = w.hide();
+    }
 }
 
 /// Olay döngüsündeki (ana iş parçacığı) durum. İş parçacıklarından gelen sonuçlar
@@ -250,7 +319,7 @@ fn mfg_kurulu(d: &Durum) -> bool {
     d.ayar.port == Port::Larp
         && d.paket.as_ref().map_or(false, |p| {
             let bin = p.dir.join("bin");
-            mfg::durum(&bin).kurulu && mfg::streamline_var(&bin)
+            mfg::etkin(&bin) && mfg::streamline_var(&bin)
         })
 }
 
@@ -317,7 +386,7 @@ fn helix_yaz(ui: &AppWindow, d: &Durum) {
     let bin = p.dir.join("bin");
     let h = helix::durum(&bin);
     // 0 kurulu değil, 1 kurulu, 2 başka bir dxgi.dll var, 3 MFG Unlocker kurulu (ikisi birden olmaz)
-    ui.set_helix_durum(if h.kurulu { 1 } else if h.yabanci_dxgi { 2 } else if mfg::durum(&bin).kurulu { 3 } else { 0 });
+    ui.set_helix_durum(if h.kurulu { 1 } else if h.yabanci_dxgi { 2 } else if mfg::durum(&bin).kurulu && !mfg::dilih_kopyasi(&bin) { 3 } else { 0 });
     ui.set_helix_surum(h.surum.into());
     let f = p.ayar_dosyasi();
     let hazir = matches!(grafik::deger(&f, "frame_generation").as_str(), "2x" | "3x" | "4x" | "5x" | "6x")
@@ -356,7 +425,24 @@ fn mod_simge(id: &str) -> &'static str {
         "truekeys" => "M3 7 L21 7 L21 17 L3 17 Z M7 11 L7.01 11 M11 11 L11.01 11 M15 11 L15.01 11 M18 11 L18.01 11 M8 14 L16 14",
         // XeSS MFG Unlocker & eziogg paketi: çoklu kare katmanları
         "xemfg" | "eziogg_xemfg" => "M4 8 L14 8 L14 18 L4 18 Z M8 5 L18 5 L18 15 M12 2 L22 2 L22 12",
+        // x3GPS: rota iğnesi
+        "x3gps" => "M12 21 C12 21 5 14 5 9 A7 7 0 0 1 19 9 C19 14 12 21 12 21 Z M12 6.5 A2.5 2.5 0 1 0 12.01 6.5",
+        // Custom Radio: radyo dalgası
+        "custom_radio" => "M4 10 L20 10 L20 20 L4 20 Z M8 10 L17 4 M8 15 L8.01 15 M13 14 L17 14 M13 17 L17 17",
+        // Open All Interiors: kapı
+        "open_interiors" => "M5 21 L5 3 L15 3 L15 21 M3 21 L21 21 M15 6 L19 8 L19 21 M12 12 L12.01 12",
+        // Modmee: karakter silueti
+        "modmee" => "M12 3 A3.5 3.5 0 1 0 12.01 3 M5 21 C5 15 8 13 12 13 C16 13 19 15 19 21",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
+    }
+}
+
+/// Modlar sayfasındaki hedef: paket klasörü + mods klasörü ("larp-dilih-v1.2.4.3\mods"); tam yol rozete sığmıyordu.
+fn hedef_kisa(mods: &std::path::Path) -> String {
+    let ad = |p: &std::path::Path| p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    match mods.parent() {
+        Some(u) if !ad(u).is_empty() => format!(r"{}\{}", ad(u), ad(mods)),
+        _ => ad(mods),
     }
 }
 
@@ -366,7 +452,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_mod_hedef_etiket(
         hedef
             .as_ref()
-            .map(|h| format!("{} · {}", h.port_ad, kisalt(&h.mods_dir)))
+            .map(|h| hedef_kisa(&h.mods_dir))
             .unwrap_or_default()
             .into(),
     );
@@ -375,6 +461,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
     let mut liste: Vec<ToplulukMod> = Vec::new();
     let mut kurulu_toplam = 0i32;
     let mut gunc_toplam = 0i32;
+    let mut oneri: Option<ToplulukMod> = None;
 
     for t in modlar::KATALOG {
         let md = hedef
@@ -389,7 +476,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             .get(t.id)
             .map(|s| s.tag_name.clone())
             .unwrap_or_default();
-        let guncelleme = md.kurulu && !son.is_empty() && indir::yeni_mi(&son, &md.surum);
+        let guncelleme = md.kurulu && !md.paketin && !son.is_empty() && indir::yeni_mi(&son, &md.surum);
         if guncelleme && !d.mod_suruyor.contains_key(t.id) {
             gunc_toplam += 1;
         }
@@ -409,10 +496,6 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             4 => false,
             _ => true,
         };
-        if !gorun {
-            continue;
-        }
-
         let tus = if t.id == "kerosene" {
             match hedef.as_ref().map(|h| h.port_ad.as_str()) {
                 Some("Darner") => "F6",
@@ -423,7 +506,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             t.tus
         };
 
-        liste.push(ToplulukMod {
+        let tm = ToplulukMod {
             id: t.id.into(),
             kapak_no: match t.id {
                 "kerosene" => 0,
@@ -435,6 +518,10 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "worldsmith" => 8,
                 "truekeys" => 9,
                 "xemfg" | "eziogg_xemfg" => 10,
+                "x3gps" => 11,
+                "custom_radio" => 12,
+                "open_interiors" => 13,
+                "modmee" => 14,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -445,7 +532,11 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             renk: mod_renk(t.renk_hex),
             simge: mod_simge(t.id).into(),
             aciklama: if ing { t.aciklama_en } else { t.aciklama_tr }.into(),
-            uyari: if ing { t.uyari_en } else { t.uyari_tr }.into(),
+            uyari: if md.paketin {
+                t!("Bu paket bunu kendisi getiriyor: Rampa güncellemez, kaldırmaz, kapatmaz. Paket güncellenince o da güncellenir.",
+                   "This package ships it itself: Rampa does not update, remove or disable it. It updates with the package.")
+            } else if ing { t.uyari_en.into() } else { t.uyari_tr.into() }.into(),
+            paketin: md.paketin,
             kurulu: md.kurulu,
             pasif: md.pasif,
             ayar_var: md.ayar_dosyasi.is_some(),
@@ -458,7 +549,20 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             mesaj_hata,
             cakisma: md.cakisma.into(),
             yeni: d.yeni.contains(&format!("mod.{}", t.id)),
-        });
+        };
+        // Oyna sayfasındaki "Önerilen mod": önce yeni gelen, sonra kurulu olmayan ilk mod. Ölçekleme/FG (3, karta
+        // göre seçilir, birbiriyle çakışır), +18 (4) ve çakışan önerilmez
+        let aday = !tm.kurulu && t.kategori != 3 && t.kategori != 4 && tm.cakisma.is_empty();
+        if aday && (oneri.is_none() || (tm.yeni && !oneri.as_ref().is_some_and(|o: &ToplulukMod| o.yeni))) {
+            oneri = Some(tm.clone());
+        }
+        if gorun {
+            liste.push(tm);
+        }
+    }
+    ui.set_oneri_var(oneri.is_some());
+    if let Some(o) = oneri {
+        ui.set_oneri_mod(o);
     }
 
     if d.mod_filtre == 4 && d.ayar.yetiskin {
@@ -557,6 +661,7 @@ fn yetiskin_kartlar(d: &Durum) -> Vec<ToplulukMod> {
                 mesaj_hata,
                 cakisma: cakisma.into(),
                 yeni: false,
+                paketin: false,
             }
         })
         .collect()
@@ -1047,21 +1152,30 @@ fn oturum_yaz(ui: &AppWindow, d: &mut Durum) {
     if !o.var {
         return;
     }
-    // açık dünyaya girildiyse onun fps'i; menüde kalındıysa tüm oturumunki
-    ui.set_o_fps(if o.dunya_fps > 0.0 { o.dunya_fps } else { o.ort_fps });
-    ui.set_o_donma(o.donma as i32);
-    ui.set_o_cizim(o.cizim as i32);
-    ui.set_o_sure(t!("{} dk", "{} min", o.dakika).into());
+    // yalnız açık dünya (menü 60 fps'i, yükleme ekranı ve shader hazırlığı sayılmaz, 09.12 Yiğit). Dünyaya hiç
+    // girilmediyse fps "—" (0) ve süre yanında not
+    ui.set_o_fps(o.dunya_fps);
+    ui.set_o_donma(o.dunya_donma as i32);
+    ui.set_o_cizim(if o.dunya_fps > 0.0 { o.dunya_cizim } else { o.cizim } as i32);
+    ui.set_o_sure(if o.dunya_fps > 0.0 {
+        t!("{} dk", "{} min", o.dunya_dk.max(1))
+    } else {
+        t!("{} dk · açık dünyaya girilmedi", "{} min · didn't reach the open world", o.dakika)
+    }.into());
     // en fazla 60 pencere göster (son 5 dk)
     let k: Vec<f32> = o.kareler.iter().rev().take(60).rev().copied().collect();
     ui.set_o_kareler(model(k));
-    let oneri = if o.derleme_donma > 0 && o.derleme_donma * 2 >= o.donma {
-        t!("{} donmanın {}'i shader hazırlanırken oldu: ilk saatlerde normal, oynadıkça azalır.", "{} of {} freezes happened while shaders were prepared: normal early on, fades as you play.",
-           o.derleme_donma, o.donma)
-    } else if o.donma > 0 {
-        t!("En uzun donma {:.1} sn, son donma {}. dakikada. Nedeni Rapor sayfasında.", "Longest freeze {:.1} s, last one at minute {}. The cause is on the Report page.",
-           o.en_uzun_ms / 1000.0, o.donma_dk.unwrap_or(0))
-    } else if o.cizim > 6000 {
+    // kartta açık dünya donması gösterilir; shader hazırlığı donmaları ayrıca söylenir
+    let oneri = if o.dunya_fps <= 0.0 {
+        t!("Açık dünyaya girilmedi: fps yalnız dünyada ölçülür (menü ve yükleme ekranı sayılmaz).",
+           "The open world wasn't reached: fps is measured only in the world (menus and loading screens don't count).")
+    } else if o.dunya_donma > 0 {
+        t!("Açık dünyada en uzun donma {:.1} sn. Nedeni Rapor sayfasında.", "Longest open-world freeze {:.1} s. The cause is on the Report page.",
+           o.dunya_en_uzun_ms / 1000.0)
+    } else if o.derleme_donma > 0 {
+        t!("Dünyada donma yok; {} donma shader hazırlığındaydı, oynadıkça azalır.",
+           "No open-world freezes; {} came from shader prep, fades as you play.", o.derleme_donma)
+    } else if o.dunya_cizim > 6000 {
         t!("Donma yok. Kare başına çizim yüksek: işlemci sınırda, arka plandaki programları kapat.", "No freezes. Draws per frame are high: the CPU is at its limit, close background apps.")
     } else {
         t!("Donma yok, oturum temiz.", "No freezes, clean session.")
@@ -1476,7 +1590,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let sinir = kare_siniri(d);
     let simdi = onayar_simdi(d);
     let oneri = oneri(d);
-    let klasik = simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), p.gimzzy_v4()));
+    let klasik = simdi.is_none() && d.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), grafik::Taban::of(p)));
     ui.set_onayar(simdi.map_or(-1, |i| i as i32));
     ui.set_grafik_klasik(klasik);
     let kt = tahmin::klasik_hesapla(&h, d.ayar.series_x, sinir, &d.gecmis);
@@ -1542,9 +1656,13 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let vram_satir = GrafikSatir {
         anahtar: "rampa_vram".into(),
         ad: t!("Akış bütçesi (stream_budget)", "Stream budget (stream_budget)").into(),
-        aciklama: t!("Doku/gömlek shader bellek sınırı (options.ini). Yol veya kıyafet bulanıksa 3800 MB, kart dolup takılıyorsa VRAM boyutunu seç.",
-                     "Memory cap for textures and clothing shaders (options.ini). Pick 3800 MB if roads/clothes stay blurry, or your GPU VRAM if stuttering.").into(),
-        deger: baslat::vram_adi(&sec.akis_butcesi).into(),
+        aciklama: t!("Doku/model akışına ayrılan bellek (MB), yalnız düşürür. Kart belleği dolup takılıyorsa düşür; doku biraz bulanıklaşır.",
+                     "Texture streaming memory (MB); it only lowers it. Lower it if your VRAM fills up.").into(),
+        deger: if baslat::butce_etkisiz(&sec.akis_butcesi, d.ayar.series_x) {
+            t!("{} · bu konsolda etkisiz", "{} · no effect on this console", baslat::vram_adi(&sec.akis_butcesi))
+        } else {
+            baslat::vram_adi(&sec.akis_butcesi)
+        }.into(),
         farkli: sec.akis_butcesi != "default",
         baslik: false,
     };
@@ -1598,7 +1716,13 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
         tum.extend(satirlar.iter().filter(|s| s.grup as usize == gi).map(satir));
     }
     ui.set_grafik_tum(model(tum));
-    let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(d), dlss_fg_destekli(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
+    let mut sorun = grafik::tutarlilik_fg(&dosya, kart_turu(d), dlss_fg_destekli(d)).into_iter().map(|s| s.metin).collect::<Vec<_>>().join(" ");
+    if p.dilih() {
+        if let Some((u, _)) = grafik::dilih_golge(&dosya) {
+            if !sorun.is_empty() { sorun.push(' '); }
+            sorun.push_str(&u);
+        }
+    }
     ui.set_grafik_sorun(sorun.into());
     let res_str = d.ayar.ek.get("ek_cozunurluk").map(|s| s.as_str()).unwrap_or("default");
     let mut vram_uy = grafik::vram_uyari(&dosya, d.ayar.series_x, res_str, &sec.isin, vram(d)).unwrap_or_default();
@@ -1691,6 +1815,12 @@ fn rapor_yaz(ui: &AppWindow, d: &Durum) {
         })
         .collect();
     ui.set_oturumlar(model(satirlar));
+    // port karşılaştırması (Rapor > Portları karşılaştır)
+    let konsol = match ui.get_kars_konsol() { 1 => Some(false), 2 => Some(true), _ => None };
+    let portlar = gecmis::karsilastir(&d.gecmis, konsol, ui.get_kars_son().max(1) as usize);
+    let en = portlar.iter().map(|p| p.ort).fold(0.0f32, f32::max);
+    ui.set_rapor_port_olcek(((en / 10.0).ceil() * 10.0).max(30.0));
+    ui.set_rapor_portlar(model(portlar.into_iter().map(|p| PortSatir { ad: p.larp.into(), ort: p.ort, dusuk: p.dusuk, oturum: p.oturum as i32 }).collect()));
     if olcum.is_empty() {
         ui.set_rapor_ozet("".into());
     } else {
@@ -1823,7 +1953,8 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
          t!("Tuşlar sayfasında fare hassasiyeti (oyunda [ ve ] ile de), fareyi ters çevirme ve 1:1 fare kamerası var. 1:1 açıkken fare kamerayı doğrudan çevirir; kapalıysa analog çubuk gibi davranır.",
             "The Controls page has mouse sensitivity (also [ and ] in game), invert and the 1:1 mouse camera. With 1:1 on the mouse turns the camera directly; off, it behaves like an analog stick."),
          0, t!("hassasiyet {:.2}", "sensitivity {:.2}", d.tus.hassasiyet), t!("Tuşlar'a git", "Go to Controls"), "sayfa:3");
-    // 6. Türkçe
+    // 6. Türkçe (yalnız Türkçe arayüzde: yabancı oyuncu için Türkçe yama sorusu gürültü)
+    if !dil::en() {
     let y = p.map(|p| yama::durum(&p.dir.join("bin")));
     let (yd, yb) = match y.as_ref() {
         Some(y) if y.kurulu && matches!(y.calisma, yama::Calisma::Calisti) => (0, t!("çalışıyor", "working")),
@@ -1836,6 +1967,7 @@ fn yardim_yaz(ui: &AppWindow, d: &Durum) {
          t!("Türkçe sayfasından yamayı tek tuşla kur. Oyunu bir kez açınca yamanın çalışıp çalışmadığı orada yazar. \"Oyun sürümü uymuyor\" diyorsa yama senin oyun sürümün için değildir; yamanın sayfasında yeni sürümü bekle.",
             "Install the patch with one button on the Turkish page. After you start the game once, it shows whether the patch worked. If it says \"game version mismatch\", the patch isn't made for your game version; wait for a new patch release."),
          yd, yb, t!("Türkçe'ye git", "Go to Turkish"), "sayfa:4");
+    }
     // 7. açılmıyor / çöküyor
     let eksik = eksik_adim(d);
     let heap_yok = b.nvidia && b.heap == Some(false);
@@ -1918,6 +2050,7 @@ fn kontrol_baslat(ui: &AppWindow) {
             let uyari = maddeler.iter().find(|m| m.durum == 1);
             let hal = if hata { 2 } else if uyari.is_some() { 1 } else { 0 };
             ui.set_kontrol_ozet(format!("{tamam}/{}", maddeler.len()).into());
+            ui.set_oneri_sayi((maddeler.len() - tamam) as i32);
             ui.set_kontrol_renk(hal);
             ui.set_hal(hal);
             let vram = s.vram.map(|b| b as f32 / 1_073_741_824.0);
@@ -1989,7 +2122,7 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     dd.paket = Paket::ac(dir);
     // Eski resmi larp sürümüne geçildiğinde otomatik güncelleme onu hemen geri ezmesin: otomatik sabitle.
     if let Some(y) = dd.paket.as_ref() {
-        if !y.gimzzy_tabani() && !y.sas_cnf() {
+        if !y.gimzzy_tabani() && !y.sas_cnf() && !y.dilih() {
             let y_sv = y.surum();
             let amd = larp_indir::amd_mi(&y.dir).unwrap_or(false);
             let en_yeniden_eski = dd
@@ -1999,7 +2132,7 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
                 .is_some_and(|(son, _)| indir::yeni_mi(&son, &y_sv));
             let eskisinden_eski = eski
                 .as_ref()
-                .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf())
+                .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf() && !e.dilih())
                 .is_some_and(|e| indir::yeni_mi(&e.surum(), &y_sv));
             if en_yeniden_eski || eskisinden_eski {
                 dd.ayar.larp_sabit = Some(y_sv);
@@ -2104,10 +2237,15 @@ fn paket_ara(ui: &AppWindow, her_zaman: bool) {
                         yer: kisalt(&a.yol).into(),
                         zip: a.zip,
                         secili: simdiki.as_ref() == Some(&a.yol),
+                        // shader durumu rozeti: 0 bilinmiyor (zip), 1 yok (ilk açılış uzun), 2 hazır
+                        shader: match ob.iter().find(|(y, _)| *y == a.yol).map_or(0, |x| x.1) {
+                            0 if a.zip => 0,
+                            b if b < 50 << 20 => 1,
+                            _ => 2,
+                        },
                         onbellek: match ob.iter().find(|(y, _)| *y == a.yol).map_or(0, |x| x.1) {
-                            0 if a.zip => String::new(),
-                            b if b < 50 << 20 => t!("shader yok · ilk açılışta derler", "no shaders · compiles on first start"),
-                            b => t!("{:.1} GB shader hazır", "{:.1} GB of shaders ready", b as f64 / (1u64 << 30) as f64),
+                            b if b >= 50 << 20 => format!("{:.1} GB", b as f64 / (1u64 << 30) as f64),
+                            _ => String::new(),
                         }.into(),
                     }).collect()));
                     dr.borrow_mut().adaylar = v;
@@ -2227,6 +2365,11 @@ fn on_kontrol(ui: &AppWindow) -> bool {
 
 fn oyna(ui: &AppWindow) {
     let d = durum();
+    if d.borrow().on_derleme.is_some() {
+        ui.set_bildirim(t!("Shader'lar hazırlanıyor; bitince oyun kendiliğinden açılır.",
+                           "Shaders are being prepared; the game starts by itself when this is done.").into());
+        return;
+    }
     let port = d.borrow().ayar.port;
     if port == Port::Ozel {
         if d.borrow().ayar.ozel_exe.is_none() {
@@ -2263,6 +2406,19 @@ fn oyunu_baslat(ui: &AppWindow) {
         baslat::ozel(&exe, &dd.ayar.ozel_arg, &dd.ayar)
     } else {
         let Some(p_dir) = dd.paket.as_ref().map(|p| p.dir.clone()) else { return };
+        // resmi larp güncellemesiyle ezilmiş dilih (bin\larp.exe resmi exe: shader hazırlığı yok, dilih değil) bu hâliyle
+        // açılmaz: önce onarılır (yeni klasöre temiz dilih, ayar/kayıt/mod taşınır), sonra Oyna (09.12 Yiğit: "yapmıyor")
+        if dd.paket.as_ref().is_some_and(|p| p.dilih_bozuk()) {
+            dd.dilih_onarim_denendi = true;
+            dd.oto_larp = false;
+            drop(dd);
+            ui.set_bildirim(t!(
+                "Bu larp-dilih klasörüne resmi larp yazılmış (Rampa'nın eski hatası): oyun bu hâliyle dilih değil, shader hazırlığı da yok. Önce larp-dilih temiz kuruluyor; bitince Oyna'ya bas.",
+                "An official larp was written into this larp-dilih folder (an old Rampa bug): as it is, it isn't dilih and has no shader prep. Reinstalling larp-dilih first; press Play when it's done."
+            ).into());
+            dilih_paket_indir(ui);
+            return;
+        }
         // Rampa'nın klavye/fare düzeni: controls.ini yoksa, bekleyen tuş değişikliği varsa ya da
         // Gimzzy stok bindings.ini'de Sağ ok (DpadRight) eksikse yazılır
         if !p_dir.join("controls.ini").exists() || dd.tus_bekliyor || tus::gimzzy_eksik_baglar_var(&p_dir) {
@@ -2341,15 +2497,158 @@ fn oyunu_baslat(ui: &AppWindow) {
         if let Err(e) = kayit::yedekle(&kayit_dir(p), "oyna") {
             ui.set_bildirim(e.into());
         }
+        // larp-dilih: kendi Play'i gibi önce shader ön derlemesi (oyun kapalıyken, her çekirdekte); oyun o bitince açılır.
+        // Atlanmaz (Yiğit): settings.ini prepare_shaders = off olsa da çalışır; tek çıkış oyuncunun iptali.
+        if p.dilih() && dilih::on_derleme_var(&p.larp_exe()) {
+            drop(dd);
+            dilih_hazirla(ui);
+            return;
+        }
         baslat::larp(p, &dd.ayar)
     };
+    baslangic_sonucu(ui, &mut dd, baslangic);
+}
+
+/// larp-dilih ön derlemesini başlatır; ilerleme Oyna'daki shader kartına (derleme-*), bitince `dilih_hazirlik_bitti`.
+fn dilih_hazirla(ui: &AppWindow) {
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    if dd.on_derleme.is_some() || dd.oyun_bizde {
+        return;
+    }
+    let Some(p) = dd.paket.as_ref() else { return };
+    if !p.cache_dir().join("pipelines").is_dir() {
+        // en yeni, pipeline listesi olan başka bir dilih klasörü
+        let kaynak = dd
+            .adaylar
+            .iter()
+            .filter(|a| !a.zip && !bakim::ayni_yol(&a.yol, &p.dir))
+            .filter_map(|a| Paket::ac(&a.yol).map(|k| (a.zaman, k)))
+            .filter(|(_, k)| k.dilih() && k.cache_dir().join("pipelines").is_dir())
+            .max_by_key(|(z, _)| *z);
+        if let Some((_, k)) = kaynak {
+            if larp::dilih_onbellek_devral(&k, p) > 0 {
+                ui.set_bildirim(t!("Önceki larp-dilih klasörünün shader önbelleği bu sürüme taşındı ({}).",
+                                   "The shader cache of the earlier larp-dilih folder moved to this version ({}).", kisalt(&k.dir)).into());
+            }
+        }
+    }
+    let (z1, z2) = (ui.as_weak(), ui.as_weak());
+    let sonuc = dilih::on_derleme_baslat(
+        p,
+        &dd.ayar,
+        move |i| ana(&z1, move |ui| dilih_ilerleme(&ui, &i)),
+        move |kod, iptal, takildi| ana(&z2, move |ui| dilih_hazirlik_bitti(&ui, kod, iptal, takildi)),
+    );
+    match sonuc {
+        Ok(kol) => {
+            dd.on_derleme = Some(kol);
+            ui.set_shader_hazirlaniyor(true);
+            ui.set_derleme_oran(-1.0);
+            // dilih gibi ayrı pencere: bir şey değişmediyse (~3 sn) hiç görünmez; aksi hâlde 1,5 sn sonra ya da ilk
+            // gerçek ilerlemede (list dışı aşama) açılır
+            hazirlik_penceresi_kur(ui);
+            HAZIRLIK.with(|h| {
+                if let Some(w) = h.borrow().as_ref() {
+                    w.set_asama(t!("Neyin değiştiğine bakılıyor", "Checking what changed").into());
+                }
+            });
+            slint::Timer::single_shot(Duration::from_millis(1500), || {
+                if durum().borrow().on_derleme.is_some() {
+                    hazirlik_goster();
+                }
+            });
+            ui.set_bildirim(t!("Shader'lar kontrol ediliyor: oyun kapalıyken, tüm çekirdeklerde. Oyun bu bitince açılır.",
+                               "Checking the shaders: with the game closed, on every core. The game starts when this is done.").into());
+        }
+        Err(e) => {
+            // dilih de böyle yapar: ön derleme başlamazsa oyun yine açılır (eksikleri oyun kendisi yapar)
+            drop(dd);
+            dilih_oyunu_ac(ui, Some(t!("{e} Oyun yine de açılıyor; eksik shader'ları kendisi yapar.",
+                                         "{e} Starting the game anyway; it makes the missing shaders itself.")));
+        }
+    }
+}
+
+/// `progress` satırı geldi: Oyna'daki shader kartı (dilih'in "Preparing shaders" penceresindeki bilgiler).
+fn dilih_ilerleme(ui: &AppWindow, i: &dilih::Ilerleme) {
+    if durum().borrow().on_derleme.is_none() {
+        return;
+    }
+    // "list": neyin değiştiğine bakıyor (çoğu zaman ~3 sn); dilih de penceresini bu aşamada açmaz
+    if i.asama == "list" {
+        return;
+    }
+    let oran = if i.toplam > 0 { (i.yapilan as f32 / i.toplam as f32).clamp(0.0, 1.0) } else { 0.0 };
+    ui.set_derleme_oran(oran);
+    ui.set_derleme_sayi(format!("{} / {}", binlik(i.yapilan), binlik(i.toplam)).into());
+    ui.set_derleme_ilk(false);
+    ui.set_derleme_nabiz(!ui.get_derleme_nabiz());
+    ui.set_derleme_alt(
+        [dilih::asama_adi(&i.asama), dilih::kalan_metni(i), t!("oyun bu bitince açılır", "the game starts when this is done")]
+            .join("  ·  ")
+            .into(),
+    );
+    HAZIRLIK.with(|h| {
+        if let Some(w) = h.borrow().as_ref() {
+            w.set_oran(if i.toplam > 0 { oran } else { -1.0 });
+            w.set_asama(dilih::asama_adi(&i.asama).into());
+            w.set_sayi(format!("{} / {}", binlik(i.yapilan), binlik(i.toplam)).into());
+            let gecen = HAZIRLIK_BAS.with(|b| b.get()).map_or(0, |b| b.elapsed().as_secs());
+            w.set_kalan(t!("{}  ·  geçen {}:{:02}", "{}  ·  {}:{:02} elapsed", dilih::kalan_metni(i), gecen / 60, gecen % 60).into());
+            w.set_nabiz(!w.get_nabiz());
+        }
+    });
+    hazirlik_goster();
+}
+
+/// Ön derleme bitti ya da oyuncu iptal etti: dilih'teki gibi her durumda oyun açılır.
+fn dilih_hazirlik_bitti(ui: &AppWindow, kod: Option<i32>, iptal: bool, takildi: bool) {
+    durum().borrow_mut().on_derleme = None;
+    hazirlik_kapat();
+    ui.set_shader_hazirlaniyor(false);
+    ui.set_derleme_oran(-1.0);
+    let not = if iptal {
+        t!("Shader hazırlığı iptal edildi: oyun eksik kalanları kendisi yapar (biraz takılabilir). Sonraki Oyna kaldığı yerden sürer.",
+           "Preparing shaders was cancelled: the game makes what is missing itself (some stutter). The next Play goes on where this stopped.")
+    } else if takildi {
+        t!("Shader hazırlığı ilerlemiyordu (takıldı), durdurdum: oyun eksik kalanları kendisi yapar (ilk dakikalar biraz takılabilir). Sonraki Oyna kaldığı yerden sürer.",
+           "Preparing shaders had stopped moving (stuck), so Rampa stopped it: the game makes what is missing itself (the first minutes may stutter). The next Play goes on where this stopped.")
+    } else if kod == Some(0) {
+        t!("Shader'lar hazır.", "Shaders are ready.")
+    } else {
+        let k = kod.map_or("?".to_string(), |k| k.to_string());
+        t!("Shader hazırlığı {} koduyla bitti: oyun eksik kalanları kendisi yapar (biraz takılabilir). Nedeni logs\\precompile.log'da.",
+           "Preparing shaders ended with code {}: the game makes what is missing itself (some stutter). logs\\precompile.log says why.", k)
+    };
+    dilih_oyunu_ac(ui, Some(not));
+}
+
+/// Ön derlemeden sonra oyunu açar (hazırlıkların hepsi `oyunu_baslat`ta yapıldı).
+fn dilih_oyunu_ac(ui: &AppWindow, not: Option<String>) {
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    if dd.oyun_bizde {
+        return;
+    }
+    let Some(p) = dd.paket.as_ref() else { return };
+    let baslangic = baslat::larp(p, &dd.ayar);
+    let tamam = baslangic.is_ok();
+    baslangic_sonucu(ui, &mut dd, baslangic);
+    if let (Some(n), true) = (not, tamam) {
+        ui.set_bildirim(format!("{n} {}", ui.get_bildirim()).into());
+    }
+}
+
+/// `baslat::larp` / `baslat::ozel`'in sonucu: oyun açıldıysa oturumu kurar, açılmadıysa nedenini gösterir.
+fn baslangic_sonucu(ui: &AppWindow, dd: &mut Durum, baslangic: Result<baslat::Oyun, String>) {
     match baslangic {
         Ok(oyun) => {
             dd.oyun_bizde = true;
             dd.oyun_onayar = onayar_simdi(&dd)
                 .map(|i| grafik::ONAYAR[i].ad.to_string())
                 .unwrap_or_else(|| {
-                    if dd.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), p.gimzzy_v4())) {
+                    if dd.paket.as_ref().map_or(false, |p| grafik::klasik_mi(&p.ayar_dosyasi(), grafik::Taban::of(p))) {
                         "Klasik".into()
                     } else {
                         "Özel".into()
@@ -2618,7 +2917,7 @@ fn klasik_uygula(ui: &AppWindow) {
             let _ = baslat::secenek_yaz(&p.dir, k, v);
         }
     }
-    match grafik::klasik_yaz(&p.ayar_dosyasi(), p.gimzzy_v4()) {
+    match grafik::klasik_yaz(&p.ayar_dosyasi(), grafik::Taban::of(&p)) {
         Ok(()) => {
             let m = t!("Klasik seçildi: tüm grafik ve başlatma ayarları paketin kutudan çıktığı haline döndü. Önceki ayarların settings.ini.klasik-oncesi'nde.",
                        "Classic selected: all graphics and launch settings reset to the package's out-of-the-box defaults. Your old settings are in settings.ini.klasik-oncesi.");
@@ -2672,7 +2971,8 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
         v[((i + yon).rem_euclid(v.len() as i32)) as usize].clone()
     };
     if anahtar == "rampa_vram" {
-        let v: Vec<String> = baslat::VRAM_SINIR.iter().map(|(_, b)| b.to_string()).collect();
+        // yalnız seçilen konsolda etkisi olanlar (oyunun kendi bütçesinin altı)
+        let v: Vec<String> = baslat::vram_secenekleri(dd.ayar.series_x).iter().map(|b| b.to_string()).collect();
         let yeni = dondur(&v, &baslat::secenekler(&p.dir).akis_butcesi);
         let _ = baslat::secenek_yaz(&p.dir, "stream_budget", &yeni);
         let kart = vram(&dd);
@@ -2681,7 +2981,7 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
                 t!(" Dikkat: kartın {:.0} GB, bu sınır kartından büyük.", " Note: your card has {:.0} GB, this limit is bigger than your card.", kart),
             _ => String::new(),
         };
-        ui.set_grafik_mesaj(t!("Kart belleği sınırı: {}. Oyunu bir sonraki açışında geçerli.{}", "Graphics memory limit: {}. Applies the next time you start the game.{}",
+        ui.set_grafik_mesaj(t!("Akış bütçesi: {}. Oyunu bir sonraki açışında geçerli.{}", "Stream budget: {}. Applies the next time you start the game.{}",
                                baslat::vram_adi(&yeni), ek).into());
         ui.set_grafik_mesaj_hata(!ek.is_empty());
         grafik_yaz(ui, &dd);
@@ -2756,7 +3056,11 @@ fn grafik_duzelt(ui: &AppWindow) {
     let Some(p) = &dd.paket else { return };
     let dosya = p.ayar_dosyasi();
     let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
-    let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
+    let mut duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
+    // dilih gölge blokları (#180): yalnız oyuncu Düzelt'e basınca
+    if p.dilih() {
+        duz.extend(grafik::dilih_golge(&dosya).map(|(_, d)| d).unwrap_or_default());
+    }
     if duz.is_empty() {
         ui.set_grafik_mesaj(t!("Ayarlar zaten birbiriyle uyumlu.", "Settings already work together.").into());
         ui.set_grafik_mesaj_hata(false);
@@ -2937,7 +3241,7 @@ fn optimize(ui: &AppWindow) {
             if baslat::secenekler(&dir).akis_butcesi == "default" {
                 let mb = baslat::vram_oneri(b.vram_gb);
                 let _ = baslat::secenek_yaz(&dir, "stream_budget", mb);
-                adim.push((0, t!("Kart belleği az: kart belleği sınırı {} yapıldı", "Low graphics memory: memory limit set to {}", baslat::vram_adi(mb))));
+                adim.push((0, t!("Kart belleği az: akış bütçesi {} yapıldı", "Low graphics memory: stream budget set to {}", baslat::vram_adi(mb))));
             } else {
                 adim.push((3, t!("Akış bütçesi zaten ayarlı", "Stream budget already set")));
             }
@@ -2948,7 +3252,7 @@ fn optimize(ui: &AppWindow) {
             // 4) grafik: Klasik (oyunun kendi ayarları) temel ayar, en kararlısı (07.12, Yiğit) + çakışan ayar düzeltme
             if let Some(p) = &dd.paket {
                 let dosya = p.ayar_dosyasi();
-                if grafik::klasik_yaz(&dosya, p.gimzzy_v4()).is_ok() {
+                if grafik::klasik_yaz(&dosya, grafik::Taban::of(p)).is_ok() {
                     let sorun = grafik::tutarlilik_fg(&dosya, kart_turu(&dd), dlss_fg_destekli(&dd));
                     let duz: Vec<_> = sorun.iter().flat_map(|s| s.duzeltme.clone()).collect();
                     if !duz.is_empty() {
@@ -2991,6 +3295,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
     }
     ui.set_gunc_durum(t!("bakıyorum…", "checking…").into());
     let sas_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.sas_cnf());
+    let dilih_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.dilih());
     let z = ui.as_weak();
     std::thread::spawn(move || {
         if taze {
@@ -2998,6 +3303,9 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         }
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
+        // larp-dilih kendi deposundan güncellenir; resmi larp'ın sürümü dilih'e asla önerilmez (09.12: v0.6.31 resmi
+        // v1.3.0-rc.1 UPDATE'ini dilih klasörüne açtı, 1.3.0 > 1.2.4.2 sanıldı)
+        let dilih_l = if dilih_kurulu { indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME").ok() } else { None };
         let sas_l = if sas_kurulu {
             indir::surumler(larp_indir::SAS_REPO, "RAMPA_SAS_BESLEME").ok()
         } else {
@@ -3024,6 +3332,8 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             let mevcut = dd.paket.as_ref().map(|p| p.surum()).unwrap_or_default();
             let gimzzy = dd.paket.as_ref().map_or(false, |p| p.gimzzy()) || mevcut.starts_with("Gimzzy");
             let sas = dd.paket.as_ref().map_or(false, |p| p.sas_cnf()) || mevcut.starts_with("SAS-CNF");
+            let dilih = dd.paket.as_ref().map_or(false, |p| p.dilih()) || mevcut.starts_with("larp-dilih");
+            let dilih_bozuk = dd.paket.as_ref().map_or(false, |p| p.dilih_bozuk());
             match l {
                 Ok(v) => {
                     let paket_amd = dd.paket.as_ref().and_then(|p| larp_indir::amd_mi(&p.dir));
@@ -3031,7 +3341,14 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                     let amd = paket_amd.unwrap_or(false) || gpu_amd;
                     // AMD ekran kartında yanlışlıkla NVIDIA larp kuruluysa doğrudan larp-amd'ye geçiş önerilir
                     let yanlis_tur = gpu_amd && paket_amd == Some(false);
-                    let yeni = if sas {
+                    let yeni = if dilih {
+                        // dilih: yalnız dilih deposu; resmi larp güncellemesiyle bozulmuşsa aynı sürüm de "onar" için önerilir
+                        dilih_l
+                            .as_ref()
+                            .and_then(|dv| larp_indir::dilih_sec(dv))
+                            .map(|(t, _)| t)
+                            .filter(|t| dilih_bozuk || indir::yeni_mi(t, mevcut.trim_start_matches("larp-dilih").trim()))
+                    } else if sas {
                         sas_l
                             .as_ref()
                             .and_then(|sv| larp_indir::sas_sec(sv))
@@ -3047,7 +3364,8 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 Err(e) => hata = e,
             }
             // eski sürüm elle seçildiyse ya da oto güncelleme kapalıysa: yenisi var ama kendiliğinden kurulmaz
-            if hata.is_empty() && !ui.get_larp_yeni().is_empty() {
+            // bozuk dilih sabit/kapalı olsa da kendiliğinden onarılır: "sabit"/"kapalı" yazma
+            if hata.is_empty() && !ui.get_larp_yeni().is_empty() && !dilih_bozuk {
                 if larp_sabit_mi(&dd) {
                     hata = t!("larp {} sabit", "larp pinned to {}",
                               dd.ayar.larp_sabit.clone().unwrap_or_default());
@@ -3066,8 +3384,17 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
             if rampa_var && !ui.get_rampa_hazir() {
                 dd.oto_rampa = true;
-            } else if !rampa_var && !sas && !gimzzy && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
+            } else if !rampa_var && !sas && !gimzzy && !dilih && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
                 dd.oto_larp = true;
+            } else if !rampa_var && dilih_bozuk && !ui.get_larp_yeni().is_empty() && !dd.dilih_onarim_denendi {
+                // Rampa'nın kendi hatasıyla bozulan dilih kendiliğinden onarılır (yeni klasör, ayarlar taşınır);
+                // oturumda bir kez: başarısızsa "güncelle" hapı kalır, oyuncu elle dener
+                dd.dilih_onarim_denendi = true;
+                dd.oto_larp = true;
+                ui.set_bildirim(t!(
+                    "Bu larp-dilih klasörüne yanlışlıkla resmi larp güncellemesi yazılmış (Rampa'nın hatası, özür). larp-dilih yeni klasöre temiz kuruluyor; ayarların, kayıtların ve modların taşınacak.",
+                    "An official larp update was wrongly written into this larp-dilih folder (Rampa's bug, sorry). Reinstalling larp-dilih into a clean folder; your settings, saves and mods move over."
+                ).into());
             }
             drop(dd);
             match std::env::var("RAMPA_TEST_GUNCELLE").as_deref() {
@@ -3181,7 +3508,10 @@ fn oto_guncelle(ui: &AppWindow) {
     }
     d.borrow_mut().oto_larp = false;
     if !ui.get_larp_yeni().is_empty() {
-        ui.set_bildirim(t!("Yeni larp {} çıktı, kendiliğinden kuruluyor…", "New larp {} is out, installing it…", ui.get_larp_yeni()).into());
+        // bozuk dilih onarımında açıklama gunc_denetle'de yazıldı
+        if !d.borrow().paket.as_ref().is_some_and(|p| p.dilih_bozuk()) {
+            ui.set_bildirim(t!("Yeni larp {} çıktı, kendiliğinden kuruluyor…", "New larp {} is out, installing it…", ui.get_larp_yeni()).into());
+        }
         larp_guncelle(ui);
     }
 }
@@ -3224,6 +3554,12 @@ fn larp_guncelle(ui: &AppWindow) {
     if dd.paket.as_ref().is_some_and(|p| p.sas_cnf()) {
         drop(dd);
         sas_paket_indir(ui);
+        return;
+    }
+    // larp-dilih: kendi deposundan yeni klasöre kurulur (ayarlar, kayıtlar, modlar taşınır); resmi paket asla açılmaz
+    if dd.paket.as_ref().is_some_and(|p| p.dilih()) {
+        drop(dd);
+        dilih_paket_indir(ui);
         return;
     }
     let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
@@ -3374,6 +3710,10 @@ fn dilih_paket_indir(ui: &AppWindow) {
             }
             let r = larp_indir::dilih_ac(&zip, &hedef, &tag);
             let _ = std::fs::remove_file(&zip);
+            if r.is_err() {
+                // yarım açılmış klasör kalmasın (yoksa her denemede yeni bir -N klasörü birikir)
+                let _ = std::fs::remove_dir_all(&hedef);
+            }
             r?;
             Ok((hedef, tag, None))
         })();
@@ -3384,6 +3724,8 @@ fn dilih_paket_indir(ui: &AppWindow) {
             match sonuc {
                 Ok((dir, tag, Some(hazir_aday))) => {
                     ui.set_kurulum(0);
+                    // bilgisayardaki hazır klasöre geçildi: "güncelle" hapı kalmasın
+                    ui.set_larp_yeni("".into());
                     if durum().borrow().paket.as_ref().map(|p| p.dir.clone()) == Some(dir) && !hazir_aday.zip {
                         ui.set_bildirim(t!("larp-dilih {tag} zaten kurulu ve seçili.", "larp-dilih {tag} is already installed and selected.").into());
                     } else {
@@ -3400,6 +3742,10 @@ fn dilih_paket_indir(ui: &AppWindow) {
                     if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
                         let _ = larp::ayar_tasi(&ed, np);
                         let _ = larp::eklenti_tasi(&ed, np, true);
+                        // önceki dilih'in shader/pipeline önbelleği: yeni sürüm sıfırdan hazırlamasın
+                        if ed.dilih() {
+                            let _ = larp::dilih_onbellek_devral(&ed, np);
+                        }
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
@@ -4179,6 +4525,46 @@ fn onay_evet(ui: &AppWindow) {
 
 // ---------------------------------------------------------------- başlangıç
 
+/// Arayüz dilini değiştirir (None: Windows dili), seçimi rampa.ini'ye yazar ve Rust'tan gelen tüm metinleri
+/// yeni dilde yeniden doldurur.
+fn dil_degistir(ui: &AppWindow, secim: Option<dil::Dil>) {
+    let yeni = secim.unwrap_or_else(dil::sistem_dili);
+    let d = durum();
+    let mut dd = d.borrow_mut();
+    let ayni = dd.ayar.dil == secim && dil::aktif() == yeni;
+    dd.ayar.dil = secim;
+    dd.ayar.yaz();
+    if ayni {
+        return;
+    }
+    dil::ayarla(yeni);
+    ui.set_ingilizce(yeni != dil::Dil::Tr);
+    // Türkçe sekmesi yalnız Türkçe arayüzde var: o sayfadayken dil değişirse Oyna'ya dön
+    if yeni != dil::Dil::Tr && ui.get_sayfa() == 4 {
+        ui.set_sayfa(0);
+    }
+    // Rust'tan gelen metinleri yeni dilde yeniden yaz
+    dd.derleme_tepe = 0;
+    dd.derleme_bildirildi = false;
+    dd.son_oturum = (usize::MAX, 0);
+    paket_yaz(ui, &dd);
+    oturum_yaz(ui, &mut dd);
+    yama_yenile(ui, &dd);
+    tus_yaz(ui, &dd);
+    rapor_yaz(ui, &dd);
+    modlar_yaz(ui, &dd);
+    yardim_yaz(ui, &dd);
+    ui.set_tema_etiket(tema_etiket(&dd.ayar).into());
+    ayarlar_yaz(ui, &dd.ayar);
+    drop(dd);
+    ui.set_bildirim("".into());
+    ui.set_grafik_mesaj("".into());
+    ui.set_tus_mesaj("".into());
+    ui.set_adimlar(model(vec![]));
+    kontrol_baslat(ui);
+    ram_yaz(ui);
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     // Çalıştırdığımız programlar (nvidia-smi, larp nv-profile, powercfg) bozuksa Windows'un modal hata
     // pencereleri açılmasın: SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
@@ -4191,21 +4577,71 @@ fn main() -> Result<(), slint::PlatformError> {
         // SAFETY: süreç genelinde bir bayrak; alt süreçler bunu miras alır
         unsafe { SetErrorMode(0x0001 | 0x0002 | 0x8000) };
     }
+    // beklenmedik kapanma (panik) iz bırakmıyordu (09.12 Yiğit: "kendi kendine kapandı?"): nedeni, yeri ve yığın
+    // %LOCALAPPDATA%\Rampa\cokme.log'a yazılır (son ~200 KB tutulur)
+    let onceki = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |bilgi| {
+        if let Some(d) = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Rampa")) {
+            let _ = std::fs::create_dir_all(&d);
+            let yol = d.join("cokme.log");
+            if std::fs::metadata(&yol).is_ok_and(|m| m.len() > 200_000) {
+                let _ = std::fs::rename(&yol, d.join("cokme.eski.log"));
+            }
+            let zaman = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |z| z.as_secs());
+            let is = std::thread::current().name().unwrap_or("?").to_string();
+            let metin = format!("=== {} · Rampa {} · iş parçacığı {is}
+{bilgi}
+{}
+
+", gecmis::tarih(zaman), env!("CARGO_PKG_VERSION"),
+                                std::backtrace::Backtrace::force_capture());
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&yol) {
+                let _ = f.write_all(metin.as_bytes());
+            }
+        }
+        onceki(bilgi);
+    }));
     guncelle::eskiyi_temizle();
     let mut ayar = Ayar::oku();
     let (yeni, yeni_yaz) = yenilik::kur(&mut ayar);
     if yeni_yaz {
         ayar.yaz();
     }
-    // dil: RAMPA_TEST_DIL (ekran görüntüsü) > rampa.ini > sistem dili
-    let ingilizce = match std::env::var("RAMPA_TEST_DIL").as_deref() {
-        Ok("en") => true,
-        Ok("tr") => false,
-        _ => ayar.ingilizce.unwrap_or_else(dil::sistem_ingilizce_mi),
-    };
+    // dil: RAMPA_TEST_DIL (ekran görüntüsü, herhangi bir kod) > rampa.ini > Windows dili
+    let arayuz_dili = std::env::var("RAMPA_TEST_DIL")
+        .ok()
+        .and_then(|k| dil::Dil::kodtan(&k))
+        .or(ayar.dil)
+        .unwrap_or_else(dil::sistem_dili);
+    // %125-150 ölçekli dizüstünde pencere ekrandan taşmasın: ölçek pencere kurulmadan önce belirlenir
+    let ekran_alani = pencere::hazirla(ayar.olcek);
+    // ekran görüntüsü: dilih hazırlık penceresi tek başına, örnek değerlerle (RAMPA_TEST_HAZIRLIK=1)
+    if std::env::var_os("RAMPA_TEST_HAZIRLIK").is_some() {
+        let w = HazirlikPencere::new()?;
+        // çeviri seçimi pencere (platform) kurulduktan sonra
+        dil::ayarla(arayuz_dili);
+        let g = std::env::var("RAMPA_TEST_GORUNUM").unwrap_or_else(|_| ayar.gorunum.clone());
+        w.global::<T>().set_sade(g == "sade");
+        w.set_ingilizce(arayuz_dili != dil::Dil::Tr);
+        let i = dilih::Ilerleme { asama: "pipelines".into(), yapilan: 31_480, toplam: 83_799, kalan_sn: 16 * 60 };
+        w.set_oran(i.yapilan as f32 / i.toplam as f32);
+        w.set_asama(dilih::asama_adi(&i.asama).into());
+        w.set_sayi(format!("{} / {}", binlik(i.yapilan), binlik(i.toplam)).into());
+        w.set_kalan(dilih::kalan_metni(&i).into());
+        w.set_nabiz(true);
+        return w.run();
+    }
     let ui = AppWindow::new()?;
-    dil::ayarla(ingilizce);
-    ui.set_ingilizce(ingilizce);
+    if let Some(alan) = ekran_alani {
+        pencere::ortala(ui.window(), alan);
+    }
+    dil::ayarla(arayuz_dili);
+    ui.set_ingilizce(arayuz_dili != dil::Dil::Tr);
+    ayarlar_yaz(&ui, &ayar);
+    // görünüm bir kez sorulur: yeni kurulumda ve bu özellikten önceki sürümden güncelleyende (09.12, Yiğit).
+    // Ekran testi (RAMPA_TEST_GORUNUM / RAMPA_TEST_SAYFA) sormaz.
+    ui.set_gorunum_sor(std::env::var_os("RAMPA_TEST_GORUNUM_SOR").is_some() || (!ayar.gorunum_secildi && std::env::var_os("RAMPA_TEST_GORUNUM").is_none() && std::env::var_os("RAMPA_TEST_SAYFA").is_none()));
     ui.set_yilbasi(yenilik::yilbasi(&ayar));
     ui.set_tema_etiket(tema_etiket(&ayar).into());
     ui.set_yeni_modlar(yenilik::sekme_yeni(&ayar, "modlar"));
@@ -4259,6 +4695,8 @@ fn main() -> Result<(), slint::PlatformError> {
         eski_kurulumlar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
+        dilih_onarim_denendi: false,
+        on_derleme: None,
         tus_bekliyor: false,
         son_denetim: Instant::now(),
     }));
@@ -4280,6 +4718,13 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_discord_rpc(rpc_bas);
     ui.set_oto_larp_gunc(oto_larp_bas);
     ui.set_oto_mod_gunc(oto_mod_bas);
+    ui.set_mod_kart(d.borrow().ayar.mod_kart || std::env::var("RAMPA_TEST_MOD_KART").is_ok_and(|v| v == "1"));
+    if let Some(k) = std::env::var("RAMPA_TEST_MOD_KAYDIR").ok().and_then(|v| v.parse::<i32>().ok()) {
+        ui.set_mod_test_kaydir(k);
+    }
+    if std::env::var("RAMPA_TEST_RAPOR").is_ok_and(|v| v == "1") {
+        ui.set_rapor_sol(1);
+    }
     ui.set_oyun_acik(acik_bas);
     discord_rpc::guncelle(acik_bas, rpc_bas);
     ui.set_altyazi(t!("Sistemi kontrol ediyorum…", "Checking your system…").into());
@@ -4303,6 +4748,15 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---------- Oyna ve kurulum
     bagla!(on_oyna, |ui| { oyna(&ui); });
+    // larp-dilih "Cancel and play": yalnız oyuncu açıkça basınca (arayüz bağlanmadıkça hiç çağrılmaz). Süreç
+    // durdurulur, `dilih_hazirlik_bitti` oyunu açar; sonraki Oyna kaldığı yerden sürer.
+    bagla!(on_shader_hazirlik_iptal, |ui| {
+        let kol = durum().borrow().on_derleme.clone();
+        if let Some(k) = kol {
+            k.iptal_et();
+            ui.set_bildirim(t!("Shader hazırlığı durduruluyor; oyun birazdan açılır.", "Stopping the shader preparation; the game starts in a moment.").into());
+        }
+    });
     bagla!(on_kurulum_sec, |ui| {
         let d = durum();
         let adim = ui.get_kurulum();
@@ -4494,6 +4948,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = &ui;
         let d = durum();
         let dd = d.borrow();
+        if ne.as_str() == "ayar" {
+            // rampa.ini'nin klasörü (%APPDATA%\Rampa); paket seçilmemiş olsa da açılır
+            if let Some(v) = ayar::veri_dir() {
+                let _ = std::fs::create_dir_all(&v);
+                let _ = Command::new("explorer").arg(v).spawn();
+            }
+            return;
+        }
         let Some(p) = &dd.paket else { return };
         let yol = match ne.as_str() {
             "oyun" => p.oyun_dir(),
@@ -4592,6 +5054,7 @@ fn main() -> Result<(), slint::PlatformError> {
             2 => grafik_yaz(&ui, &dd),
             3 => tus_yaz(&ui, &dd),
             5 => rapor_yaz(&ui, &dd),
+            8 => ayarlar_yaz(&ui, &dd.ayar),
             6 => {
                 mfg_yaz(&ui, &dd);
                 helix_yaz(&ui, &dd);
@@ -4639,7 +5102,7 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_grafik_mesaj(t!("Oyun açıkken ayar kodu uygulanmaz.", "Close the game before applying a settings code.").into());
             return;
         }
-        let Some((dosya, gimzzy_v4)) = dd.paket.as_ref().map(|p| (p.ayar_dosyasi(), p.gimzzy_v4())) else { return };
+        let Some((dosya, taban)) = dd.paket.as_ref().map(|p| (p.ayar_dosyasi(), grafik::Taban::of(p))) else { return };
         let ham = match bakim::panodan_oku() {
             Ok(m) => m,
             Err(e) => {
@@ -4648,7 +5111,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
         };
-        match grafik::ayar_kodu_uygula(&ham, &dosya, &mut dd.ayar, gimzzy_v4) {
+        match grafik::ayar_kodu_uygula(&ham, &dosya, &mut dd.ayar, taban) {
             Ok(n) => {
                 dd.ayar.yaz();
                 ui.set_series_x(dd.ayar.series_x);
@@ -4995,6 +5458,19 @@ fn main() -> Result<(), slint::PlatformError> {
             topluluk_mod_kur(&ui, id);
         }
     });
+    bagla!(on_kars_degisti, |ui| {
+        let d = durum();
+        rapor_yaz(&ui, &d.borrow());
+    });
+    bagla!(on_mod_kart_sec, |ui, v| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        if dd.ayar.mod_kart != v {
+            dd.ayar.mod_kart = v;
+            dd.ayar.yaz();
+        }
+        ui.set_mod_kart(v);
+    });
     bagla!(on_oto_mod_gunc_degistir, |ui| {
         let d = durum();
         let yeni = {
@@ -5069,7 +5545,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let bas = Instant::now();
         saat.start(slint::TimerMode::Repeated, Duration::from_millis(42), move || {
             if let Some(ui) = z.upgrade() {
-                if ui.get_odakta() && !ui.get_oyun_acik() {
+                if ui.get_odakta() && !ui.get_oyun_acik() && ui.get_hareket() {
                     // 28600 = 2600 (zemin) ile 2200 (halka) döngülerinin ekoku: sarmada atlama olmaz
                     ui.set_saat_ms((bas.elapsed().as_millis() % 28_600) as f32);
                 }
@@ -5103,6 +5579,11 @@ fn main() -> Result<(), slint::PlatformError> {
         zamanlayici.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
             let Some(ui) = z.upgrade() else { return };
             let d = durum();
+            // larp-dilih ön derlemesi sürüyor: larp.exe açık görünür ama oyun değil. Oyun açık sayılmaz, eski
+            // play.log'dan shader kartı yazılmaz, larp güncellemesi de beklemez (dosyalar kullanımda)
+            if d.borrow().on_derleme.is_some() {
+                return;
+            }
             let (bizde, rpc_etkin) = {
                 let dd = d.borrow();
                 (dd.oyun_bizde, dd.ayar.discord_rpc)
@@ -5155,34 +5636,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
     bagla!(on_dil_sec, |ui, en| {
-        if dil::en() == en {
-            return;
-        }
-        dil::ayarla(en);
-        ui.set_ingilizce(en);
-        let d = durum();
-        let mut dd = d.borrow_mut();
-        dd.ayar.ingilizce = Some(en);
-        dd.ayar.yaz();
-        // Rust'tan gelen metinleri yeni dilde yeniden yaz
-        dd.derleme_tepe = 0;
-    dd.derleme_bildirildi = false;
-    dd.son_oturum = (usize::MAX, 0);
-        paket_yaz(&ui, &dd);
-        oturum_yaz(&ui, &mut dd);
-        yama_yenile(&ui, &dd);
-        tus_yaz(&ui, &dd);
-        rapor_yaz(&ui, &dd);
-        modlar_yaz(&ui, &dd);
-        yardim_yaz(&ui, &dd);
-        ui.set_tema_etiket(tema_etiket(&dd.ayar).into());
-        drop(dd);
-        ui.set_bildirim("".into());
-        ui.set_grafik_mesaj("".into());
-        ui.set_tus_mesaj("".into());
-        ui.set_adimlar(model(vec![]));
-        kontrol_baslat(&ui);
-        ram_yaz(&ui);
+        dil_degistir(&ui, Some(if en { dil::Dil::En } else { dil::Dil::Tr }));
     });
     bagla!(on_discord_rpc_degistir, |ui| {
         let d = durum();
@@ -5227,6 +5681,67 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         ui.set_yilbasi(yilbasi);
         ui.set_tema_etiket(etiket.into());
+        ui.set_tema_ad(tema_ad(&d.borrow().ayar).into());
+    });
+    bagla!(on_gorunum_degistir, |ui| {
+        let d = durum();
+        {
+            let mut dd = d.borrow_mut();
+            dd.ayar.gorunum = if dd.ayar.gorunum == "sade" { "gunbatimi".into() } else { "sade".into() };
+            dd.ayar.gorunum_secildi = true;
+            dd.ayar.yaz();
+        }
+        gorunum_uygula(&ui, &d.borrow().ayar);
+    });
+    bagla!(on_gorunum_sec, |ui, g| {
+        let d = durum();
+        {
+            let mut dd = d.borrow_mut();
+            dd.ayar.gorunum = if g.as_str() == "sade" { "sade".into() } else { "gunbatimi".into() };
+            dd.ayar.gorunum_secildi = true;
+            dd.ayar.yaz();
+        }
+        ui.set_gorunum_sor(false);
+        ayarlar_yaz(&ui, &d.borrow().ayar);
+    });
+    // ---------- Ayarlar (dişli)
+    bagla!(on_dil_ayarla, |ui, i| {
+        let secim = usize::try_from(i).ok().and_then(|i| dil::HEPSI.get(i).copied());
+        dil_degistir(&ui, secim);
+        ayarlar_yaz(&ui, &durum().borrow().ayar);
+    });
+    bagla!(on_olcek_kaydir, |ui, adim| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        let i = ayar::OLCEKLER.iter().position(|o| *o == dd.ayar.olcek).unwrap_or(0) as i32;
+        let yeni = (i + adim).clamp(0, ayar::OLCEKLER.len() as i32 - 1) as usize;
+        dd.ayar.olcek = ayar::OLCEKLER[yeni];
+        dd.ayar.yaz();
+        ayarlar_yaz(&ui, &dd.ayar);
+    });
+    bagla!(on_yeniden_baslat, |ui| {
+        let _ = &ui;
+        if let Ok(exe) = std::env::current_exe() {
+            // açılışta ölçek yeniden hesaplansın: bu sürecin ayarladığı SLINT_SCALE_FACTOR çocuğa geçmesin
+            if Command::new(&exe).env_remove("SLINT_SCALE_FACTOR").spawn().is_ok() {
+                discord_rpc::kapat();
+                let _ = slint::quit_event_loop();
+            }
+        }
+    });
+    bagla!(on_hareket_degistir, |ui, a| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.hareket = a;
+        dd.ayar.yaz();
+        ui.set_hareket(a);
+    });
+    bagla!(on_kucul_degistir, |ui, a| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.kucul = a;
+        dd.ayar.yaz();
+        ui.set_kucul(a);
     });
     ui.on_discord_ac(|| {
         let _ = Command::new("explorer").arg("https://discord.gg/ssYqQsQ3gp").spawn();
@@ -5324,9 +5839,22 @@ fn main() -> Result<(), slint::PlatformError> {
                 match std::env::var("RAMPA_TEST_PENCERE").as_deref() {
                     Ok("onay") => onbellek_temizle_sor(&ui),
                     Ok("port") => ui.set_port_menu(true),
+                    Ok("paketler") => {
+                        let ornek = [("larp-dilih-v1.2.4.3", "larp-dilih v1.2.4.3", 1, "", true), ("Larp-v1.3.0-rc.1", "v1.3.0-rc.1", 2, "4.0 GB", false),
+                                     ("larp-dilih-v1.2.4.2", "larp-dilih v1.2.4.2", 2, "2.5 GB", false), ("Larp-v1.2.6-rc.1", "v1.2.6-rc.1", 2, "4.6 GB", false),
+                                     ("GimzzyLarpV4.0.4", "Gimzzy V4", 2, "3.1 GB", false), ("Larp-v1.2.4", "v1.2.4", 1, "", false)];
+                        ui.set_paket_adaylar(model(ornek.iter().map(|(ad, sv, sh, ob, sec)| PaketAday {
+                            ad: (*ad).into(), surum: (*sv).into(), yer: format!(r"~\Downloads\{ad}").into(), zip: false, secili: *sec,
+                            onbellek: (*ob).into(), shader: *sh,
+                        }).collect()));
+                        ui.set_paket_secici(true);
+                    }
                     Ok("eski") => eski_kurulum_yenile(&ui, true),
                     Ok("on") => {
-                        ui.set_on_liste(model(vec![Bilgi { ad: "Chrome".into(), deger: "2,1 GB".into() }, Bilgi { ad: "Discord".into(), deger: "640 MB".into() }]));
+                        ui.set_on_liste(model(["Edge:2,1 GB", "Claude:1,7 GB", "Brave:1,5 GB", "Discord:0,8 GB"].iter().map(|x| {
+                            let (ad, d) = x.split_once(':').unwrap();
+                            Bilgi { ad: ad.into(), deger: d.into() }
+                        }).collect()));
                         ui.set_on_metin(t!("Boş RAM {} kaldı. Bu oyun çok RAM ister; RAM dolunca oyun saniyelerce donar. Şunlar arka planda {} yiyor:",
                                            "Only {} of RAM is free. This game needs a lot; when RAM runs out it freezes for seconds. These use {} in the background:", "3,2 GB", "2,7 GB").into());
                         ui.set_on_kontrol(true);
@@ -5339,10 +5867,53 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let r = ui.run();
     discord_rpc::kapat();
+    // dilih'te başlatıcı kapanırken süren ön derleme durdurulur (PrepareForm: OwnerGone → Kill); sonraki Oyna kaldığı yerden sürer
+    if let Some(k) = durum().borrow().on_derleme.clone() {
+        k.iptal_et();
+    }
     r
 }
 
 // ---------------------------------------------------------------- Türkçe yama
+
+/// Gün batımı / Sade görünümünü arayüze uygular (T.sade). Ekran testi: RAMPA_TEST_GORUNUM=sade
+fn gorunum_uygula(ui: &AppWindow, a: &Ayar) {
+    let g = std::env::var("RAMPA_TEST_GORUNUM").unwrap_or_else(|_| a.gorunum.clone());
+    let sade = g == "sade";
+    ui.global::<T>().set_sade(sade);
+    ui.set_gorunum_ad(if sade { t!("Sade", "Minimal") } else { t!("Gün batımı", "Sunset") }.into());
+}
+
+fn tema_ad(a: &Ayar) -> String {
+    match a.tema.as_str() {
+        "yilbasi" => t!("Yılbaşı", "Winter"),
+        "normal" => t!("Klasik", "Classic"),
+        _ => t!("Otomatik", "Automatic"),
+    }
+}
+
+/// Ayarlar sayfası (dişli): dil listesi, arayüz boyutu, hareket, küçülme.
+fn ayarlar_yaz(ui: &AppWindow, a: &Ayar) {
+    let diller: Vec<slint::SharedString> = dil::HEPSI.iter().map(|d| d.yerel_ad().into()).collect();
+    ui.set_diller(model(diller));
+    ui.set_dil_secili(a.dil.and_then(|s| dil::HEPSI.iter().position(|d| *d == s)).map_or(-1, |i| i as i32));
+    ui.set_sistem_dil(dil::sistem_dili().yerel_ad().into());
+    ui.set_olcek_metin(if a.olcek == 0 { t!("Otomatik", "Automatic") } else { t!("%{}", "{}%", a.olcek) }.into());
+    let acilis = pencere::acilis();
+    let bekliyor = acilis.is_some_and(|o| o.yuzde != a.olcek);
+    ui.set_olcek_bekliyor(bekliyor);
+    let not = match acilis {
+        _ if bekliyor => t!("Rampa yeniden başlayınca geçer.", "Applies when Rampa restarts."),
+        Some(o) if o.sigdirildi => t!("Şu an %{:.0}: ekrana sığsın diye küçültüldü.", "Now {:.0}%: made smaller to fit your screen.", o.deger * 100.0),
+        Some(o) => t!("Şu an %{:.0} (Windows ölçeği %{:.0}).", "Now {:.0}% (Windows scale {:.0}%).", o.deger * 100.0, o.sistem * 100.0),
+        None => String::new(),
+    };
+    ui.set_olcek_not(not.into());
+    ui.set_hareket(a.hareket);
+    ui.set_kucul(a.kucul);
+    ui.set_tema_ad(tema_ad(a).into());
+    gorunum_uygula(ui, a);
+}
 
 fn tema_etiket(a: &Ayar) -> String {
     match a.tema.as_str() {
@@ -5470,6 +6041,10 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
             yama_yenile(&ui, &d.borrow());
             yama_surum_sor(&ui, &d);
         });
+    }
+    // Oyna'daki "Son haberler" Türkçe yama satırı için: Türkçe arayüzde açılışta bir kez sor
+    if !dil::en() {
+        yama_surum_sor(ui, d);
     }
     // Kur / güncelle
     {

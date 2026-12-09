@@ -84,7 +84,7 @@ fn onbellek_kaynagi_bul(secilen: &Path) -> Option<PathBuf> {
     None
 }
 
-fn ayni_yol(a: &Path, b: &Path) -> bool {
+pub fn ayni_yol(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,

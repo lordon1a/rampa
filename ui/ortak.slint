@@ -1,27 +1,62 @@
 // Rampa ortak yapı taşları: tema, kart, tuş, durum simgesi, açma-kapama anahtarı.
+// İki görünüm: Gün batımı (synthwave sahne, mor cam kartlar) ve Sade (larp-dilih mantığı: düz gri yüzeyler,
+// yan menü). Renk ve yazı tipleri yalnız buradan gelir; sayfalar T.* kullanır, sabit mor ton yazmaz.
 
 export global T {
-    out property <color> metin: #f4eefc;
-    out property <color> soluk: #a497bb;
-    out property <color> sonuk: #7f7299;
-    out property <color> cizgi: #ffffff14;
+    // Rust ayar.gorunum'dan doldurur (ui.global::<T>().set_sade)
+    in-out property <bool> sade;
+    // ---- metin
+    out property <color> metin: sade ? #ededed : #f4eefc;
+    out property <color> metin2: sade ? #dddddd : #e6dcf5;     // değerler, satır metni
+    out property <color> metin3: sade ? #c4c4c4 : #cdbfe2;     // açıklama paragrafı
+    out property <color> soluk: sade ? #a6a6a6 : #a497bb;
+    out property <color> sonuk: sade ? #808080 : #7f7299;
+    out property <color> silik: sade ? #6a6a6a : #6f6388;      // yer tutucu, dipnot
+    // ---- çizgi ve yüzey
+    out property <color> cizgi: sade ? #363636 : #ffffff14;
+    out property <color> ayrac: sade ? #303030 : #ffffff0c;
+    out property <color> yuzey: sade ? #ffffff0a : #ffffff08;  // giriş kutusu, pasif tuş zemini
+    out property <color> zemin: sade ? #202020 : #07040c;      // pencere zemini
+    out property <color> yan: sade ? #1b1b1b : #07040c;        // sade: yan menü
+    out property <color> kart: sade ? #272727 : #160d28;
+    out property <color> panel: sade ? #272727 : #0d0817d8;    // kart dışı yarı saydam kutu (grafik önayar, yardım satırı)
+    out property <color> oyuk: sade ? #1d1d1d : #0c0714cc;     // seçici yuvası (klavye/kol, Series S/X)
+    out property <color> ortu: sade ? #202020ee : #07040cd8;   // "yalnız larp" kilit örtüsü
+    // açılır pencereler (kurulum, kayıtlar, port menüsü …)
+    out property <brush> modal: sade ? #2b2b2b : @linear-gradient(180deg, #1d1230 0%, #0f0919 100%);
+    out property <color> modal-cizgi: sade ? #3d3d3d : #ffffff1c;
+    out property <color> karartma: sade ? #0a0a0a : #05030a;
+    out property <length> modal-kose: sade ? 10px : 22px;
+    out property <length> tus-kose: sade ? 6px : 20px;        // modal içindeki hap tuşlar
+    // ---- vurgu (iki görünümde de Rampa'nın gün batımı rengi)
     out property <color> pembe: #ff3d78;
     out property <color> pembe-acik: #ffaacb;
-    out property <color> yesil: #7dffb0;
-    out property <color> amber: #ffb84d;
-    out property <color> kirmizi: #ff5d6c;
-    out property <string> sayi: "Bahnschrift";
+    out property <color> vurgu-yazi: sade ? #ff8fae : #ff8ab4;  // küçük üst başlık, bağlantı
+    out property <color> yesil: sade ? #6fd99b : #7dffb0;
+    out property <color> amber: sade ? #f2b04b : #ffb84d;
+    out property <color> kirmizi: sade ? #ff6b78 : #ff5d6c;
+    // ---- yazı
+    out property <string> sayi: sade ? "Segoe UI Variable Display" : "Bahnschrift";   // marka: logo, OYNA, büyük başlık
+    out property <string> baslik: "Segoe UI Variable Display";                       // kart başlığı, rakamlar
+    out property <string> mono: "Cascadia Mono";                                     // sade: yan menü ve kart değerleri
+    // ---- yerleşim: sade görünümde sayfalar yan menünün sağındaki alana sığar
+    out property <length> yan-genislik: sade ? 232px : 0px;
+    out property <length> kenar: sade ? 28px : 48px;           // sayfa yan boşluğu
+    out property <length> ust: sade ? 28px : 70px;             // sayfa içeriğinin başladığı y
     out property <easing> yay: cubic-bezier(0.16, 1, 0.3, 1);      // hızlı çıkar, yumuşak oturur
     out property <easing> geri: cubic-bezier(0.34, 1.56, 0.64, 1);  // hafif taşıp oturur
 }
 
 // ---------------------------------------------------------------- yapı taşları
 
+// Kart: Gün batımında çapraz yuvarlak köşe (rampanın eğimi) + üst kenarda pembe-turuncu çizgi;
+// Sade'de düz gri yüzey, başlık altında ayraç. Başlık cümle düzeninde, harf aralıksız.
 export component Kart inherits Rectangle {
     in property <string> baslik;
     in property <string> rozet;
     in property <color> rozet-renk: T.soluk;
-    in property <color> nokta: T.pembe;
+    in property <color> nokta: T.pembe;   // durum rengi (simge yoksa başlığın solunda küçük nokta)
+    in property <string> simge;            // isteğe bağlı SVG yolu (24'lük kutu)
     in property <bool> gorun;
     in property <duration> gecikme;
     in property <length> yer-y;
@@ -29,43 +64,56 @@ export component Kart inherits Rectangle {
     opacity: gorun ? 1 : 0;
     animate y { duration: 800ms; delay: gecikme; easing: T.yay; }
     animate opacity { duration: 500ms; delay: gecikme; }
-    border-radius: 18px;
-    background: @linear-gradient(180deg, #1a1029f0 0%, #0d0817f0 100%);
+    border-top-left-radius: T.sade ? 8px : 22px;
+    border-bottom-right-radius: T.sade ? 8px : 22px;
+    border-top-right-radius: T.sade ? 8px : 7px;
+    border-bottom-left-radius: T.sade ? 8px : 7px;
+    background: T.sade ? T.kart : @linear-gradient(165deg, #22133ae6 0%, #130b22ee 55%, #0f0919f4 100%);
     border-width: 1px;
-    border-color: T.cizgi;
-    drop-shadow-blur: 30px;
+    border-color: T.sade ? #343434 : #ffffff12;
+    drop-shadow-blur: T.sade ? 0px : 30px;
     drop-shadow-offset-y: 16px;
-    drop-shadow-color: #00000070;
-    // üst kenar ışığı
-    Rectangle { x: 24px; y: 0; width: parent.width - 48px; height: 1px;
-        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff30 50%, #ffffff00 100%); }
+    drop-shadow-color: T.sade ? transparent : #00000070;
+    // Gün batımı: üst kenarda kısa ışık çizgisi
+    if !T.sade: Rectangle { x: 22px; y: 0; width: parent.width * 0.46; height: 2px; border-radius: 1px;
+        background: @linear-gradient(90deg, #ff3d78 0%, #ff9a4a 60%, #ff9a4a00 100%); }
     // başlık
-    Rectangle { x: 20px; y: 21px; width: 6px; height: 6px; border-radius: 3px; background: nokta; }
-    Text { x: 34px; y: 16px; text: baslik; color: #b9a9d4; font-size: 11.5px; font-weight: 700; letter-spacing: 2px; }
+    if simge != "": Path { x: 18px; y: 16px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24; commands: simge;
+        stroke: nokta == T.pembe ? (T.sade ? #bdbdbd : #ff8ab4) : nokta; stroke-width: 1.8px; fill: transparent;
+        stroke-line-cap: round; stroke-line-join: round; }
+    if simge == "": Rectangle { x: 18px; y: 21px; width: 6px; height: 6px; border-radius: 3px; background: nokta; }
+    bt := Text { x: simge != "" ? 42px : 32px; y: 13px; height: 22px; width: max(40px, rozet-kutu.x - self.x - 10px);
+        text: baslik; color: T.metin; font-family: T.baslik; font-size: 15px; font-weight: 600; overflow: elide;
+        vertical-alignment: center; }
     rozet-kutu := Rectangle {
         visible: rozet != "";
-        y: 12px; height: 22px; width: rozet == "" ? 0px : rt.preferred-width + 18px; x: parent.width - self.width - 16px;
-        border-radius: 11px; background: rozet-renk.with-alpha(0.12);
-        rt := Text { text: rozet; color: rozet-renk; font-size: 11.5px; font-weight: 600; }
+        y: 13px; height: 22px; width: rozet == "" ? 0px : rt.preferred-width + (T.sade ? 0px : 18px);
+        x: parent.width - self.width - (T.sade ? 18px : 16px);
+        border-radius: 11px;
+        background: T.sade ? transparent : rozet-renk.with-alpha(0.12);
+        rt := Text { text: rozet; color: T.sade && rozet-renk == T.soluk ? T.sonuk : rozet-renk;
+            font-family: T.sade ? T.mono : "Segoe UI"; font-size: T.sade ? 11.5px : 11.5px; font-weight: T.sade ? 400 : 600; }
     }
     out property <length> rozet-x: rozet != "" ? rozet-kutu.x : self.width - 16px;
-    Rectangle { x: 0; y: 46px; width: parent.width; height: 1px; background: #ffffff0c; }
+    // Sade: başlık altında ayraç
+    if T.sade: Rectangle { x: 0; y: 46px; width: parent.width; height: 1px; background: T.ayrac; }
     @children
 }
 
 export component Tus inherits Rectangle {
     in property <string> metin;
     in property <string> simge;         // SVG path, 24'lük kutu
-    in property <color> renk: #d8cbe9;
+    in property <color> renk: T.sade ? #e2e2e2 : #d8cbe9;
     in property <bool> dolu;
     callback tik;
     height: 30px;
     width: ic.preferred-width + 24px;
-    border-radius: 9px;
+    border-radius: T.sade ? 6px : 9px;
     background: dolu ? renk.with-alpha(ta.pressed ? 0.3 : ta.has-hover ? 0.24 : 0.16)
-                     : ta.pressed ? #ffffff1c : ta.has-hover ? #ffffff12 : #ffffff08;
+              : T.sade ? (ta.pressed ? #3a3a3a : ta.has-hover ? #353535 : #2f2f2f)
+                       : (ta.pressed ? #ffffff1c : ta.has-hover ? #ffffff12 : #ffffff08);
     border-width: 1px;
-    border-color: dolu ? renk.with-alpha(0.45) : ta.has-hover ? #ffffff26 : #ffffff14;
+    border-color: dolu ? renk.with-alpha(0.45) : T.sade ? (ta.has-hover ? #4a4a4a : #3d3d3d) : ta.has-hover ? #ffffff26 : #ffffff14;
     animate background, border-color { duration: 160ms; }
     ic := HorizontalLayout {
         x: 12px; width: self.preferred-width; height: parent.height; spacing: 7px;
@@ -76,6 +124,29 @@ export component Tus inherits Rectangle {
         Text { text: metin; color: renk; font-size: 12px; font-weight: 600; vertical-alignment: center; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { tik(); } }
+}
+
+// Açılır pencerelerdeki hap tuş: dolu (vurgu), çerçeveli ya da yalın
+export component HapTus inherits Rectangle {
+    in property <string> metin;
+    in property <int> tur: 1;            // 0 vurgu (pembe-turuncu), 1 çerçeveli, 2 yalın, 3 tehlike (kırmızı)
+    in property <bool> etkin: true;
+    in property <length> yazi: 13.5px;
+    callback tik;
+    width: ht.preferred-width + 36px;
+    border-radius: T.sade ? 7px : self.height / 2;
+    opacity: etkin ? 1 : 0.45;
+    background: tur == 0 ? (hta.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
+                          : hta.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
+                          : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%))
+              : tur == 3 ? (hta.has-hover ? #ff5d6cd0 : #ff5d6c99)
+              : hta.has-hover && etkin ? (T.sade ? #3a3a3a : #ffffff12) : (tur == 1 && T.sade ? #2f2f2f : transparent);
+    border-width: tur == 1 ? 1px : 0px;
+    border-color: T.sade ? #444444 : #ffffff22;
+    animate background { duration: 150ms; }
+    ht := Text { text: metin; color: tur == 0 || tur == 3 ? white : tur == 2 ? T.soluk : T.metin2;
+        font-size: yazi; font-weight: tur == 0 || tur == 3 ? 700 : 400; }
+    hta := TouchArea { mouse-cursor: etkin ? pointer : default; enabled: etkin; clicked => { tik(); } }
 }
 
 export component Durum-Simge inherits Rectangle {
@@ -95,12 +166,13 @@ export component Anahtar inherits Rectangle {
     in property <bool> etkin: true;
     callback degisti(bool);
     width: 44px; height: 24px; border-radius: 12px;
-    background: acik ? @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%) : #ffffff1f;
+    background: acik ? @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%) : T.sade ? #3a3a3a : #ffffff1f;
+    border-width: T.sade && !acik ? 1px : 0px; border-color: #4a4a4a;
     opacity: etkin ? 1 : 0.4;
     animate background { duration: 220ms; }
     Rectangle {
-        x: acik ? parent.width - self.width - 3px : 3px; y: 3px; width: 18px; height: 18px; border-radius: 9px;
-        background: white;
+        x: acik ? parent.width - self.width - 3px : 3px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; border-radius: 9px;
+        background: acik || !T.sade ? white : #cfcfcf;
         drop-shadow-blur: 6px; drop-shadow-color: #00000060;
         animate x { duration: 300ms; easing: T.geri; }
     }
@@ -124,7 +196,7 @@ export component Satir inherits Rectangle {
     opacity: gorun ? 1 : 0;
     animate opacity { duration: 420ms; delay: sira * 70ms; }
     Rectangle { // satır üstüne gelince hafif zemin
-        x: -8px; width: parent.width + 16px; border-radius: 9px;
+        x: -8px; width: parent.width + 16px; border-radius: T.sade ? 6px : 9px;
         background: ta.has-hover ? #ffffff08 : transparent;
         animate background { duration: 150ms; }
     }
@@ -133,19 +205,20 @@ export component Satir inherits Rectangle {
         x: gorun ? 0 : 12px;
         animate x { duration: 600ms; delay: sira * 70ms; easing: T.yay; }
         Durum-Simge { x: 0; durum: m.durum; }
-        Text {
-            x: 30px; width: 150px;
+        // ad: satır darsa (sade görünüm) değerden pay alır, yine sığmazsa "…"
+        ad-t := Text {
+            x: 30px; width: min(self.preferred-width, max(120px, parent.width * 0.5 - 30px));
             text: m.ad; overflow: elide;
-            color: m.durum == 0 ? #e6dcf5 : white; font-size: 13.5px; font-weight: m.durum == 0 ? 400 : 600;
+            color: m.durum == 0 ? T.metin2 : T.metin; font-size: 13.5px; font-weight: m.durum == 0 ? 400 : 600;
             vertical-alignment: center;
         }
         HorizontalLayout {
-            x: 184px; width: parent.width - 184px; height: parent.height;
+            x: ad-t.x + ad-t.width + 12px; width: parent.width - self.x; height: parent.height;
             alignment: end; spacing: 8px;
             Text {
                 text: m.deger; overflow: elide; horizontal-stretch: 1;
                 horizontal-alignment: right; vertical-alignment: center;
-                color: m.durum == 0 ? T.sonuk : m.durum == 1 ? #ffcf8a : #ff9aa4; font-size: 12px;
+                color: m.durum == 0 ? T.sonuk : m.durum == 1 ? (T.sade ? #f0c27a : #ffcf8a) : #ff9aa4; font-size: 12px;
             }
             if m.eylem != "": VerticalLayout { alignment: center;
                 Tus { height: 24px; metin: m.eylem; dolu: true; renk: m.durum == 2 ? T.kirmizi : T.amber; tik => { eylem(m.eylem-id); } }
@@ -154,24 +227,29 @@ export component Satir inherits Rectangle {
     }
 }
 
-// Sayfanın sol üst anlatımı: küçük üst başlık, büyük başlık, sade açıklama
+// Sayfanın sol üst anlatımı: küçük üst başlık, büyük başlık, sade açıklama.
+// Sade görünümde larp-dilih gibi: üst başlık yok, başlık 30 px yarı kalın, açıklama soluk.
 export component SayfaBaslik inherits Rectangle {
     in property <string> ust;
     in property <string> baslik;
     in property <string> metin;
     in property <bool> gorun;
     in property <length> baslik-boy: 52px;
-    height: 120px + (metin != "" ? 70px : 0);
+    property <length> bas-y: T.sade ? 0px : 22px;
+    // son metnin alt kenarı: altına gelen öğe buna göre dizilir (Sade'de başlık daha kısa)
+    out property <length> alt: metin != "" ? mt.y + mt.preferred-height : bt.y + bt.preferred-height;
+    height: mt.y + (metin != "" ? mt.preferred-height : 0px) + 12px;
     y: 0;
     x: gorun ? 0 : -18px;
     opacity: gorun ? 1 : 0;
     animate x { duration: 800ms; easing: T.yay; }
     animate opacity { duration: 450ms; }
-    Text { x: 0; y: 0; text: ust; color: #ff8ab4; font-size: 12px; font-weight: 600; letter-spacing: 3.6px; }
-    bt := Text { x: 0; y: 22px; width: parent.width; text: baslik; wrap: word-wrap;
-        font-family: T.sayi; font-size: baslik-boy; font-weight: 700; color: white; }
-    if metin != "": Text { x: 0; y: bt.y + bt.preferred-height + 10px; width: parent.width; text: metin; wrap: word-wrap;
-        color: #d6c9ea; font-size: 14.5px; }
+    if !T.sade: Text { x: 0; y: 0; text: ust; color: T.vurgu-yazi; font-size: 12px; font-weight: 600; letter-spacing: 3.6px; }
+    bt := Text { x: 0; y: bas-y; width: parent.width; text: baslik; wrap: word-wrap;
+        font-family: T.sayi; font-size: T.sade ? min(30px, baslik-boy) : baslik-boy; font-weight: T.sade ? 600 : 700; color: T.metin; }
+    mt := Text { x: 0; y: bt.y + bt.preferred-height + (T.sade ? 6px : 10px); width: parent.width; text: metin; wrap: word-wrap;
+        visible: metin != "";
+        color: T.sade ? T.soluk : #d6c9ea; font-size: T.sade ? 13px : 14.5px; }
 }
 
 // Büyük renkli tuş (Oyna ile aynı dil)
@@ -181,19 +259,21 @@ export component BuyukTus inherits Rectangle {
     in property <length> yazi: 17px;
     callback tik;
     height: 54px;
-    width: bt.preferred-width + 52px;
-    border-radius: self.height / 2;
-    background: !etkin ? #241b30
+    width: bt.preferred-width + (T.sade ? 40px : 52px);
+    border-radius: T.sade ? 9px : self.height / 2;
+    background: !etkin ? (T.sade ? #2f2f2f : #241b30)
         : ta.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
         : ta.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%)
         : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
-    drop-shadow-blur: etkin ? (ta.has-hover ? 34px : 20px) : 0;
-    drop-shadow-offset-y: 10px;
-    drop-shadow-color: etkin ? #ff2d75a0 : transparent;
+    drop-shadow-blur: etkin ? (ta.has-hover ? (T.sade ? 18px : 34px) : (T.sade ? 10px : 20px)) : 0;
+    drop-shadow-offset-y: T.sade ? 4px : 10px;
+    drop-shadow-color: etkin ? (T.sade ? #ff2d7540 : #ff2d75a0) : transparent;
     animate drop-shadow-blur { duration: 220ms; }
-    Rectangle { x: 24px; y: 1px; width: parent.width - 48px; height: 1px;
+    if !T.sade: Rectangle { x: 24px; y: 1px; width: parent.width - 48px; height: 1px;
         background: @linear-gradient(90deg, #ffffff00 0%, #ffffff80 50%, #ffffff00 100%); opacity: etkin ? 1 : 0.2; }
-    bt := Text { text: metin; color: etkin ? white : #8d80a6; font-family: T.sayi; font-size: yazi; font-weight: 700; letter-spacing: 2px; }
+    // Sade: büyük harf + harf aralığı yok; metin ilk harfi büyük haliyle verilir
+    bt := Text { text: metin; color: etkin ? white : T.sonuk; font-family: T.sayi; font-size: T.sade ? min(15px, yazi) : yazi;
+        font-weight: T.sade ? 600 : 700; letter-spacing: T.sade ? 0.3px : 2px; }
     ta := TouchArea { mouse-cursor: etkin ? pointer : default; clicked => { if etkin { tik(); } } }
 }
 
@@ -204,19 +284,20 @@ export component Secici inherits Rectangle {
     in property <bool> vurgu;            // varsayılandan farklı / dikkat
     callback onceki;
     callback sonraki;
-    width: 196px; height: 32px; border-radius: 10px;
-    background: #ffffff08; border-width: 1px; border-color: vurgu ? #ff6a9a66 : #ffffff14;
+    width: 196px; height: 32px; border-radius: T.sade ? 7px : 10px;
+    background: T.sade ? #1d1d1d : #ffffff08; border-width: 1px; border-color: vurgu ? #ff6a9a66 : T.sade ? #3a3a3a : #ffffff14;
     opacity: etkin ? 1 : 0.45;
     for y[i] in ["M15 5 L8 12 L15 19", "M9 5 L16 12 L9 19"]: Rectangle {
-        x: i == 0 ? 2px : parent.width - 30px; y: 2px; width: 28px; height: 28px; border-radius: 8px;
+        x: i == 0 ? 2px : parent.width - 30px; y: 2px; width: 28px; height: 28px; border-radius: T.sade ? 5px : 8px;
         background: ok.pressed ? #ffffff22 : ok.has-hover && etkin ? #ffffff12 : transparent;
         animate background { duration: 120ms; }
         Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; commands: y;
-            stroke: ok.has-hover && etkin ? white : #b8abcd; stroke-width: 2.4px; stroke-line-cap: round; fill: transparent; }
+            stroke: ok.has-hover && etkin ? white : T.metin3; stroke-width: 2.4px; stroke-line-cap: round; fill: transparent; }
         ok := TouchArea { mouse-cursor: etkin ? pointer : default; clicked => { if etkin { if i == 0 { onceki(); } else { sonraki(); } } } }
     }
+    // uzun değer ("Automatik (Rampa önerisi)", Almanca/Rusça) önce küçülür, yine sığmazsa "…"
     Text { x: 32px; width: parent.width - 64px; text: deger; horizontal-alignment: center; vertical-alignment: center;
-        overflow: elide; color: white; font-size: 12.5px; font-weight: 600; }
+        overflow: elide; color: white; font-size: deger.character-count > 18 ? 11px : 12.5px; font-weight: 600; }
 }
 
 // Ayar satırı: ad + sade açıklama solda, denetim sağda
@@ -224,9 +305,11 @@ export component AyarSatir inherits Rectangle {
     in property <string> ad;
     in property <string> aciklama;
     in property <length> sag: 200px;
-    height: 52px;
-    Text { x: 0; y: 7px; width: parent.width - sag - 16px; text: ad; color: white; font-size: 13.5px; font-weight: 600; overflow: elide; }
-    Text { x: 0; y: 26px; width: parent.width - sag - 16px; text: aciklama; color: T.sonuk; font-size: 11.5px; overflow: elide; }
+    // açıklama yer varsa iki satıra kayar (56 px'te iki satır, 52'de bir satır); sığmazsa son satır "…"
+    height: 56px;
+    Text { x: 0; y: 6px; width: parent.width - sag - 16px; text: ad; color: T.metin; font-size: 13.5px; font-weight: 600; overflow: elide; }
+    Text { x: 0; y: 25px; width: parent.width - sag - 16px; height: parent.height - 25px; text: aciklama; color: T.sonuk;
+        font-size: 11.5px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
     Rectangle { x: parent.width - sag; width: sag; @children }
 }
 
@@ -236,8 +319,8 @@ export component Kutu inherits Rectangle {
     in property <int> tur: 1;   // 0 bilgi, 1 uyarı, 2 hata
     property <color> c: tur == 0 ? T.yesil : tur == 1 ? T.amber : T.kirmizi;
     height: max(40px, mt.preferred-height + 20px);
-    border-radius: 12px;
-    background: c.with-alpha(0.08); border-width: 1px; border-color: c.with-alpha(0.3);
+    border-radius: T.sade ? 8px : 12px;
+    background: c.with-alpha(T.sade ? 0.10 : 0.08); border-width: 1px; border-color: c.with-alpha(0.3);
     mt := Text { x: 14px; height: parent.height; width: parent.width - 28px - (sg.width > 0 ? sg.width + 10px : 0); text: metin; wrap: word-wrap;
         vertical-alignment: center; color: tur == 0 ? #bff5d6 : tur == 1 ? #ffdca8 : #ffb3ba; font-size: 12.5px; }
     sg := HorizontalLayout { width: self.preferred-width; height: self.preferred-height; x: parent.width - self.width - 10px; y: (parent.height - self.height) / 2; spacing: 8px; @children }

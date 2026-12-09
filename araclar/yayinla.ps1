@@ -7,6 +7,9 @@ $ErrorActionPreference = 'Stop'
 $kok = Split-Path -Parent $PSScriptRoot
 Set-Location $kok
 
+# Kaynak kod sürümle aynı olsun (09.12 Yiğit): kaydedilmemiş değişiklikle yayın yapılmaz
+if (git status --porcelain) { throw 'kaydedilmemiş değişiklik var: önce commit et (kaynak kodu exe ile aynı olmalı)' }
+
 $surum = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
 $etiket = "v$surum"
 Write-Host "Rampa $etiket"
@@ -22,8 +25,18 @@ Copy-Item target\release\rampa.exe (Join-Path $cikti 'rampa.exe') -Force
 & target\release\rampa-imza.exe imzala (Join-Path $cikti 'rampa.exe')
 if ($LASTEXITCODE -ne 0) { throw 'imzalanamadı' }
 
-$notlar = "Rampa $etiket. Oyun dosyası içermez. Rampa kendini bu sayfadan günceller (imzalı)."
-$arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'),
+# kaynak kod: lordon1a/rampa'ya gönderilir, etiketlenir; sürüm sayfasına zip olarak da eklenir
+if (-not (git tag --list $etiket)) { git tag $etiket; if ($LASTEXITCODE -ne 0) { throw 'etiket konamadı' } }
+git push origin HEAD:main
+if ($LASTEXITCODE -ne 0) { throw 'kaynak kod gönderilemedi' }
+git push origin $etiket
+if ($LASTEXITCODE -ne 0) { throw 'etiket gönderilemedi' }
+$kaynak = Join-Path $cikti "rampa-kaynak-$etiket.zip"
+git archive --format=zip --prefix="rampa-$surum/" -o $kaynak $etiket
+if ($LASTEXITCODE -ne 0) { throw 'kaynak zip olmadı' }
+
+$notlar = "Rampa $etiket. Oyun dosyası içermez. Rampa kendini bu sayfadan günceller (imzalı).`n`nKaynak kod: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
+$arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'), $kaynak,
          '--title', "Rampa $etiket", '--notes', $notlar)
 if ($Taslak) { $arg += '--draft' }
 gh @arg

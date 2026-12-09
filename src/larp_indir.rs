@@ -234,7 +234,11 @@ pub fn dilih_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
 /// Bilgisayarda zaten en yeni (veya daha yeni) larp-dilih paketi varsa indirmeden ona geç.
 pub fn dilih_hazir_aday(adaylar: &[crate::bul::Aday], son: &str) -> Option<usize> {
     let uygun = |a: &crate::bul::Aday| {
-        a.surum.starts_with("larp-dilih") && !crate::indir::yeni_mi(son, &a.surum)
+        a.surum.starts_with("larp-dilih")
+            // "larp-dilih v1.2.4.2": ön ek ayıklanmazsa sürüm 0 okunur ve hiçbir klasör hazır sayılmazdı
+            && !crate::indir::yeni_mi(son, a.surum.trim_start_matches("larp-dilih").trim())
+            // resmi larp güncellemesi üstüne açılmış klasör "hazır" sayılmaz: yeniden indirilir
+            && (a.zip || !crate::larp::Paket::dilih_bozuk_mu(&a.yol))
     };
     adaylar
         .iter()
@@ -648,6 +652,24 @@ mod test {
         let p = crate::larp::Paket::ac(&hedef).unwrap();
         assert!(p.dilih());
         assert_eq!(p.surum(), "larp-dilih v1.2.4.2");
+        assert!(!p.dilih_bozuk());
+        // dilih'in kendi BUILD.txt'i bozuk sayılmaz
+        fs::write(hedef.join("BUILD.txt"), "larp-dilih tester package larp-dilih-5bce028d6\r\n").unwrap();
+        assert!(!p.dilih_bozuk());
+        let aday = crate::bul::Aday { yol: hedef.clone(), zip: false, surum: p.surum(), zaman: std::time::SystemTime::now() };
+        assert_eq!(dilih_hazir_aday(std::slice::from_ref(&aday), "v1.2.4.2"), Some(0));
+        // 09.12: resmi larp v1.3.0-rc.1 UPDATE'i dilih klasörüne açılmıştı (Yiğit'in makinesindeki BUILD.txt)
+        fs::write(
+            hedef.join("BUILD.txt"),
+            "LarpCity v1.3.0-rc.1 - Windows NVIDIA (release candidate) (UPDATE)\r\nOfficial LarpCity builds come only from https://github.com/larpcity/larp/releases\r\n",
+        )
+        .unwrap();
+        assert!(p.dilih() && p.dilih_bozuk(), "larp-launcher.exe duruyor, BUILD resmi larp'ın");
+        assert_eq!(dilih_hazir_aday(std::slice::from_ref(&aday), "v1.2.4.2"), None, "bozuk klasör hazır sayılmaz");
+        fs::write(hedef.join("BUILD.txt"), "larp v1.2.6-rc.1 [Windows NVIDIA / Stable]\r\n").unwrap();
+        assert!(p.dilih_bozuk());
+        // resmi larp'ın sürümü dilih'inkiyle karşılaştırılırsa "yeni" görünür: bu yüzden dilih yalnız kendi deposuna bakar
+        assert!(crate::indir::yeni_mi("v1.3.0-rc.1", "v1.2.4.2"));
         let _ = fs::remove_dir_all(&d);
     }
 }

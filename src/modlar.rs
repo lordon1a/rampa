@@ -39,6 +39,10 @@ pub fn hedef_bul(paket: Option<&Paket>, ayar: &Ayar) -> Option<ModHedef> {
                 "Gimzzy".into()
             } else if p.sas_cnf() {
                 "SAS-CNF".into()
+            } else if p.dilih() {
+                // ayrı ad: DelusionFix gibi larp.exe'yi değiştiren modlar dilih'in kendi larp.exe'sinin
+                // (ön derleme, dilih düzeltmeleri) üstüne yazmasın
+                "larp-dilih".into()
             } else {
                 "larp".into()
             },
@@ -174,6 +178,70 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_en: "Bootstrapped through Rampa's shared xinput1_4.dll loader; works alongside Turkish Patch, Kerosene and keyboard prompts.",
     },
     ModTanim {
+        id: "x3gps",
+        ad: "x3GPS",
+        yazar: "Alexr03",
+        repo: "Alexr03/x3GPS",
+        besleme_env: "RAMPA_MOD_X3GPS_BESLEME",
+        lisans: "MIT",
+        tus: "Home",
+        kategori: 1,
+        renk_hex: "#2f8cff",
+        yer: Yer::ModsDir,
+        aciklama_tr: "Oyunun GPS'i yalnız kurallı yolları ve işaretine en yakın şeridi seçer. x3GPS ters yöne girebilen, işaretin doğru tarafına giden, en kısa rotayı çizer; yaya ve araç için minimap yakınlığını ayrı ayarlarsın.",
+        aciklama_en: "The game's GPS plans only legal routes and aims at the lane nearest your pin. x3GPS draws shortcuts through wrong-way roads to the right side of the pin, and lets you set the minimap zoom on foot and driving.",
+        uyari_tr: "Tek DLL, VISE ya da başka bir şey istemez. Menüsü Home tuşunda; ayarların x3gps.ini'de kalır, güncellemede korunur.",
+        uyari_en: "One DLL, needs no VISE or anything else. Menu on Home; your settings stay in x3gps.ini and survive updates.",
+    },
+    ModTanim {
+        id: "custom_radio",
+        ad: "Custom Radio Station",
+        yazar: "kunaiss",
+        repo: "kunaiss/GTA-6-Custom-Radio-Station",
+        besleme_env: "RAMPA_MOD_RADYO_BESLEME",
+        lisans: "GTA6-FM portu",
+        tus: "Radyo",
+        kategori: 1,
+        renk_hex: "#ff5fa2",
+        yer: Yer::BinDir,
+        aciklama_tr: "Radyo çarkına ayrı bir \"Custom\" istasyonu ekler: kendi müziğin (MP3, FLAC, WAV, OGG), YouTube listeleri ya da Spotify araba sürerken çalar. Oyunun kendi istasyonlarına dokunmaz.",
+        aciklama_en: "Adds a separate \"Custom\" station to the radio wheel: your own music (MP3, FLAC, WAV, OGG), YouTube playlists or Spotify plays while you drive. The game's own stations stay as they are.",
+        uyari_tr: "VISE eklentisidir: önce VISE'i kur. Müziklerini bin\\plugins\\gta6-custom-radio\\music içine koy; radio.ini ve müzik klasörün güncellemede korunur.",
+        uyari_en: "A VISE plugin: install VISE first. Put your music in bin\\plugins\\gta6-custom-radio\\music; radio.ini and your music folder survive updates.",
+    },
+    ModTanim {
+        id: "open_interiors",
+        ad: "Open All Interiors",
+        yazar: "AvixWinner",
+        repo: "AvixWinner/open-all-interiors",
+        besleme_env: "RAMPA_MOD_ICMEKAN_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "F4",
+        kategori: 1,
+        renk_hex: "#ffb547",
+        yer: Yer::BinDir,
+        aciklama_tr: "Kilitli iç mekânların kapılarını açar ve adlı iç mekânlara ışınlanma menüsü ekler. VISE menüsünde Extensions > Open Access altında.",
+        aciklama_en: "Opens the doors of locked interiors and adds a teleport menu to named interiors. In the VISE menu under Extensions > Open Access.",
+        uyari_tr: "VISE eklentisidir (Luau script): önce VISE'i kur. \"Hikâye yerlerini aç\" anahtarı hikâyede tuhaflık yaparsa menüden kapat.",
+        uyari_en: "A VISE plugin (Luau script): install VISE first. If \"Unlock all story places\" makes the story act strange, turn it off in the menu.",
+    },
+    ModTanim {
+        id: "modmee",
+        ad: "Modmee Character Editor",
+        yazar: "Modmee",
+        repo: "Modmee/modmee-character-editor",
+        besleme_env: "RAMPA_MOD_MODMEE_BESLEME",
+        lisans: "Açık kaynak",
+        tus: "F5",
+        kategori: 1,
+        renk_hex: "#5ff2c8",
+        yer: Yer::BinDir,
+        aciklama_tr: "Oynadığın karakteri F5 panelinden yeniden şekillendirir: oyunun kendi adlarıyla vücut ayarları, boy, kıyafet oturuşu ya da oyundaki başka bir yetişkinin tüm görünüşü. Oyun dosyasına dokunmaz.",
+        aciklama_en: "Reshapes the character you play from the F5 panel: body sliders with the game's own names, size, clothes fit, or the whole look of another adult of the game. Changes no game file.",
+        uyari_tr: "VISE eklentisidir: önce VISE'i kur. F5'i Kerosene ve Protagonist Swap da kullanır, birlikte kurarsan tuşu birinde değiştir. Kıyafet çıkarma anahtarı içerir.",
+        uyari_en: "A VISE plugin: install VISE first. Kerosene and Protagonist Swap also use F5; if you install them together, rebind one. Includes a clothes-off switch.",
+    },
+    ModTanim {
         id: "optiscaler",
         ad: "OptiScaler",
         yazar: "cdozdil / OptiScaler",
@@ -250,8 +318,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "Intel XeSS 3.0.2 çoklu kare üretimini (2x–6x ve Dynamic) AMD, NVIDIA ve Intel kartlarda açar. FSR/DLSS titremesi olmadan daha akıcı 3x–6x kare üretimi.",
         aciklama_en: "Unlocks Intel XeSS 3.0.2 Multi-Frame Generation (2x–6x & Dynamic) on AMD, NVIDIA and Intel GPUs. Smooth 3x–6x frame generation without FSR/DLSS artifacts.",
-        uyari_tr: "Menüsü End ile açılır (Gimzzy paketinde Gimzzy'nin seçtiği F7). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken End → XeMFG standalone → 2x–6x. Türkçe Yama ile uyumludur; OptiScaler veya HelixSR FG ile aynı anda çalışmaz.",
-        uyari_en: "Its menu opens with End (F7 on Gimzzy, Gimzzy's own pick). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then End → XeMFG standalone → 2x–6x. Compatible with the Turkish Patch; does not work alongside OptiScaler or HelixSR FG.",
+        uyari_tr: "Menüsü End ile açılır (Gimzzy'de F7, larp-dilih'te dilih'in MFG Unlocker tuşu Backspace). Oyunda FSR 3.1/XeSS/DLSS upscaling açık, oyunun kendi FG'si kapalıyken menü → XeMFG standalone → 2x–6x. AMD kartlarda da çalışır. Türkçe Yama ile uyumludur; OptiScaler veya HelixSR FG ile aynı anda çalışmaz.",
+        uyari_en: "Its menu opens with End (F7 on Gimzzy, Backspace on larp-dilih, dilih's MFG Unlocker key). Enable FSR 3.1/XeSS/DLSS upscaling with in-game FG off, then menu → XeMFG standalone → 2x–6x. Works on AMD cards too. Compatible with the Turkish Patch; does not work alongside OptiScaler or HelixSR FG.",
     },
     ModTanim {
         id: "eziogg_xemfg",
@@ -306,6 +374,11 @@ pub const KATALOG: &[ModTanim] = &[
 pub const XESS_REPO: &str = "intel/xess";
 pub const XESS_BESLEME_ENV: &str = "RAMPA_MOD_XESS_BESLEME";
 
+/// VISE'in bin\plugins ya da bin\scripts klasöründen yüklediği modlar (VISE kurulu değilse kurulmaz).
+pub fn vise_eklentisi(id: &str) -> bool {
+    matches!(id, "custom_radio" | "open_interiors" | "modmee")
+}
+
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
     KATALOG.iter().find(|m| m.id == id)
 }
@@ -329,6 +402,8 @@ pub struct ModDurum {
     pub surum: String,
     pub cakisma: String,
     pub ayar_dosyasi: Option<PathBuf>,
+    /// Paket kendisi getirdi (Gimzzy/dilih bin\streamline gibi): Rampa güncellemez, kaldırmaz, kapatmaz
+    pub paketin: bool,
 }
 
 fn hedef_kok(t: &ModTanim, h: &ModHedef) -> PathBuf {
@@ -479,6 +554,31 @@ pub fn truekeys_aktif(oyun_dir: &Path) -> bool {
     oyun_dir.join("input_icons_truekeys.gfx").is_file() || oyun_dir.join("truekeys.ini").is_file()
 }
 
+/// Mod kurulumunun ezdiği paket dosyasının yedeği: `<ad>.rampa-yedek`.
+fn rampa_yedek_yol(yol: &Path) -> PathBuf {
+    let mut ad = yol.as_os_str().to_os_string();
+    ad.push(".rampa-yedek");
+    PathBuf::from(ad)
+}
+
+/// Dosya varsa ve salt okunursa bayrağı kaldırır (yoksa ya da yazılamıyorsa sessizce geçer).
+fn salt_okunuru_kaldir(yol: &Path) {
+    if let Ok(md) = fs::metadata(yol) {
+        let mut p = md.permissions();
+        if p.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            p.set_readonly(false);
+            let _ = fs::set_permissions(yol, p);
+        }
+    }
+}
+
+/// Kurucu çıktısı Windows "Erişim engellendi" (os error 5) hatası mı.
+fn erisim_engeli_mi(metin: &str) -> bool {
+    let m = metin.to_lowercase();
+    m.contains("os error 5)") || m.contains("access is denied") || m.contains("erişim engellendi")
+}
+
 fn pasif_yol(yol: &Path) -> PathBuf {
     let mut s = yol.as_os_str().to_os_string();
     s.push(".kapali");
@@ -503,6 +603,8 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "xemfg" => &["RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
         "eziogg_xemfg" => &["OptiScaler.ini", "RTXMFG-Universal.json", "RTX40MFG-UI.ini"],
         "dlss5" => &["OptiScaler.ini", "fakenvapi.ini"],
+        "x3gps" => &["x3gps.ini"],
+        "custom_radio" => &["plugins/gta6-custom-radio/radio.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -540,6 +642,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                     "Game folder is not set: pick the game_scarlett_master.exe folder on the Play page."
                 ),
                 ayar_dosyasi: None,
+                paketin: false,
             };
         };
         let iz = iz_yolu(t, h);
@@ -551,6 +654,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                     surum: k.surum,
                     cakisma: String::new(),
                     ayar_dosyasi: ayar_dosyasi(t, h),
+                    paketin: false,
                 };
             }
         }
@@ -565,6 +669,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                 surum: t!("elle", "manual"),
                 cakisma: String::new(),
                 ayar_dosyasi: ayar_dosyasi(t, h),
+                paketin: false,
             };
         }
         return ModDurum::default();
@@ -582,17 +687,22 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                         surum: k.surum,
                         cakisma: String::new(),
                         ayar_dosyasi: None,
+                        paketin: false,
                     };
                 }
             }
         }
         if crate::mfg::streamline_var(&h.bin_dir) {
+            // Rampa'nın izi yok: paket kendisi getirdi (Gimzzy'nin son paketi, larp-dilih). Discord 09.12: kart
+            // "Güncelle" gösteriyor, basınca "Rampa koymamış; dokunmuyorum" diyordu
+            let rampa_koydu = h.bin_dir.join("streamline").join(crate::mfg::SL_IZ).is_file();
             return ModDurum {
                 kurulu: true,
                 pasif: false,
-                surum: t!("kurulu", "installed"),
+                surum: if rampa_koydu { t!("kurulu", "installed") } else { t!("paketle geldi", "bundled") },
                 cakisma: String::new(),
                 ayar_dosyasi: None,
+                paketin: !rampa_koydu,
             };
         }
         return ModDurum::default();
@@ -614,15 +724,28 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                 surum: k.surum,
                 cakisma,
                 ayar_dosyasi: ayar_dosyasi(t, h),
+                paketin: false,
             };
         }
     }
     let mut cakisma = String::new();
-    if t.id == "delusionfix" && h.port_ad != "larp" {
+    if vise_eklentisi(t.id) && !h.bin_dir.join("vise_core.dll").is_file() {
         cakisma = t!(
-            "DelusionFix yalnız resmi larp paketi içindir; Gimzzy veya özel portun üstüne kurulmaz.",
-            "DelusionFix is for the official larp package only; it will not overwrite Gimzzy or custom ports."
+            "Bu bir VISE eklentisi: önce Modlar'dan VISE'i kur (ya da kapalıysa aç).",
+            "This is a VISE plugin: install VISE from Mods first (or turn it on if it is off)."
         );
+    } else if t.id == "delusionfix" && h.port_ad != "larp" {
+        cakisma = if h.port_ad == "larp-dilih" {
+            t!(
+                "DelusionFix kendi larp.exe'sini kurar; larp-dilih'in larp.exe'sinin yerine geçer ve dilih'in düzeltmeleri ile shader hazırlığı gider. larp-dilih'e kurulmaz.",
+                "DelusionFix installs its own larp.exe; it would replace larp-dilih's larp.exe and drop dilih's fixes and shader preparation. It won't install on larp-dilih."
+            )
+        } else {
+            t!(
+                "DelusionFix yalnız resmi larp paketi içindir; Gimzzy veya özel portun üstüne kurulmaz.",
+                "DelusionFix is for the official larp package only; it will not overwrite Gimzzy or custom ports."
+            )
+        };
     } else if t.id == "xemfg" && crate::helix::durum(&h.bin_dir).kurulu {
         cakisma = t!(
             "HelixSR FG kurulu: XeSS MFG Unlocker ile aynı anda çalışmaz. Önce HelixSR FG'yi kaldır.",
@@ -668,6 +791,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         surum: String::new(),
         cakisma,
         ayar_dosyasi: None,
+        paketin: false,
     }
 }
 
@@ -855,7 +979,9 @@ pub fn pakete_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
         }
     }
     let (eb, yb) = (eski.dir.join("bin"), yeni.dir.join("bin"));
-    for t in KATALOG.iter().filter(|t| matches!(t.id, "menyoo" | "vise")) {
+    // bin'e kurulan bütün kart modları izleriyle (09.12: XeMFG/OptiScaler taşınmamıştı, dilih'te Insert çalışmadı).
+    // Yenisinde dosyalarından biri varsa (paketle geldi) dokunulmaz
+    for t in KATALOG.iter().filter(|t| t.yer == Yer::BinDir) {
         if iz_tasi(t.id, &eb, &yb) {
             v.push(t.ad.to_string());
         }
@@ -914,7 +1040,7 @@ fn eksikleri_kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<usize> {
 /// kurulu + aktif (pasif değil) + çakışmasız + gerçekten daha yeni sürüm var + `delusionfix` değil
 /// (`delusionfix` larp.exe değiştirip shader yeniden derlettiği için kullanıcı isteğiyle güncellenir).
 pub fn oto_guncellenir_mi(t: &ModTanim, d: &ModDurum, son_tag: &str) -> bool {
-    if !d.kurulu || d.pasif || !d.cakisma.is_empty() || d.surum.is_empty() || son_tag.is_empty() {
+    if !d.kurulu || d.pasif || d.paketin || !d.cakisma.is_empty() || d.surum.is_empty() || son_tag.is_empty() {
         return false;
     }
     if t.id == "delusionfix" {
@@ -1071,6 +1197,14 @@ fn kok_soy(ad: &str) -> &str {
     }
 }
 
+/// VISE eklenti zip'inden yalnız `kok` (plugins/ ya da scripts/) altındaki dosyalar: zip kökünde ya da tek üst
+/// klasörün içinde olabilir ("GTA6-Custom-Radio/plugins/...").
+fn vise_agaci(norm: &str, kok: &str) -> Option<String> {
+    let r = if norm.starts_with(kok) { norm } else { kok_soy(norm) };
+    let r = guvenli_yol(r)?;
+    r.starts_with(kok).then_some(r)
+}
+
 /// Zip girdisinin hedef kök klasöre göre çıkarılacak göreli yolu (`None`: atlanır).
 fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
     let norm = raw.replace('\\', "/");
@@ -1147,6 +1281,18 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
                 None
             }
         }
+        "x3gps" => {
+            let lc = norm.to_ascii_lowercase();
+            let ad = lc.rsplit('/').next().unwrap_or("");
+            match ad {
+                "x3gps.dll" => Some("x3GPS.dll".into()),
+                "x3gps.ini" => Some("x3gps.ini".into()),
+                _ => None,
+            }
+        }
+        // VISE eklentileri: zip'in (varsa ilk klasörü atılarak) plugins/ ya da scripts/ ağacı; kaynak, görsel, belge atlanır
+        "custom_radio" | "modmee" => vise_agaci(&norm, "plugins/"),
+        "open_interiors" => vise_agaci(&norm, "scripts/"),
         "delusionfix" => {
             // Yalnız bin/larp.exe ve bin/shader-replace/* (options.ini, bindings.ini, SDL3, D3D12, saves, cache korunur)
             let rel = norm.strip_prefix("bin/")?;
@@ -1210,6 +1356,9 @@ fn kullanici_ayari_mi(rel: &str) -> bool {
         || lc == "fakenvapi.ini"
         || lc == "rtx40mfg-ui.ini"
         || lc == "rtxmfg-universal.json"
+        || lc == "x3gps.ini"
+        || lc.ends_with("gta6-custom-radio/radio.ini")
+        || lc.ends_with("gta6-custom-radio/youtube.txt")
 }
 
 /// OptiScaler.ini'de larp uyumlu güvenli ön-ayarlar (Agility SDK'ya dokunmaz, Insert menüsü açık).
@@ -1561,6 +1710,24 @@ fn truekeys_zip_ac(zip_yol: &Path, hedef_dir: &Path) -> Result<PathBuf, String> 
 }
 
 /// Doğrulanmış zip veya .7z arşivinden modu hedef klasöre kurar (veya günceller).
+/// v0.6.36 öncesi DLSS5oneclick kurucusunun portun bin'indeki kopyası.
+const DLSS5_ESKI_KURUCU: &str = ".rampa-dlss5-kurucu.exe";
+
+/// DLSS5oneclick kurucusunun saklandığı yer (kaldırmak için): %APPDATA%\Ramparaclar.
+fn dlss5_kurucu_yeri() -> Option<PathBuf> {
+    crate::ayar::veri_dir().map(|d| d.join("araclar").join("dlss5oneclick.exe"))
+}
+
+/// Kurucuyu yanında hiçbir DLL olmayan geçici bir klasöre kopyalar; döner: kopyanın yolu.
+fn dlss5_gecici_kopya(kurucu: &Path) -> std::io::Result<PathBuf> {
+    let d = std::env::temp_dir().join(format!("rampa-dlss5-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d)?;
+    let k = d.join("dlss5oneclick.exe");
+    fs::copy(kurucu, &k)?;
+    Ok(k)
+}
+
 pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
     let d = durum(t, h);
     if !d.kurulu && !d.cakisma.is_empty() {
@@ -1607,7 +1774,14 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
             let detay = if !stderr.is_empty() { stderr } else { stdout };
             return Err(t!("DLSS 5 kurulamadı: {detay}", "DLSS 5 installation failed: {detay}"));
         }
-        let _ = fs::copy(arsiv_yol, bin.join(".rampa-dlss5-kurucu.exe"));
+        // Kaldırırken lazım: kurucu Rampa'nın veri klasöründe saklanır, portun bin'ine Rampa dosyası konmaz
+        if let Some(k) = dlss5_kurucu_yeri() {
+            if let Some(d) = k.parent() {
+                let _ = fs::create_dir_all(d);
+            }
+            let _ = fs::copy(arsiv_yol, &k);
+        }
+        let _ = fs::remove_file(bin.join(DLSS5_ESKI_KURUCU));
         let iz = Iz {
             surum: surum.to_string(),
             dosyalar: vec!["dxgi.dll".into(), "nvngx_dlssnr.dll".into()],
@@ -1627,6 +1801,16 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         };
         let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
         let kapali = pasif_yol(&dll);
+        // Torrent / Xbox dump oyun dosyaları sık sık salt okunur gelir; kurucu DLL'i yeniden adlandırıp
+        // üzerine yazarken bu "Erişim engellendi (os error 5)" verir (Discord 09.12).
+        for ad in [
+            "amd_fidelityfx_loader_xbox.dll",
+            "amd_fidelityfx_loader_xbox_original.dll",
+            "input_icons_truekeys.gfx",
+        ] {
+            salt_okunuru_kaldir(&oyun_dir.join(ad));
+        }
+        salt_okunuru_kaldir(&kapali);
         if kapali.is_file() {
             let _ = fs::remove_file(&dll);
             let _ = fs::rename(&kapali, &dll);
@@ -1661,6 +1845,22 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
             let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
             let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
             let detay = if !stderr.is_empty() { stderr } else { stdout };
+            if erisim_engeli_mi(&detay) {
+                let tutan = crate::yetiskin::kilitleyen_programlar(&dll);
+                let neden = if !tutan.is_empty() {
+                    let liste = tutan.join(", ");
+                    t!(
+                        "Oyunun DLL dosyasını şu program tutuyor: {liste}. Onu kapatıp tekrar Kur'a bas.",
+                        "This program is holding the game's DLL: {liste}. Close it and press Install again."
+                    )
+                } else {
+                    t!(
+                        "Windows oyun klasörüne yazmaya izin vermedi. Oyun klasörü Program Files ya da XboxGames içindeyse başka bir yere (ör. C:\\Oyunlar) taşı ya da Rampa'yı yönetici olarak aç; antivirüs engelliyorsa klasörü istisnalara ekle.",
+                        "Windows did not allow writing to the game folder. If the game is inside Program Files or XboxGames, move it elsewhere (e.g. C:\\Games) or run Rampa as administrator; if your antivirus blocks it, add the folder to its exclusions."
+                    )
+                };
+                return Err(t!("TrueKeys kurulamadı: {neden}", "TrueKeys installation failed: {neden}"));
+            }
             return Err(t!("TrueKeys kurulamadı: {detay}", "TrueKeys installation failed: {detay}"));
         }
         if !oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll").is_file() || !dll.is_file() {
@@ -1809,7 +2009,14 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
                 .map_err(|e| t!("Klasör açılamadı: {e}", "Could not create folder: {e}"))?;
         }
         if dst.exists() {
-            let _ = fs::remove_file(&dst);
+            // Paketin kendi dosyası (ör. dilih'in bin\ dosyaları): ezilmeden önce yedeklenir, kaldırınca geri gelir.
+            // Önceki kurulumun dosyaları eski_dosyalari_sil ile zaten gitti; burada kalan başkasınındır.
+            let yedek = rampa_yedek_yol(&dst);
+            if t.id != "delusionfix" && !yedek.exists() && fs::rename(&dst, &yedek).is_ok() {
+                // yedeklendi
+            } else {
+                let _ = fs::remove_file(&dst);
+            }
         }
         fs::rename(&src, &dst).or_else(|_| fs::copy(&src, &dst).map(|_| ())).map_err(|e| {
             t!(
@@ -1857,6 +2064,11 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
                     ));
                 }
             }
+        }
+        // kurulumda ezilen paket dosyası geri gelir
+        let yedek = rampa_yedek_yol(&yol);
+        if yedek.is_file() && !yol.exists() {
+            let _ = fs::rename(&yedek, &yol);
         }
         let mut p = yol.parent();
         while let Some(d) = p {
@@ -1918,11 +2130,21 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
                 let _ = fs::rename(&k, &p);
             }
         }
-        let kurucu = bin.join(".rampa-dlss5-kurucu.exe");
-        if kurucu.is_file() {
+        // eski sürümler kurucuyu bin'e koyuyordu; yenisi Rampa'nın veri klasöründe
+        let eski = bin.join(DLSS5_ESKI_KURUCU);
+        let kurucu = if eski.is_file() { Some(eski.clone()) } else { dlss5_kurucu_yeri().filter(|k| k.is_file()) };
+        if let Some(kurucu) = kurucu {
             let larp_exe = bin.join("larp.exe");
             let hedef_arg = if larp_exe.is_file() { larp_exe } else { bin.clone() };
-            let mut cmd = std::process::Command::new(&kurucu);
+            // Kurucu bin'den çalışırsa Windows, exe'nin kendi klasöründeki dxgi.dll'i (OptiScaler) ona yükler; kurucu
+            // kendi açtığı dosyayı silemez: "Erişim engellendi (os error 5)" (09.12 Yiğit, oyun kapalıyken). Geçici
+            // boş bir klasörden çalıştırılır.
+            let calisma = dlss5_gecici_kopya(&kurucu)
+                .map_err(|e| t!("DLSS 5 kaldırıcısı hazırlanamadı: {e}", "Could not prepare the DLSS 5 remover: {e}"))?;
+            let mut cmd = std::process::Command::new(&calisma);
+            if let Some(d) = calisma.parent() {
+                cmd.current_dir(d);
+            }
             cmd.arg(&hedef_arg).arg("--remove-all");
             #[cfg(windows)]
             cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
@@ -1937,8 +2159,11 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
                 ),
                 Err(e) => (false, String::new(), e.to_string()),
             };
+            if let Some(d) = calisma.parent() {
+                let _ = fs::remove_dir_all(d);
+            }
             dlss5_kaldirma_sonucu(basarili, &cikti, &hata)?;
-            let _ = fs::remove_file(&kurucu);
+            let _ = fs::remove_file(&eski);
         } else {
             let _ = fs::remove_file(bin.join("dxgi.dll"));
             let _ = fs::remove_file(bin.join("nvngx_dlssnr.dll"));
@@ -2042,6 +2267,30 @@ mod test {
         assert!(kur(t, &dll, &h, "v0").is_err());
         kaldir(t, &h).unwrap();
         assert!(!h.mods_dir.join("worldsmith.dll").exists() && !durum(t, &h).kurulu);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ezilen_paket_dosyasi_yedeklenir_ve_geri_gelir() {
+        let d = std::env::temp_dir().join(format!("rampa-yedek-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "larp-dilih".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&h.mods_dir).unwrap();
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        // paketle gelmiş aynı adlı dosya
+        fs::write(h.mods_dir.join("worldsmith.dll"), b"MZ_PAKET").unwrap();
+        let t = bul("worldsmith").unwrap();
+        let z = d.join("worldsmith-2026-12-07.zip");
+        sahte_zip(&z, &[("worldsmith/worldsmith.dll", b"MZ_WS_YENI")]);
+        kur(t, &z, &h, "v2026.12.06").unwrap();
+        assert_eq!(fs::read(h.mods_dir.join("worldsmith.dll")).unwrap(), b"MZ_WS_YENI");
+        assert_eq!(fs::read(h.mods_dir.join("worldsmith.dll.rampa-yedek")).unwrap(), b"MZ_PAKET");
+        // güncelleme yedeği bozmaz
+        kur(t, &z, &h, "v2026.12.07").unwrap();
+        assert_eq!(fs::read(h.mods_dir.join("worldsmith.dll.rampa-yedek")).unwrap(), b"MZ_PAKET");
+        kaldir(t, &h).unwrap();
+        assert_eq!(fs::read(h.mods_dir.join("worldsmith.dll")).unwrap(), b"MZ_PAKET");
+        assert!(!h.mods_dir.join("worldsmith.dll.rampa-yedek").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -2158,6 +2407,28 @@ mod test {
         assert_eq!(hv.port_ad, "VIctory");
         assert!(!hv.rampa_yukleyici);
         assert!(hv.mods_dir.ends_with(Path::new("victory").join("mods")));
+    }
+
+    #[test]
+    fn dilih_paketi_mod_hedefi_ve_delusionfix_engeli() {
+        // larp-dilih paket düzeni: kökte mods\ (larp'ın kendi yükleyicisi de <kök>\mods ve bin\mods'u okur:
+        // dilih'in logunda "Mod worldsmith loaded (...\larp-dilih-v1.2.4.2\mods\worldsmith.dll)")
+        let d = std::env::temp_dir().join(format!("rampa-modlar-dilih-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("bin")).unwrap();
+        fs::write(d.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(d.join("bin").join("launch.ps1"), b"").unwrap();
+        fs::write(d.join("larp-launcher.exe"), b"MZ").unwrap();
+        let p = Paket::ac(&d).unwrap();
+        let h = hedef_bul(Some(&p), &Ayar::default()).unwrap();
+        assert_eq!(h.port_ad, "larp-dilih");
+        assert_eq!((h.bin_dir.clone(), h.mods_dir.clone()), (d.join("bin"), d.join("mods")));
+        assert_eq!(hedef_kok(bul("worldsmith").unwrap(), &h), d.join("mods"));
+        assert_eq!(hedef_kok(bul("menyoo").unwrap(), &h), d.join("bin"));
+        // DelusionFix dilih'in larp.exe'sinin üstüne yazmaz
+        let df = durum(bul("delusionfix").unwrap(), &h);
+        assert!(!df.kurulu && df.cakisma.contains("dilih"), "{}", df.cakisma);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -2350,6 +2621,30 @@ mod test {
     }
 
     #[test]
+    fn truekeys_salt_okunur_ve_erisim_engeli() {
+        let dir = std::env::temp_dir().join(format!("rampa-tk-ro-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dll = dir.join("amd_fidelityfx_loader_xbox.dll");
+        fs::write(&dll, b"x").unwrap();
+        let mut p = fs::metadata(&dll).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&dll, p).unwrap();
+        salt_okunuru_kaldir(&dll);
+        assert!(!fs::metadata(&dll).unwrap().permissions().readonly());
+        fs::rename(&dll, dir.join("amd_fidelityfx_loader_xbox_original.dll")).unwrap();
+        salt_okunuru_kaldir(&dir.join("yok.dll"));
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(erisim_engeli_mi(
+            "error: keeping the game's FidelityFX loader: Erişim engellendi. (os error 5)"
+        ));
+        assert!(erisim_engeli_mi("error: Access is denied. (os error 5)"));
+        assert!(!erisim_engeli_mi("error: something (os error 50)"));
+        assert!(!erisim_engeli_mi("error: file not found (os error 2)"));
+    }
+
+    #[test]
     fn truekeys_durum_ac_kapa_kaldir() {
         let d = std::env::temp_dir().join(format!("rampa-truekeys-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -2447,6 +2742,7 @@ mod test {
             pasif: false,
             surum: "v0.1.5".into(),
             ayar_dosyasi: None,
+            paketin: false,
             cakisma: String::new(),
         };
         assert!(oto_guncellenir_mi(tk, &baz, "v0.1.6"), "aktif kurulu mod yeni sürümde güncellenir");
@@ -2744,6 +3040,26 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
     }
 
     #[test]
+    fn paketin_streamline_klasorune_dokunulmaz() {
+        // Discord 09.12 (Gimzzy son paket): bin\streamline paketle geliyor, kart "Güncelle" gösterip reddediyordu
+        let d = std::env::temp_dir().join(format!("rampa-slpaket-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "Gimzzy".into(), rampa_yukleyici: false };
+        fs::create_dir_all(h.bin_dir.join("streamline")).unwrap();
+        for f in crate::mfg::SL_DOSYALAR {
+            fs::write(h.bin_dir.join("streamline").join(f), b"MZ").unwrap();
+        }
+        let st = bul("streamline").unwrap();
+        let du = durum(st, &h);
+        assert!(du.kurulu && du.paketin && !du.pasif);
+        assert!(!oto_guncellenir_mi(st, &du, "v2.14.16"), "paketin klasörü kendiliğinden güncellenmez");
+        // Rampa koyduysa (rampa.txt) yine Rampa'nın
+        fs::write(h.bin_dir.join("streamline").join(crate::mfg::SL_IZ), "Rampa koydu").unwrap();
+        assert!(!durum(st, &h).paketin);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn streamline_kur_ac_kapa_ve_kaldir() {
         let d = std::env::temp_dir().join(format!("rampa-slmod-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -2787,5 +3103,53 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         kaldir(st, &h).unwrap();
         assert!(!durum(st, &h).kurulu && !crate::mfg::streamline_var(&h.bin_dir));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dlss5_kaldirici_bin_disindan_calisir() {
+        let kok = std::env::temp_dir().join(format!("rampa-test-dlss5-{}", std::process::id()));
+        let bin = kok.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("dxgi.dll"), b"MZ").unwrap();
+        fs::write(bin.join(DLSS5_ESKI_KURUCU), b"MZ_KURUCU").unwrap();
+        let k = dlss5_gecici_kopya(&bin.join(DLSS5_ESKI_KURUCU)).unwrap();
+        let d = k.parent().unwrap();
+        assert_ne!(d, bin.as_path());
+        assert!(!d.join("dxgi.dll").exists(), "kopyanın yanında port DLL'i olmamalı");
+        assert_eq!(fs::read(&k).unwrap(), b"MZ_KURUCU");
+        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn yeni_modlarin_zip_duzeni() {
+        let x = bul("x3gps").unwrap();
+        assert_eq!(zip_hedef(x, "x3GPS.dll").as_deref(), Some("x3GPS.dll"));
+        assert_eq!(zip_hedef(x, "x3gps.ini").as_deref(), Some("x3gps.ini"));
+        assert_eq!(zip_hedef(x, "x3GPS-LICENSE.txt"), None);
+        let r = bul("custom_radio").unwrap();
+        assert_eq!(zip_hedef(r, "GTA6-Custom-Radio/plugins/gta6-custom-radio.asi").as_deref(), Some("plugins/gta6-custom-radio.asi"));
+        assert_eq!(zip_hedef(r, "GTA6-Custom-Radio/plugins/gta6-custom-radio/radio.ini").as_deref(), Some("plugins/gta6-custom-radio/radio.ini"));
+        assert_eq!(zip_hedef(r, "GTA6-Custom-Radio/README.txt"), None);
+        assert!(kullanici_ayari_mi("plugins/gta6-custom-radio/radio.ini"));
+        let o = bul("open_interiors").unwrap();
+        assert_eq!(zip_hedef(o, "open-all-interiors-v1/scripts/open_access.luau").as_deref(), Some("scripts/open_access.luau"));
+        assert_eq!(zip_hedef(o, "open-all-interiors-v1/scripts/lib/open_access_places.luau").as_deref(), Some("scripts/lib/open_access_places.luau"));
+        assert_eq!(zip_hedef(o, "open-all-interiors-v1/README.md"), None);
+        assert_eq!(zip_hedef(o, "open-all-interiors-v1/scripts/"), None);
+        let m = bul("modmee").unwrap();
+        assert_eq!(zip_hedef(m, "plugins/modmee.asi").as_deref(), Some("plugins/modmee.asi"));
+        assert_eq!(zip_hedef(m, "plugins/modmee_core/modmee_core.dll").as_deref(), Some("plugins/modmee_core/modmee_core.dll"));
+        assert_eq!(zip_hedef(m, "source/src/plugin.cpp"), None);
+        assert_eq!(zip_hedef(m, "assets/banner.png"), None);
+        // VISE yoksa VISE eklentisi kurulmaz, x3GPS kurulur
+        let kok = std::env::temp_dir().join(format!("rampa-test-vise-sart-{}", std::process::id()));
+        let h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        assert!(!durum(r, &h).cakisma.is_empty());
+        assert!(durum(x, &h).cakisma.is_empty());
+        fs::write(h.bin_dir.join("vise_core.dll"), b"MZ").unwrap();
+        assert!(durum(m, &h).cakisma.is_empty());
+        let _ = fs::remove_dir_all(&kok);
     }
 }
