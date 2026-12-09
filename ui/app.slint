@@ -674,8 +674,24 @@ export component AppWindow inherits Window {
                 sda := TouchArea { mouse-cursor: pointer; clicked => { root.discord-ac(); } }
             }
         }
-        // alt: Oyna + loglar (port değiştir başlığın sağında, 09.12 Yiğit)
-        Rectangle { y: parent.height - 134px; height: 1px; background: #2a2a2a; }
+        // alt: port + Oyna + loglar (09.12 Yiğit: Port değiştir başlıktan buraya, Oyna'nın üstüne)
+        Rectangle { y: parent.height - 196px; height: 1px; background: #2a2a2a; }
+        Rectangle {
+            x: 12px; y: parent.height - 182px; width: parent.width - 24px; height: 52px; border-radius: 9px;
+            background: ypa.has-hover ? #ff3d7826 : #ff3d7814;
+            border-width: 1px; border-color: ypa.has-hover ? #ff8ab4 : #ff6a9a77;
+            animate background, border-color { duration: 120ms; }
+            Rectangle { x: 9px; y: (parent.height - self.height) / 2; width: 32px; height: 32px; border-radius: 8px;
+                background: @linear-gradient(135deg, #ff3d78 0%, #ff8a45 100%);
+                Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
+                    stroke: white; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
+            Text { x: 51px; y: 9px; width: parent.width - 51px - 26px; text: @tr("Port değiştir"); color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+            Text { x: 51px; y: 28px; width: parent.width - 51px - 26px; text: port-ozel ? @tr("başka port") : surum; color: T.metin3; font-size: 11.5px; overflow: elide; }
+            Path { x: parent.width - 22px; y: (parent.height - self.height) / 2; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M9 5 L16 12 L9 19"; stroke: ypa.has-hover ? white : #ff8ab4; stroke-width: 2.8px; stroke-line-cap: round; fill: transparent; }
+            ypa := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
+        }
         yo := Rectangle {
             property <bool> aktif: !oyun-acik && !kontrol-suruyor && !shader-hazirlaniyor;
             x: 12px; y: parent.height - 120px; width: parent.width - 24px; height: 50px; border-radius: 9px;
@@ -862,26 +878,26 @@ export component AppWindow inherits Window {
 
             // durum hapları kalktı (09.12 Yiğit); yerine belirgin "Port değiştir" (üst çip ve paket kartındaki düğme kalktı)
             port-gb := Rectangle {
-                x: 2px; y: 396px; height: 40px; width: pgl.preferred-width + 10px;
+                // OYNA + Series satırıyla aynı genişlikte; sol: port, sağ: düğme (09.12 Yiğit: önceki hap oturmuyordu)
+                x: 0; y: 394px; height: 50px; width: oyna-tus.width + 14px + 200px;
                 opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 520ms; }
-                border-radius: 20px;
-                background: pga.has-hover ? #ff3d7830 : #ff3d781a;
-                border-width: 1px; border-color: pga.has-hover ? #ff8ab4 : #ff6a9a88;
-                animate background, border-color { duration: 150ms; }
-                pgl := HorizontalLayout { x: 5px; height: parent.height; spacing: 10px; padding-right: 5px;
-                    VerticalLayout { alignment: center;
-                        Rectangle { width: 30px; height: 30px; border-radius: 15px; background: @linear-gradient(135deg, #ff3d78 0%, #ff8a45 100%);
-                            Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
-                                commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
-                                stroke: white; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } } }
-                    VerticalLayout { alignment: center; spacing: 0px;
-                        Text { text: @tr("Port"); color: #ffb3cf; font-size: 10.5px; }
-                        Text { text: port-ozel ? @tr("başka port") : surum; color: white; font-size: 13.5px; font-weight: 700; }
-                    }
-                    VerticalLayout { alignment: center;
-                        Rectangle { width: pgt.preferred-width + 24px; height: 28px; border-radius: 14px;
-                            background: pga.has-hover ? #ffffff26 : #ffffff14;
-                            pgt := Text { text: @tr("Port değiştir"); color: white; font-size: 12.5px; font-weight: 700; } } }
+                border-radius: 18px; background: T.oyuk;
+                border-width: 1px; border-color: pga.has-hover ? #ff8ab4aa : T.cizgi;
+                animate border-color { duration: 150ms; }
+                Rectangle { x: 9px; y: (parent.height - self.height) / 2; width: 32px; height: 32px; border-radius: 11px;
+                    background: #ff3d7826; border-width: 1px; border-color: #ff6a9a66;
+                    Path { width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
+                        stroke: #ff8ab4; stroke-width: 2.3px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
+                Text { x: 52px; y: 8px; width: pgb.x - self.x - 10px; text: @tr("Port"); color: T.silik; font-size: 10.5px; overflow: elide; }
+                Text { x: 52px; y: 22px; width: pgb.x - self.x - 10px; text: port-ozel ? @tr("başka port") : surum;
+                    color: white; font-size: 14px; font-weight: 700; overflow: elide; }
+                pgb := Rectangle {
+                    x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2; height: 34px; width: pgt.preferred-width + 30px;
+                    border-radius: 13px;
+                    background: pga.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
+                        : pga.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%) : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
+                    pgt := Text { text: @tr("Port değiştir"); color: white; font-size: 13px; font-weight: 700; }
                 }
                 pga := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
             }
@@ -891,25 +907,6 @@ export component AppWindow inherits Window {
         if T.sade: Rectangle {
             x: parent.sk; y: 20px; width: parent.width - 2 * parent.sk; height: 120px;
             opacity: yuklendi ? 1 : 0; animate opacity { duration: 450ms; }
-            // belirgin "Port değiştir" (yan menüdeki port kutusu ve paket kartındaki düğme kalktı, 09.12 Yiğit)
-            Rectangle {
-                x: parent.width - self.width - 84px; y: 2px; height: 36px; width: spl.preferred-width + 8px;
-                border-radius: 8px; background: spd.has-hover ? #ff3d7838 : #ff3d7822;
-                border-width: 1px; border-color: spd.has-hover ? #ff8ab4 : #ff6a9a99;
-                animate background, border-color { duration: 120ms; }
-                spl := HorizontalLayout { x: 4px; height: parent.height; spacing: 9px; padding-left: 8px; padding-right: 4px;
-                    VerticalLayout { alignment: center;
-                        Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
-                            commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
-                            stroke: #ff8ab4; stroke-width: 2.2px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
-                    Text { text: port-ozel ? @tr("başka port") : surum; color: T.metin; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                    VerticalLayout { alignment: center;
-                        Rectangle { width: spt.preferred-width + 20px; height: 26px; border-radius: 6px;
-                            background: @linear-gradient(90deg, #ff3d78 0%, #ff8a45 100%);
-                            spt := Text { text: @tr("Port değiştir"); color: white; font-size: 12px; font-weight: 700; } } }
-                }
-                spd := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
-            }
             HorizontalLayout {
                 y: 0; height: 40px; spacing: 14px; alignment: start;
                 Text { font-family: T.sayi; font-size: 30px; font-weight: 600; color: T.metin; vertical-alignment: center;
