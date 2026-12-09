@@ -11,6 +11,9 @@ export struct PortSatir { ad: string, ort: float, dusuk: float, oturum: int }
 // Rapor > Port durumu: PortWatch VI takibi. asama 0 başlamadı, 1 açılıyor, 2 menü, 3 dünya, 4 oynanabilir
 export struct PwSatir { ad: string, repo: string, asama: int, fps: float, yildiz: int, gpu: string, ozet: string, kalkti: bool }
 
+// Rapor > Log: tur 0 normal, 1 uyarı, 2 hata
+export struct LogSatir { metin: string, tur: int }
+
 export struct OturumSatir { tarih: string, sure: string, fps: float, donma: int, ayar: string, konsol: string, build: string }
 
 export component RaporSayfa inherits Rectangle {
@@ -31,6 +34,11 @@ export component RaporSayfa inherits Rectangle {
     in property <string> pw-durum;
     in property <[PwSatir]> pw-satirlar;
     callback pw-ac(string);                  // "" = portwatch-vi.xyz, yoksa GitHub deposu
+    in property <[LogSatir]> log-satirlar;
+    in property <string> log-bilgi;
+    in property <int> log-surum;             // her yenilemede artar: en alttaysa aşağı kaydır
+    in-out property <string> log-ara;
+    callback log-kopyala();
     in property <[NedenSatir]> teshis;
     callback paket-hazirla();
     callback teshis-kopyala();
@@ -46,16 +54,16 @@ export component RaporSayfa inherits Rectangle {
     Kart {
         x: sol-x; yer-y: ust; width: sag-x - sol-x - 20px; height: T.sade ? 736px : 690px;
         gorun: gorun; gecikme: 0ms;
-        baslik: sol-gorunum == 2 ? @tr("Port durumu") : @tr("Oturumlar");
-        rozet: sol-gorunum == 2 ? "PortWatch VI" : ozet; rozet-renk: T.soluk;
+        baslik: sol-gorunum == 2 ? @tr("Port durumu") : sol-gorunum == 3 ? @tr("Canlı log") : @tr("Oturumlar");
+        rozet: sol-gorunum == 2 ? "PortWatch VI" : sol-gorunum == 3 ? "play.log" : ozet; rozet-renk: T.soluk;
         property <float> en-yuksek: 60;
         // sekmeler: oturum listesi / port karşılaştırması (09.12 Yiğit: portları yan yana gör)
         HorizontalLayout {
             x: 20px; y: 56px; height: 28px; spacing: 0px; alignment: start;
-            for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır"), @tr("Port durumu")]: Rectangle {
+            for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır"), @tr("Port durumu"), @tr("Canlı log")]: Rectangle {
                 width: st.preferred-width + 26px;
                 border-top-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px; border-bottom-left-radius: i == 0 ? (T.sade ? 6px : 14px) : 0px;
-                border-top-right-radius: i == 2 ? (T.sade ? 6px : 14px) : 0px; border-bottom-right-radius: i == 2 ? (T.sade ? 6px : 14px) : 0px;
+                border-top-right-radius: i == 3 ? (T.sade ? 6px : 14px) : 0px; border-bottom-right-radius: i == 3 ? (T.sade ? 6px : 14px) : 0px;
                 background: sol-gorunum == i ? (T.sade ? #ff3d7833 : #ff3d7838) : sta.has-hover ? #ffffff10 : #ffffff06;
                 border-width: 1px; border-color: sol-gorunum == i ? #ff6a9a99 : #ffffff14;
                 animate background { duration: 150ms; }
@@ -233,6 +241,49 @@ export component RaporSayfa inherits Rectangle {
             property <float> oran: min(1, pwl.height / max(1px, pwl.content-height));
             x: parent.width - 4px; y: pwl.y; width: 4px; height: pwl.height; border-radius: 2px; background: #ffffff0a; visible: oran < 1;
             Rectangle { y: -pwl.viewport-y * parent.oran; height: parent.height * parent.oran; border-radius: 2px; background: #ffffff30; }
+        }
+    }
+
+    // ---------- sol, 4. sekme: canlı log (ayrı pencere yerine) ----------
+    if sol-gorunum == 3: Rectangle {
+        x: sol-x + 20px; y: ust + 100px; width: sag-x - sol-x - 60px; height: (T.sade ? 736px : 690px) - 116px;
+        // arama + düğmeler
+        Rectangle { x: 0; y: -4px; width: parent.width - 230px; height: 28px; border-radius: T.sade ? 6px : 8px; background: #ffffff08;
+            border-width: 1px; border-color: la.has-focus ? #ff8ab480 : #ffffff14;
+            Path { x: 9px; y: 7px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24; stroke: T.sonuk; stroke-width: 2px;
+                commands: "M10 4 A6 6 0 1 0 10 16 A6 6 0 1 0 10 4 M15 15 L20 20"; }
+            la := TextInput { x: 30px; width: parent.width - 40px; height: parent.height; text <=> log-ara; color: white; font-size: 12px;
+                vertical-alignment: center; single-line: true; }
+            if la.text == "": Text { x: 30px; text: @tr("Logda ara (ör. error, pipeline, OptiScaler)"); color: T.silik; font-size: 12px; vertical-alignment: center; }
+        }
+        HorizontalLayout { x: parent.width - 220px; y: -4px; width: 220px; height: 28px; spacing: 8px; alignment: end;
+            Tus { height: 28px; metin: @tr("Kopyala"); renk: #9fd4ff; simge: "M8 4 L18 4 L18 16 L8 16 Z M5 8 L5 20 L15 20"; tik => { log-kopyala(); } }
+            Tus { height: 28px; metin: @tr("Klasör"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { log-ac(); } }
+        }
+        Text { x: 0; y: 32px; width: parent.width; height: 16px; text: log-bilgi; color: T.sonuk; font-size: 10.5px; overflow: elide; }
+        Rectangle {
+            x: 0; y: 54px; width: parent.width; height: parent.height - 54px;
+            border-radius: T.sade ? 6px : 10px; background: #00000040; border-width: 1px; border-color: #ffffff0c; clip: true;
+            property <bool> takip: true;   // kullanıcı yukarı kaydırmadıysa yeni satırda en alta in
+            lf := Flickable {
+                x: 10px; y: 6px; width: parent.width - 24px; height: parent.height - 12px;
+                content-height: log-satirlar.length * 17px;
+                for l[i] in log-satirlar: Text {
+                    y: i * 17px; width: lf.width; height: 17px; text: l.metin; overflow: elide; vertical-alignment: center;
+                    font-family: T.mono; font-size: 11px;
+                    color: l.tur == 2 ? #ff9aa5 : l.tur == 1 ? #ffd27a : T.metin3;
+                }
+                flicked => { parent.takip = self.viewport-y <= min(0px, self.height - self.content-height) + 20px; }
+            }
+            property <int> surum: log-surum;
+            changed surum => {
+                if self.takip { lf.viewport-y = min(0px, lf.height - lf.content-height); }
+            }
+            Rectangle {
+                property <float> oran: min(1, lf.height / max(1px, lf.content-height));
+                x: parent.width - 8px; y: 6px; width: 4px; height: parent.height - 12px; border-radius: 2px; background: #ffffff0a; visible: oran < 1;
+                Rectangle { y: -lf.viewport-y * parent.oran; height: parent.height * parent.oran; border-radius: 2px; background: #ffffff30; }
+            }
         }
     }
 

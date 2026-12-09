@@ -9,13 +9,13 @@ import { TurkceSayfa } from "turkce.slint";
 import { GrafikSayfa, OnayarKart, GrafikSatir, GerekceSatir } from "grafik.slint";
 import { TuslarSayfa, TusSatir } from "tuslar.slint";
 import { SistemSayfa, Bilgi, Adim } from "sistem.slint";
-import { RaporSayfa, OturumSatir, NedenSatir, PortSatir, PwSatir } from "rapor.slint";
+import { RaporSayfa, OturumSatir, NedenSatir, PortSatir, PwSatir, LogSatir } from "rapor.slint";
 import { YardimSayfa, Soru } from "yardim.slint";
 import { ModlarSayfa, ToplulukMod } from "modlar.slint";
 import { HazirlikPencere } from "hazirlik.slint";
 export { HazirlikPencere }
 import { AyarlarSayfa } from "ayarlar.slint";
-export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir }
+export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir, LogSatir }
 
 component Nav inherits Rectangle {
     in property <string> ad;
@@ -335,6 +335,11 @@ export component AppWindow inherits Window {
     in property <string> pw-durum;
     in property <[PwSatir]> pw-satirlar;
     callback pw-ac(string);
+    in property <[LogSatir]> log-satirlar;
+    in property <string> log-bilgi;
+    in property <int> log-surum;
+    in-out property <string> log-ara;
+    callback log-kopyala();
     in-out property <int> grafik-sekme: 0;
     in property <string> rapor-ozet;
     in property <string> son-cikis;
@@ -712,7 +717,7 @@ export component AppWindow inherits Window {
         }
         Text { x: 0; y: parent.height - 56px; width: parent.width; height: 24px; horizontal-alignment: center; vertical-alignment: center;
             text: @tr("Logları aç"); color: yla.has-hover ? white : T.metin3; font-size: 12.5px;
-            yla := TouchArea { mouse-cursor: pointer; clicked => { klasor-ac("log"); } } }
+            yla := TouchArea { mouse-cursor: pointer; clicked => { rapor-sol = 3; sayfa = 5; sayfa-acildi(5); } } }
     }
 
     // ================= sayfa alanı: Sade'de yan menünün sağı, Gün batımında tüm pencere =================
@@ -1146,6 +1151,7 @@ export component AppWindow inherits Window {
         portlar: rapor-portlar; port-olcek: rapor-port-olcek; kars-konsol <=> kars-konsol; kars-son <=> kars-son;
         sol-gorunum <=> rapor-sol;
         pw-durum: pw-durum; pw-satirlar: pw-satirlar; pw-ac(r) => { root.pw-ac(r); }
+        log-satirlar: log-satirlar; log-bilgi: log-bilgi; log-surum: log-surum; log-ara <=> log-ara; log-kopyala => { root.log-kopyala(); }
         kars-degisti => { root.kars-degisti(); }
         teshis: teshis;
         eylem(id) => { yardim-eylem(id); }

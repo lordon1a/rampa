@@ -19,6 +19,7 @@ mod kayit;
 mod indir;
 mod larp;
 mod larp_indir;
+mod canli_log;
 mod katalog;
 mod mfg;
 mod portwatch;
@@ -5416,6 +5417,14 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    bagla!(on_log_kopyala, |ui| {
+        let Some(dir) = durum().borrow().paket.as_ref().map(|p| p.log_dir()) else { return };
+        let v = canli_log::oku(&dir, &ui.get_log_ara());
+        let metin: Vec<String> = v.into_iter().map(|s| s.metin).collect();
+        let ok = bakim::panoya_kopyala(&metin.join("\r\n")).is_ok();
+        ui.set_log_bilgi(if ok { t!("{} satır panoya kopyalandı.", "Copied {} lines to the clipboard.", metin.len()) }
+                         else { t!("Panoya kopyalanamadı.", "Couldn't copy to the clipboard.") }.into());
+    });
     bagla!(on_pw_ac, |_ui, repo| {
         let url = if repo.is_empty() { portwatch::SITE.to_string() } else { format!("https://github.com/{repo}") };
         let _ = Command::new("explorer").arg(url).spawn();
@@ -5953,6 +5962,39 @@ fn main() -> Result<(), slint::PlatformError> {
                     if canli { saat2.restart(); } else { saat2.stop(); }
                 }
             }
+        });
+    }
+
+    // Rapor > Log açıkken: logu saniyede bir yenile (dosya değişmediyse okumaz)
+    let log_saat = slint::Timer::default();
+    {
+        let z = ui.as_weak();
+        let mut son: (u64, u64, String, PathBuf) = (0, 0, String::new(), PathBuf::new());
+        log_saat.start(slint::TimerMode::Repeated, Duration::from_millis(1000), move || {
+            let Some(ui) = z.upgrade() else { return };
+            if ui.get_sayfa() != 5 || ui.get_rapor_sol() != 3 {
+                son.2 = "\u{0}".into(); // sekmeye dönünce yeniden oku
+                return;
+            }
+            let Some(dir) = durum().borrow().paket.as_ref().map(|p| p.log_dir()) else { return };
+            let (boy, zaman) = canli_log::imza(&dir);
+            let ara = ui.get_log_ara().to_string();
+            if (boy, zaman) == (son.0, son.1) && ara == son.2 && dir == son.3 {
+                return;
+            }
+            let v = canli_log::oku(&dir, &ara);
+            ui.set_log_bilgi(if v.is_empty() {
+                if ara.trim().is_empty() {
+                    t!("Henüz log yok. Oyunu Rampa'dan açınca buraya canlı akar.", "No log yet. Start the game from Rampa and it streams here live.")
+                } else {
+                    t!("\"{}\" geçen satır yok.", "No lines contain \"{}\".", ara.trim())
+                }
+            } else {
+                t!("{} · son {} satır", "{} · last {} lines", dir.join("play.log").display(), v.len())
+            }.into());
+            ui.set_log_satirlar(model(v.into_iter().map(|s| LogSatir { metin: s.metin.into(), tur: s.tur }).collect()));
+            ui.set_log_surum(ui.get_log_surum() + 1);
+            son = (boy, zaman, ara, dir);
         });
     }
 
