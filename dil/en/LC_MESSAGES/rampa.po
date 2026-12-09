@@ -1732,3 +1732,36 @@ msgstr "Player: {}"
 
 msgid "Yeni profil adı (ör. Kardeşim)"
 msgstr "New profile name (e.g. Alex)"
+
+msgid "Açılıyor"
+msgstr "Boots"
+
+msgid "Başlamadı"
+msgstr "Not started"
+
+msgid "Canlı log"
+msgstr "Live log"
+
+msgid "Dünya"
+msgstr "World"
+
+msgid "GitHub'dan kaldırıldı"
+msgstr "Taken down"
+
+msgid "Klasör"
+msgstr "Folder"
+
+msgid "Kopyala"
+msgstr "Copy"
+
+msgid "Logda ara (ör. error, pipeline, OptiScaler)"
+msgstr "Search the log (e.g. error, pipeline, OptiScaler)"
+
+msgid "Menü"
+msgstr "Menu"
+
+msgid "Oynanır"
+msgstr "Playable"
+
+msgid "Port durumu"
+msgstr "Port status"

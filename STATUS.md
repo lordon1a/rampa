@@ -909,3 +909,10 @@ Sırada:
 ## Park
 
 - 07.12 22:40 (kanıtlı): GitHub zip `larp-src` yokken derlenmiyordu (`tuslar` ../larp-src istiyor). `build.rs` artık larp-src yoksa uyarı verip DLL'siz derliyor (`cfg(rampa_tuslar)` yok → `TUSLAR_DLL` boş, xinput1_4 yazılmaz). larp-src'siz kopyada derleme geçti; repoda DLL gömülü, 100 test geçti. Commit/push yapılmadı.
+
+## v0.6.43 (09.12, hazır, Yiğit'in onayı bekleniyor — yayınlanmadı)
+- Kanıtlı: portun exe'sindeki ayar kataloğu okunuyor (katalog.rs; larp 1.3.0/1.3.1, dilih 1.2.4.3, VODKA 0.4.7, Gimzzy 4.0.4 exe'lerinde liste çıktı). Tabloda olmayan ayarlar Grafik > Tüm ayarlar > "Portun diğer ayarları"nda; SAS-CNF exe'si bu PC'de yok, denenmedi.
+- Kanıtlı: Rapor > Port durumu (PortWatch tracker.json, 15 dk önbellek), Rapor > Canlı log (play.log + .err, arama/kopyala), Son haberler'de kartına uygun port satırı, monitör satırı gerçek ekranlar, HDR10 adı. İki temada + İngilizcede ekran görüntüsüyle bakıldı, 175 test geçti.
+- Komut satırı yapılmadı: hiçbir port stdin'den komut okumuyor (exe taraması). Ko-fi: Yiğit "şimdilik olmasın".
+- Sürüm notu artık İngilizce (yayinla.ps1 + duyuru/notes_<etiket>.md).
+- Açık: larp v1.3.1-rc.2 / rc.3-test1 çıktı; eziogg çökmesi orada düzelmiş mi bakılmadı.

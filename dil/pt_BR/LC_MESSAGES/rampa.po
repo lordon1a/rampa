@@ -59,6 +59,11 @@ msgstr " s"
 msgid " {:.0} GB RAM: hapishaneden sonra şehirde donma olabilir; oynarken arka plandaki programları kapat."
 msgstr " {:.0} GB RAM: expect freezes in the city after the prison; close background apps while playing."
 
+#. EN:  {} was turned off (same dxgi.dll slot, the game loads only one); turn it back on with its card switch.
+#. ceviri: yok
+msgid " {} kapatıldı (aynı dxgi.dll yuvası, oyun yalnız birini yükler); kartının anahtarıyla geri açabilirsin."
+msgstr " {} was turned off (same dxgi.dll slot, the game loads only one); turn it back on with its card switch."
+
 #. EN:  Frame generation can't work without an upscaler: turned it off too.
 #. ceviri: yok
 msgid " Ölçekleyici kapalıyken kare üretimi çalışmaz: onu da kapattım."
@@ -73,6 +78,11 @@ msgstr "\"Turn on\" sets frame generation to DLSS 3x; nothing else is installed.
 #. ceviri: yok
 msgid "\"Tümü\" sekmesinden Kerosene, Protagonist Swap, Menyoo DX12, VISE veya kare üretimi modlarını tek tıkla kurabilirsin."
 msgstr "Install Kerosene, Protagonist Swap, Menyoo DX12, VISE or frame generation mods in one click from the \"All\" tab."
+
+#. EN: No lines contain \"{}\".
+#. ceviri: yok
+msgid "\"{}\" geçen satır yok."
+msgstr "No lines contain \"{}\"."
 
 #. EN: {}%
 #. ceviri: yok
@@ -384,6 +394,11 @@ msgstr "The unpacked zip has no vodka.exe or shader-replace."
 msgid "Açıldı: larp'ın kendi kilit açıcısı, kare üretimi DLSS 3x. Oyunda F10 → Kare üretimi'nden 2x-6x seç."
 msgstr "On: larp's own unlocker, frame generation DLSS 3x. In game, pick 2x-6x in F10 → Frame generation."
 
+#. EN: Açılıyor
+#. ceviri: yok
+msgid "Açılıyor"
+msgstr "Açılıyor"
+
 #. EN: CAN THIS PC RUN THE GAME?
 #. ceviri: yok
 msgid "BU BİLGİSAYAR OYUNU KALDIRIR MI?"
@@ -458,6 +473,11 @@ msgstr "Another port (exe)…"
 #. ceviri: yok
 msgid "Başka port: yalnız başlatma"
 msgstr "Other port: launch only"
+
+#. EN: Başlamadı
+#. ceviri: yok
+msgid "Başlamadı"
+msgstr "Başlamadı"
 
 #. EN: Start
 #. ceviri: yok
@@ -779,6 +799,11 @@ msgstr "Play as is"
 msgid "Canavar"
 msgstr "Beast"
 
+#. EN: Canlı log
+#. ceviri: yok
+msgid "Canlı log"
+msgstr "Canlı log"
+
 #. EN: D3D12Core.dll missing
 #. ceviri: yok
 msgid "D3D12Core.dll eksik"
@@ -994,6 +1019,11 @@ msgstr "Stopping…"
 msgid "Durum"
 msgstr "Status"
 
+#. EN: Dünya
+#. ceviri: yok
+msgid "Dünya"
+msgstr "Dünya"
+
 #. EN: World fps
 #. ceviri: yok
 msgid "Dünya fps"
@@ -1179,6 +1209,11 @@ msgstr "My fps is low"
 msgid "FSR eksik · paketi kontrol et"
 msgstr "FSR missing · check package"
 
+#. EN: with FSR and HDR10 settings
+#. ceviri: yok
+msgid "FSR ve HDR10 ayarlarıyla"
+msgstr "with FSR and HDR10 settings"
+
 #. EN: Mouse sensitivity
 #. ceviri: yok
 msgid "Fare hassasiyeti"
@@ -1318,6 +1353,11 @@ msgstr "GitHub is getting too many requests right now; try again shortly."
 #. ceviri: yok
 msgid "GitHub'da aç ↗"
 msgstr "Open on GitHub ↗"
+
+#. EN: GitHub'dan kaldırıldı
+#. ceviri: yok
+msgid "GitHub'dan kaldırıldı"
+msgstr "GitHub'dan kaldırıldı"
 
 #. EN: Redacted diagnostics summary copied to clipboard (username and paths masked).
 #. ceviri: yok
@@ -1584,6 +1624,11 @@ msgstr "HelixSR FG removed; frame generation set back to what your card supports
 msgid "HelixSR FG kurulu (aynı dxgi.dll slotunu kullanır). Önce HelixSR FG'yi kaldır."
 msgstr "HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first."
 
+#. EN: HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first.
+#. ceviri: yok
+msgid "HelixSR FG kurulu (aynı dxgi.dll yuvasını kullanır). Önce HelixSR FG'yi kaldır."
+msgstr "HelixSR FG is installed (uses the same dxgi.dll slot). Remove HelixSR FG first."
+
 #. EN: HelixSR FG is installed: it cannot run alongside XeSS MFG Unlocker. Remove HelixSR FG first.
 #. ceviri: yok
 msgid "HelixSR FG kurulu: XeSS MFG Unlocker ile aynı anda çalışmaz. Önce HelixSR FG'yi kaldır."
@@ -1638,6 +1683,11 @@ msgstr "Not known yet: start the game once"
 #. ceviri: yok
 msgid "Henüz kurulu mod yok."
 msgstr "No mods installed yet."
+
+#. EN: No log yet. Start the game from Rampa and it streams here live.
+#. ceviri: yok
+msgid "Henüz log yok. Oyunu Rampa'dan açınca buraya canlı akar."
+msgstr "No log yet. Start the game from Rampa and it streams here live."
 
 #. EN: No session yet. Play once and your fps, freezes and CPU load show up here.
 #. ceviri: yok
@@ -1919,6 +1969,11 @@ msgstr "Your GPU is RTX 50 ({}): 3x and 4x are already unlocked. Just pick them 
 msgid "Kartın belleği dolunca dokular yeniden yüklenir ve oyun takılır. Doku ayrıntısını bir seviye düşürmek en çok işe yarar."
 msgstr "When the card's memory is full, textures reload and the game stutters. Lowering texture detail one level helps most."
 
+#. EN: Fits your GPU
+#. ceviri: yok
+msgid "Kartına uygun"
+msgstr "Fits your GPU"
+
 #. EN: Where should I save the save?
 #. ceviri: yok
 msgid "Kaydı nereye kaydedeyim?"
@@ -2039,6 +2094,11 @@ msgstr "Classic · most stable (about {:.0}–{:.0} fps)"
 msgid "Klasik · senin ölçümün ({} oturum)"
 msgstr "Classic · your measurement ({} sessions)"
 
+#. EN: Klasör
+#. ceviri: yok
+msgid "Klasör"
+msgstr "Klasör"
+
 #. EN: Could not create folder: {e}
 #. ceviri: yok
 msgid "Klasör açılamadı: {e}"
@@ -2133,6 +2193,11 @@ msgstr "Console profile"
 #. ceviri: yok
 msgid "Kontrol ediliyor"
 msgstr "Checking"
+
+#. EN: Kopyala
+#. ceviri: yok
+msgid "Kopyala"
+msgstr "Kopyala"
 
 #. EN: Clean up unused larp packages.
 #. ceviri: yok
@@ -2259,6 +2324,11 @@ msgstr "Logs folder"
 msgid "Log yazılamadı: {e}"
 msgstr "Could not write the log: {e}"
 
+#. EN: Logda ara (ör. error, pipeline, OptiScaler)
+#. ceviri: yok
+msgid "Logda ara (ör. error, pipeline, OptiScaler)"
+msgstr "Logda ara (ör. error, pipeline, OptiScaler)"
+
 #. EN: Logs
 #. ceviri: yok
 msgid "Loglar"
@@ -2313,6 +2383,11 @@ msgstr "Could not write MFGUnlocker.dll (game may be running): {e}"
 #. ceviri: yok
 msgid "MODLAR MERKEZİ"
 msgstr "MODS HUB"
+
+#. EN: Menü
+#. ceviri: yok
+msgid "Menü"
+msgstr "Menü"
 
 #. EN: Could not move the current save aside (the game may be running): {e}
 #. ceviri: yok
@@ -2504,6 +2579,11 @@ msgstr "OptiScaler moved from bin\\winmm.dll to bin\\dxgi.dll (it keeps working)
 msgid "OptiScaler bin\\winmm.dll'den dxgi.dll'e taşınamadı (oyun açık mı?): {e}"
 msgstr "Could not move OptiScaler from bin\\winmm.dll to dxgi.dll (is the game running?): {e}"
 
+#. EN: OptiScaler was installed here by hand ({}): Rampa leaves it alone and it works as is. To let Rampa install it, delete that file first.
+#. ceviri: yok
+msgid "OptiScaler bu klasöre elle kurulmuş ({}): Rampa ona dokunmaz, olduğu gibi çalışır. Rampa'nın kurmasını istersen önce o dosyayı sil."
+msgstr "OptiScaler was installed here by hand ({}): Rampa leaves it alone and it works as is. To let Rampa install it, delete that file first."
+
 #. EN: OptiScaler is installed twice: bin\\winmm.dll and bin\\dxgi.dll. Delete bin\\winmm.dll (dxgi.dll is enough), then install the patch.
 #. ceviri: yok
 msgid "OptiScaler iki kez kurulu: bin\\winmm.dll ve bin\\dxgi.dll. bin\\winmm.dll'i sil (dxgi.dll yeter), sonra yamayı kur."
@@ -2638,6 +2718,11 @@ msgstr "before Play"
 #. ceviri: yok
 msgid "Oyna'ya bas, eksik olanı birlikte seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır."
 msgstr "Press Play and we'll pick what's missing together. Rampa carries no game files; it uses yours."
+
+#. EN: Oynanır
+#. ceviri: yok
+msgid "Oynanır"
+msgstr "Oynanır"
 
 #. EN: Playable.
 #. ceviri: yok
@@ -3099,6 +3184,21 @@ msgstr "Starting the port."
 msgid "Port değiştir: larp, Gimzzy, larp-dilih…"
 msgstr "Change port: larp, Gimzzy, larp-dilih…"
 
+#. EN: Port durumu
+#. ceviri: yok
+msgid "Port durumu"
+msgstr "Port durumu"
+
+#. EN: Fetching port status from PortWatch VI…
+#. ceviri: yok
+msgid "PortWatch VI'den port durumu alınıyor…"
+msgstr "Fetching port status from PortWatch VI…"
+
+#. EN: Couldn't reach PortWatch VI: {}
+#. ceviri: yok
+msgid "PortWatch VI'ye ulaşılamadı: {}"
+msgstr "Couldn't reach PortWatch VI: {}"
+
 #. EN: Compare ports
 #. ceviri: yok
 msgid "Portları karşılaştır"
@@ -3163,6 +3263,11 @@ msgstr "Multi frame generation for RTX 20/30, AMD and GTX cards (OptiScaler / He
 #. ceviri: yok
 msgid "RTX 40/50'de indirme yok: Rampa larp'ın kendi kilit açıcısını açar."
 msgstr "Nothing to download on RTX 40/50: Rampa turns on larp's own unlocker."
+
+#. EN: built-in DLSS and frame generation (up to 6x) on RTX 40/50, no extra mod needed
+#. ceviri: yok
+msgid "RTX 40/50'de yerleşik DLSS ve kare üretimi (6x'e kadar), ek mod gerekmez"
+msgstr "built-in DLSS and frame generation (up to 6x) on RTX 40/50, no extra mod needed"
 
 #. EN: RTX 40/50: uses larp's built-in unlocker, no external mod needed.
 #. ceviri: yok
@@ -3273,6 +3378,11 @@ msgstr "Back to Rampa's layout"
 #. ceviri: yok
 msgid "Rampa'nın klasörüne yazılamıyor ({e}). Rampa'yı Belgeler ya da Masaüstü gibi bir klasöre taşı."
 msgstr "Can't write to Rampa's folder ({e}). Move Rampa to a folder like Documents or Desktop."
+
+#. EN: a mod Rampa doesn't recognise
+#. ceviri: yok
+msgid "Rampa'nın tanımadığı bir mod"
+msgstr "a mod Rampa doesn't recognise"
 
 #. EN: Back to Rampa's default layout.
 #. ceviri: yok
@@ -3408,6 +3518,11 @@ msgstr "Click a row, press a key (Esc cancels). Mouse: LMB shoot, RMB aim · Rig
 #. ceviri: yok
 msgid "Sayfalar"
 msgstr "Pages"
+
+#. EN: Fastest for you
+#. ceviri: yok
+msgid "Sende en hızlı"
+msgstr "Fastest for you"
 
 #. EN: Series S + {}: {}.
 #. ceviri: yok
@@ -4069,11 +4184,6 @@ msgstr "Xbox · PlayStation"
 msgid "XeSS MFG Unlocker / MFG Unlocker açıkken larp bin\\winmm.dll'i yüklemiyor. Yamayı yeniden kurunca bin\\mods\\ altına taşınır ve birlikte çalışır."
 msgstr "While XeSS MFG Unlocker / MFG Unlocker is on, larp does not load bin\\winmm.dll. Reinstalling moves the patch into bin\\mods\\ so both work together."
 
-#. EN: XeSS MFG Unlocker is installed: the two cannot run together. Turn XeSS MFG Unlocker off or remove it first.
-#. ceviri: yok
-msgid "XeSS MFG Unlocker kurulu: ikisi aynı anda çalışmaz. Önce XeSS MFG Unlocker'ı kapat ya da kaldır."
-msgstr "XeSS MFG Unlocker is installed: the two cannot run together. Turn XeSS MFG Unlocker off or remove it first."
-
 #. EN: INSTALL PATCH
 #. ceviri: yok
 msgid "YAMAYI KUR"
@@ -4414,6 +4524,11 @@ msgstr "low: frequent freezes, lightest preset"
 msgid "açık"
 msgstr "on"
 
+#. EN: avg {:.0} fps in the open world ({} sessions)
+#. ceviri: yok
+msgid "açık dünyada ort. {:.0} fps ({} oturum)"
+msgstr "avg {:.0} fps in the open world ({} sessions)"
+
 #. EN: checking…
 #. ceviri: yok
 msgid "bakılıyor…"
@@ -4429,15 +4544,10 @@ msgstr "checking…"
 msgid "başka port"
 msgstr "other port"
 
-#. EN: Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first.
+#. EN: Another dxgi.dll is in bin ({}). Remove it first.
 #. ceviri: yok
-msgid "bin klasöründe başka bir dxgi.dll (ör. HelixSR FG, Menyoo veya OptiScaler) var. Önce onu kaldır."
-msgstr "Another dxgi.dll (e.g. HelixSR FG, Menyoo or OptiScaler) is in bin. Remove it first."
-
-#. EN: Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first.
-#. ceviri: yok
-msgid "bin klasöründe başka bir modun dxgi.dll'i var (Menyoo / OptiScaler / ReShade). Önce onu kaldır."
-msgstr "Another mod's dxgi.dll is in bin (Menyoo / OptiScaler / ReShade). Remove it first."
+msgid "bin klasöründe başka bir dxgi.dll var ({}). Önce onu kaldır."
+msgstr "Another dxgi.dll is in bin ({}). Remove it first."
 
 #. EN: There's another mod's winmm.dll in the bin folder. Rampa won't install over it; remove that mod, then install the patch.
 #. ceviri: yok
@@ -4519,6 +4629,11 @@ msgstr "unsupported"
 msgid "değiştir"
 msgstr "switch"
 
+#. EN: dilih's fixes and its own launcher settings
+#. ceviri: yok
+msgid "dilih düzeltmeleri ve kendi başlatıcı ayarları"
+msgstr "dilih's fixes and its own launcher settings"
+
 #. EN: On dilih, {} makes black squares on the ground (dilih #180). Fix: sets them to Low, keeps the sun at Medium.
 #. ceviri: yok
 msgid "dilih'te {} zeminde siyah kareler yapar (dilih #180). Düzelt: Low'a çeker, güneşi Medium'da tutar."
@@ -4549,6 +4664,16 @@ msgstr "manual"
 msgid "elle kurulmuş"
 msgstr "installed by hand"
 
+#. EN: a hand-installed Menyoo
+#. ceviri: yok
+msgid "elle kurulmuş Menyoo"
+msgstr "a hand-installed Menyoo"
+
+#. EN: a hand-installed OptiScaler
+#. ceviri: yok
+msgid "elle kurulmuş OptiScaler"
+msgstr "a hand-installed OptiScaler"
+
 #. EN: translating the heaviest last shaders: can take a few minutes the first time, pipelines next
 #. ceviri: yok
 msgid "en ağır son shader'lar çevriliyor: ilk seferde birkaç dakika sürebilir, sonra pipeline'lar"
@@ -4563,6 +4688,16 @@ msgstr "most stable"
 #. ceviri: yok
 msgid "en yeni"
 msgstr "newest"
+
+#. EN: The eziogg bundle already includes OptiScaler (Insert in game); no need to install it separately.
+#. ceviri: yok
+msgid "eziogg paketi zaten OptiScaler içerir (oyunda Insert ile açılır); ayrıca kurmana gerek yok."
+msgstr "The eziogg bundle already includes OptiScaler (Insert in game); no need to install it separately."
+
+#. EN: up to 6x frame generation with the eziogg bundle (RTX 20/30)
+#. ceviri: yok
+msgid "eziogg paketiyle 6x'e kadar kare üretimi (RTX 20/30)"
+msgstr "up to 6x frame generation with the eziogg bundle (RTX 20/30)"
 
 #. EN: Could not write game-dir.txt: {e}
 #. ceviri: yok
@@ -4668,6 +4803,11 @@ msgstr "frame generation off"
 #. ceviri: yok
 msgid "kayıtlar"
 msgstr "saves"
+
+#. EN: with its own frame generation and HDR10 settings
+#. ceviri: yok
+msgid "kendi kare üretimi ve HDR10 ayarlarıyla"
+msgstr "with its own frame generation and HDR10 settings"
 
 #. EN: close it yourself
 #. ceviri: yok
@@ -4828,6 +4968,16 @@ msgstr "Download larp"
 #. ceviri: yok
 msgid "larp'ı kendiliğinden güncelle"
 msgstr "Update larp automatically"
+
+#. EN: larp's AMD build: FSR 4 / 3.1 and FSR frame generation
+#. ceviri: yok
+msgid "larp'ın AMD sürümü: FSR 4 / 3.1 ve FSR kare üretimi"
+msgstr "larp's AMD build: FSR 4 / 3.1 and FSR frame generation"
+
+#. EN: larp's Intel Arc test build
+#. ceviri: yok
+msgid "larp'ın Intel Arc test sürümü"
+msgstr "larp's Intel Arc test build"
 
 #. EN: There's another dxgi.dll in larp's bin folder (another mod). Remove it first.
 #. ceviri: yok
@@ -5414,10 +5564,20 @@ msgstr "{} sessions"
 msgid "{} oturum · açık dünyada {} · ort. {:.0} fps"
 msgstr "{} sessions · {} in the open world · avg {:.0} fps"
 
+#. EN: {} ports · {} playable · PortWatch VI, updated {}
+#. ceviri: yok
+msgid "{} port · {} tanesi oynanabilir · PortWatch VI, {} güncellendi"
+msgstr "{} ports · {} playable · PortWatch VI, updated {}"
+
 #. EN: {} h {} min
 #. ceviri: yok
 msgid "{} sa {} dk"
 msgstr "{} h {} min"
+
+#. EN: Copied {} lines to the clipboard.
+#. ceviri: yok
+msgid "{} satır panoya kopyalandı."
+msgstr "Copied {} lines to the clipboard."
 
 #. EN: {} selected and pinned (auto-update won't overwrite it). Press Play.
 #. ceviri: yok
@@ -5514,6 +5674,11 @@ msgstr "{} · page file {}"
 msgid "{} · senin ölçümün ({} oturum)"
 msgstr "{} · your measurement ({} sessions)"
 
+#. EN: {} · last {} lines
+#. ceviri: yok
+msgid "{} · son {} satır"
+msgstr "{} · last {} lines"
+
 #. EN: {} · about {:.0}–{:.0} fps
 #. ceviri: yok
 msgid "{} · yaklaşık {:.0}–{:.0} fps"
@@ -5538,6 +5703,11 @@ msgstr "{} things to fix."
 #. ceviri: yok
 msgid "{} öneri · Sistem'de düzelt"
 msgstr "{} to fix · fix in System"
+
+#. EN: {} is currently {} that Rampa didn't install. {} uses the same dxgi.dll slot and the game loads only one: delete or rename that file first.
+#. ceviri: yok
+msgid "{} şu an {} ve Rampa onu kurmamış. {} aynı dxgi.dll yuvasını kullanır, oyun yalnız birini yükler: önce o dosyayı sil ya da adını değiştir."
+msgstr "{} is currently {} that Rampa didn't install. {} uses the same dxgi.dll slot and the game loads only one: delete or rename that file first."
 
 #. EN: Chapter {} · {}
 #. ceviri: yok
