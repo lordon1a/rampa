@@ -555,16 +555,30 @@ pub struct Satir {
 }
 
 pub fn satirlar(dosya: &Path) -> Vec<Satir> {
+    satirlar_exe(dosya, None)
+}
+
+/// Grafik listesi: Rampa'nın tablosu (Türkçe ad ve açıklama) + portun exe'sindeki katalog (`katalog.rs`). Katalogdaki
+/// seçenekler o portun gerçekte kabul ettikleri (dosyada "Values:" yorumu yoksa da); tabloda olmayan her ayar (portun
+/// yeni eklediği) "Portun diğer ayarları" grubunda, portun kendi etiketi ve açıklamasıyla görünür.
+pub fn satirlar_exe(dosya: &Path, exe: Option<&Path>) -> Vec<Satir> {
     let dosyadan = oku(dosya);
+    let katalog = exe.map(crate::katalog::oku).unwrap_or_default();
     let en = crate::dil::en();
+    let kat = |k: &str| katalog.iter().find(|g| anahtar_eslesir(g.anahtar, k));
     let cevir = |t: &'static crate::tablo::Tanim, d: Option<&Ayar>| {
-        let degerler = d.map(|d| d.degerler.clone()).filter(|v| v.len() >= 2).unwrap_or_else(|| crate::tablo::degerler(t));
+        let degerler = d
+            .map(|d| d.degerler.clone())
+            .filter(|v| v.len() >= 2)
+            .or_else(|| kat(t.anahtar).filter(|g| !g.degerler.is_empty()).map(|g| varsayilanli(&g.degerler)))
+            .unwrap_or_else(|| crate::tablo::degerler(t));
         Satir {
             anahtar: t.anahtar,
             bolum: t.bolum,
             ad: if en { t.en.to_string() } else { t.ad.to_string() },
             aciklama: if en {
                 d.map(|d| d.aciklama.split(". ").next().unwrap_or("").trim_end_matches('.').to_string()).filter(|s| !s.is_empty())
+                    .or_else(|| kat(t.anahtar).map(|g| ilk_cumle(&g.aciklama)))
                     .unwrap_or_default()
             } else {
                 t.aciklama.to_string()
@@ -584,7 +598,37 @@ pub fn satirlar(dosya: &Path) -> Vec<Satir> {
             v.push(cevir(t, Some(d)));
         }
     }
+    // Rampa'nın tablosunda olmayan, portun kendi kataloğundaki ayarlar (yeni larp/dilih/VODKA ayarları)
+    let son_grup = (crate::tablo::GRUPLAR.len() - 1) as u8;
+    for g in katalog.iter() {
+        if g.degerler.is_empty() || v.iter().any(|s| anahtar_eslesir(s.anahtar, g.anahtar)) {
+            continue;
+        }
+        let d = dosyadan.iter().find(|a| anahtar_eslesir(&a.anahtar, g.anahtar));
+        v.push(Satir {
+            anahtar: g.anahtar,
+            bolum: g.bolum,
+            ad: g.ad.clone(),
+            aciklama: ilk_cumle(&g.aciklama),
+            deger: d.map(|d| d.deger.clone()).unwrap_or_else(|| "default".into()),
+            degerler: varsayilanli(&g.degerler),
+            grup: son_grup,
+        });
+    }
     v
+}
+
+/// Katalog seçeneklerinin başına oyunun kendi değeri ("default") konur.
+fn varsayilanli(d: &[String]) -> Vec<String> {
+    let mut v = vec!["default".to_string()];
+    v.extend(d.iter().filter(|x| x.as_str() != "default").cloned());
+    v
+}
+
+/// Uzun açıklamanın ilk cümlesi (satıra sığsın).
+fn ilk_cumle(s: &str) -> String {
+    let i = s.find(". ").map_or(s.len(), |i| i + 1);
+    s[..i].trim().to_string()
 }
 
 /// Değerin ekranda okunuşu.

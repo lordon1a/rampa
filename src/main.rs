@@ -19,6 +19,7 @@ mod kayit;
 mod indir;
 mod larp;
 mod larp_indir;
+mod katalog;
 mod mfg;
 mod modlar;
 mod pencere;
@@ -1707,7 +1708,7 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
         return;
     };
     let dosya = p.ayar_dosyasi();
-    let satirlar = grafik::satirlar(&dosya);
+    let satirlar = grafik::satirlar_exe(&dosya, Some(&p.larp_exe()));
     let sec = baslat::secenekler(&p.dir);
     let kare = kare_hizi(p);
     let vram_satir = GrafikSatir {
@@ -3074,7 +3075,7 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
         return;
     }
     let dosya = p.ayar_dosyasi();
-    let satirlar = grafik::satirlar(&dosya);
+    let satirlar = grafik::satirlar_exe(&dosya, Some(&p.larp_exe()));
     let Some(s) = satirlar.iter().find(|s| s.anahtar == anahtar) else { return };
     let yeni = dondur(&s.degerler, &s.deger);
     let mut yaz = vec![(s.bolum, s.anahtar, yeni.clone())];
@@ -4959,6 +4960,10 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_mod_kart(d.borrow().ayar.mod_kart || std::env::var("RAMPA_TEST_MOD_KART").is_ok_and(|v| v == "1"));
     if let Some(k) = std::env::var("RAMPA_TEST_MOD_KAYDIR").ok().and_then(|v| v.parse::<i32>().ok()) {
         ui.set_mod_test_kaydir(k);
+    }
+    if let Some(k) = std::env::var("RAMPA_TEST_GRAFIK_KAYDIR").ok().and_then(|v| v.parse::<i32>().ok()) {
+        ui.set_grafik_sekme(1);
+        ui.set_grafik_test_kaydir(k);
     }
     if std::env::var("RAMPA_TEST_RAPOR").is_ok_and(|v| v == "1") {
         ui.set_rapor_sol(1);

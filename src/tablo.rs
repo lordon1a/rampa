@@ -23,6 +23,8 @@ pub const GRUPLAR: &[(&str, &str)] = &[
     ("Su", "Water"),
     ("İnsanlar, araçlar, doğa", "People, vehicles, nature"),
     ("Gelişmiş", "Advanced"),
+    // Rampa'nın tablosunda olmayan, portun exe'sindeki katalogdan gelen ayarlar (katalog.rs); son grup kalmalı
+    ("Portun diğer ayarları", "More settings from your port"),
 ];
 
 const KALITE: &str = "default, low, medium, high, ultra";

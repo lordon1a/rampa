@@ -329,6 +329,8 @@ export component AppWindow inherits Window {
     callback kars-degisti();
     in-out property <int> rapor-sol: 0;
     in property <int> mod-test-kaydir: 0;
+    in property <int> grafik-test-kaydir: 0;
+    in-out property <int> grafik-sekme: 0;
     in property <string> rapor-ozet;
     in property <string> son-cikis;
     in property <string> paket-mesaj;
@@ -1104,7 +1106,7 @@ export component AppWindow inherits Window {
     GrafikSayfa {
         opacity: sayfa == 2 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 2; yalniz-larp: port-ozel;
-        onayarlar: onayarlar; secili: onayar; satirlar: grafik-satirlar; tum: grafik-tum; gerekce: gerekce; oneri-ad: oneri-ad; genel-seviye: genel-seviye; genel-seviye-ad: genel-seviye-ad; not: tahmin-not;
+        onayarlar: onayarlar; secili: onayar; satirlar: grafik-satirlar; tum: grafik-tum; sekme <=> grafik-sekme; test-kaydir: grafik-test-kaydir * 1px; gerekce: gerekce; oneri-ad: oneri-ad; genel-seviye: genel-seviye; genel-seviye-ad: genel-seviye-ad; not: tahmin-not;
         sorun: grafik-sorun; vram-uyari: grafik-vram-uyari; mesaj: grafik-mesaj; mesaj-hata: grafik-mesaj-hata; oyun-acik: oyun-acik;
         klasik: grafik-klasik;
         sec(i) => { onayar-sec(i); }

@@ -38,6 +38,7 @@ export component GrafikSayfa inherits Rectangle {
     in property <bool> mesaj-hata;
     in property <bool> oyun-acik;
     in-out property <int> sekme;             // 0 ana, 1 tüm
+    in property <length> test-kaydir;        // yalnız ekran görüntüsü testi (RAMPA_TEST_GRAFIK_KAYDIR)
     in property <bool> klasik;               // bütün ayarlar oyunun/larp'ın kendi değerinde
     callback sec(int);
     callback klasik-sec();
@@ -211,6 +212,7 @@ export component GrafikSayfa inherits Rectangle {
             liste := Flickable {
                 width: parent.width; height: parent.height;
                 content-height: tum.length * 58px + 10px;
+                viewport-y: -min(test-kaydir, max(0px, self.content-height - self.height));
                 for s[i] in tum: Rectangle {
                     y: i * 58px; width: parent.width - 12px; height: 58px;
                     if s.baslik: Text { x: 0; y: 26px; text: s.ad; color: T.vurgu-yazi; font-size: 12px; font-weight: 700; letter-spacing: T.sade ? 0.4px : 2px; }
