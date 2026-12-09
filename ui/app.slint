@@ -851,7 +851,7 @@ export component AppWindow inherits Window {
             }
 
             // oyuncu profili: kim oynuyor (tıkla → "Kim oynuyor?" penceresi)
-            Rectangle {
+            prf-kutu := Rectangle {
                 x: oyna-tus.width + 14px + 200px + 12px; y: yuklendi ? 312px : 330px; height: 68px;
                 width: max(150px, min(240px, pat.preferred-width + 80px));
                 opacity: yuklendi ? 1 : 0;
@@ -878,26 +878,20 @@ export component AppWindow inherits Window {
 
             // durum hapları kalktı (09.12 Yiğit); yerine belirgin "Port değiştir" (üst çip ve paket kartındaki düğme kalktı)
             port-gb := Rectangle {
-                // OYNA + Series satırıyla aynı genişlikte; sol: port, sağ: düğme (09.12 Yiğit: önceki hap oturmuyordu)
-                x: 0; y: 394px; height: 50px; width: oyna-tus.width + 14px + 200px;
+                // OYNA düğmesinin tam altında, onunla aynı genişlikte kısa hap; OYNA ile kartlar arasında ortada (09.12 Yiğit: "kısalt")
+                x: 0; y: 401px; height: 40px; width: oyna-tus.width;
                 opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 520ms; }
-                border-radius: 18px; background: T.oyuk;
+                border-radius: 20px; background: T.oyuk;
                 border-width: 1px; border-color: pga.has-hover ? #ff8ab4aa : T.cizgi;
                 animate border-color { duration: 150ms; }
-                Rectangle { x: 9px; y: (parent.height - self.height) / 2; width: 32px; height: 32px; border-radius: 11px;
-                    background: #ff3d7826; border-width: 1px; border-color: #ff6a9a66;
-                    Path { width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
-                        commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
-                        stroke: #ff8ab4; stroke-width: 2.3px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
-                Text { x: 52px; y: 8px; width: pgb.x - self.x - 10px; text: @tr("Port"); color: T.silik; font-size: 10.5px; overflow: elide; }
-                Text { x: 52px; y: 22px; width: pgb.x - self.x - 10px; text: port-ozel ? @tr("başka port") : surum;
-                    color: white; font-size: 14px; font-weight: 700; overflow: elide; }
+                Text { x: 16px; width: pgb.x - self.x - 8px; height: parent.height; vertical-alignment: center; overflow: elide;
+                    text: port-ozel ? @tr("başka port") : surum; color: white; font-size: 13px; font-weight: 700; }
                 pgb := Rectangle {
-                    x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2; height: 34px; width: pgt.preferred-width + 30px;
-                    border-radius: 13px;
+                    x: parent.width - self.width - 5px; y: (parent.height - self.height) / 2; height: 30px; width: pgt.preferred-width + 26px;
+                    border-radius: 15px;
                     background: pga.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
                         : pga.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%) : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
-                    pgt := Text { text: @tr("Port değiştir"); color: white; font-size: 13px; font-weight: 700; }
+                    pgt := Text { text: @tr("Port değiştir"); color: white; font-size: 12.5px; font-weight: 700; }
                 }
                 pga := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
             }
