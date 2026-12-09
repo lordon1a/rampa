@@ -1039,7 +1039,23 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
         })
         .unwrap_or_default();
     let u32_kod = kod.map(|k| k as u32);
-    let neden = if son.contains("out of memory") || son.contains("e_outofmemory") || son.contains("memory allocation") {
+    // Öncelik sırası MiniXS Doctor'dan (09.12): sanal bellek dolması, ardından gelen dstorage / sürücü çökmelerinin
+    // asıl nedenidir; önce o söylenir.
+    let neden = if son.contains("paging file is too small") || son.contains("os error 1455") || son.contains("0xc000012d")
+        || u32_kod == Some(0xC000_012D)
+    {
+        t!("Windows'un sanal belleği (page file) doldu. Sistem sayfasındaki Sanal bellek satırından büyüt (en az 32 GB), sonra tekrar dene.",
+           "Windows ran out of page file. Enlarge it from the Page file row on the System page (at least 32 GB), then try again.")
+    } else if son.contains("not enough space on the disk") || son.contains("os error 112") {
+        t!("Diskte yer kalmadı. Shader önbelleği ve kayıtlar için oyunun olduğu diskte en az 15 GB boş yer aç.",
+           "The disk is full. Free at least 15 GB on the game's drive for the shader cache and saves.")
+    } else if son.contains("os error 225") || son.contains("contains a virus") {
+        t!("Antivirüs bir oyun dosyasını engelledi. Port klasörünü antivirüste istisnaya ekle, paketi yeniden kur.",
+           "Your antivirus blocked a game file. Add the port folder to its exclusions and reinstall the package.")
+    } else if son.contains("shader model 6.6") || son.contains("shader_model_6_6") || son.contains("sm 6.6") {
+        t!("Ekran kartın ya da sürücün Shader Model 6.6 desteklemiyor. Sürücünü güncelle; çok eski kartlarda bu port çalışmaz.",
+           "Your graphics card or driver doesn't support Shader Model 6.6. Update your driver; very old cards can't run this port.")
+    } else if son.contains("out of memory") || son.contains("e_outofmemory") || son.contains("memory allocation") {
         t!("Bellek yetmedi. Arka plandaki programları kapat, Grafik'ten daha düşük bir hazır ayar seç.",
            "Ran out of memory. Close background apps and pick a lower preset in Graphics.")
     } else if son.contains("device_removed") || son.contains("device removed") || son.contains("device_hung")
@@ -1675,6 +1691,20 @@ Scale=1
         assert!(ff.contains("0xC0000409"));
         let avx = cikis_aciklama(Some(0xC000_001D_u32 as i32), None).unwrap();
         assert!(avx.contains("AVX2"));
+        // sanal bellek, ardından gelen sürücü/dstorage hatasından önce söylenir
+        let d = std::env::temp_dir().join(format!("rampa-cikis-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("play.log"), "dstorage: failed
+The paging file is too small for this operation to complete. (os error 1455)
+DXGI_ERROR_DEVICE_REMOVED
+").unwrap();
+        let pf = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
+        assert!(pf.contains("page file") || pf.contains("sanal bellek"), "{pf}");
+        fs::write(d.join("play.log"), "write failed: There is not enough space on the disk. (os error 112)
+").unwrap();
+        let dk = cikis_aciklama(Some(1), Some(&d)).unwrap();
+        assert!(dk.contains("15 GB"), "{dk}");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -8,8 +8,9 @@ export struct NedenSatir { onem: int, baslik: string, aciklama: string, tus: str
 // Rapor > Portlar: port başına açık dünya ortalaması ve en kötü %5 dilim (0 = ölçüm yok)
 export struct PortSatir { ad: string, ort: float, dusuk: float, oturum: int }
 
-// Rapor > Port durumu: PortWatch VI takibi. asama 0 başlamadı, 1 açılıyor, 2 menü, 3 dünya, 4 oynanabilir
-export struct PwSatir { ad: string, repo: string, asama: int, fps: float, yildiz: int, gpu: string, ozet: string, kalkti: bool }
+// Rapor > Port durumu: PortWatch VI sıralaması (PortWatch Lab oyuncu testleri). asama 0 hazırlık, 1 açılıyor, 2 menü,
+// 3 dünya, 4 oynanabilir; puan 0-100 (sitenin ana puanı); test: kaç oyuncu test etti
+export struct PwSatir { ad: string, repo: string, asama: int, puan: float, fps: float, test: int, gpu: string, ozet: string }
 
 // Rapor > Log: tur 0 normal, 1 uyarı, 2 hata
 export struct LogSatir { metin: string, tur: int }
@@ -221,19 +222,21 @@ export component RaporSayfa inherits Rectangle {
                     background: k < p.asama ? parent.renk : #ffffff12;
                 }
                 Text { x: 14px; y: 30px; width: 60px; font-size: 10.5px; color: parent.renk; font-weight: 600;
-                    text: p.asama >= 4 ? @tr("Oynanır") : p.asama == 3 ? @tr("Dünya") : p.asama == 2 ? @tr("Menü") : p.asama == 1 ? @tr("Açılıyor") : @tr("Başlamadı"); }
-                Text { x: 84px; y: 9px; width: parent.width - 84px - 190px; text: p.ad; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
-                Text { x: 84px; y: 31px; width: parent.width - 84px - 190px; text: p.ozet; color: T.metin3; font-size: 11px; overflow: elide; }
-                if p.kalkti: Rectangle {
-                    x: parent.width - 180px; y: 8px; width: kt.preferred-width + 12px; height: 18px; border-radius: 9px; background: #ff5a6a22;
-                    kt := Text { text: @tr("GitHub'dan kaldırıldı"); color: #ff9aa5; font-size: 10px; font-weight: 600; }
+                    text: p.asama >= 4 ? @tr("Oynanır") : p.asama == 3 ? @tr("Dünya") : p.asama == 2 ? @tr("Menü") : p.asama == 1 ? @tr("Açılıyor") : @tr("Hazırlık"); }
+                Text { x: 84px; y: 9px; width: parent.width - 84px - 200px; text: p.ad; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+                Text { x: 84px; y: 31px; width: parent.width - 84px - 200px; text: p.ozet + (p.gpu != "" ? (p.ozet != "" ? " · " : "") + p.gpu : ""); color: T.metin3; font-size: 11px; overflow: elide; }
+                // puan: sitenin 0-100 ana puanı
+                property <color> prenk: self.renk;
+                Rectangle {
+                    x: parent.width - 190px; y: 10px; width: 64px; height: 38px; border-radius: T.sade ? 5px : 8px; background: #ffffff08;
+                    Text { y: 3px; width: parent.width; horizontal-alignment: center; text: round(p.puan); color: prenk;
+                        font-family: T.baslik; font-size: 16px; font-weight: 700; }
+                    Text { y: 22px; width: parent.width; horizontal-alignment: center; text: @tr("puan"); color: T.sonuk; font-size: 9.5px; }
                 }
-                Text { x: parent.width - 180px; y: p.kalkti ? 31px : 12px; width: 70px; color: T.soluk; font-size: 11px; overflow: elide;
-                    text: p.gpu; }
-                Text { x: parent.width - 100px; y: 8px; width: 86px; horizontal-alignment: right; font-family: T.baslik; font-size: 18px; font-weight: 700;
+                Text { x: parent.width - 120px; y: 8px; width: 106px; horizontal-alignment: right; font-family: T.baslik; font-size: 18px; font-weight: 700;
                     color: p.fps > 0 ? T.metin : T.silik; text: p.fps > 0 ? round(p.fps) + " fps" : "—"; }
-                Text { x: parent.width - 100px; y: 33px; width: 86px; horizontal-alignment: right; color: T.sonuk; font-size: 10.5px;
-                    text: p.yildiz >= 0 ? "★ " + p.yildiz : ""; }
+                Text { x: parent.width - 120px; y: 33px; width: 106px; horizontal-alignment: right; color: T.sonuk; font-size: 10.5px; overflow: elide;
+                    text: p.test > 0 ? @tr("{} test", p.test) : ""; }
                 pta := TouchArea { mouse-cursor: p.repo != "" ? pointer : default; clicked => { if p.repo != "" { pw-ac(p.repo); } } }
             }
         }

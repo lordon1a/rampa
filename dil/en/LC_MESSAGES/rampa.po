@@ -1765,3 +1765,120 @@ msgstr "Playable"
 
 msgid "Port durumu"
 msgstr "Port status"
+
+msgid "Hazırlık"
+msgstr "Groundwork"
+
+msgid "puan"
+msgstr "score"
+
+msgid "{} test"
+msgstr "{} tests"
+
+msgid "İki görünüm var, ikisi de aynı işi yapar. Seçtiğin kaydedilir; istediğin an Ayarlar'dan değiştirebilirsin."
+msgstr "There are two looks; both do the same job. Your choice is saved; change it any time in Settings."
+
+msgid "8–10 GB"
+msgstr "8–10 GB"
+
+msgid "8–10 GB kartta Series S, 12 GB ve üstünde Series X."
+msgstr "Series S on 8–10 GB cards, Series X on 12 GB and up."
+
+msgid "AMD ve NVIDIA'da çalışan CNF portu, kendi başlatıcı ayarlarıyla."
+msgstr "A CNF port that runs on AMD and NVIDIA, with its own launcher settings."
+
+msgid "BU BİLGİSAYARDAKİ SÜRÜMLER"
+msgstr "VERSIONS ON THIS PC"
+
+msgid "Başka klasör…"
+msgstr "Another folder…"
+
+msgid "Başka paket bulunamadı."
+msgstr "No other packages found."
+
+msgid "Başka port"
+msgstr "Other port"
+
+msgid "Bu bilgisayarda kurulu değil. Aşağıdan tek tıkla indir."
+msgstr "Not installed on this PC. Download it below in one click."
+
+msgid "Bununla oyna"
+msgstr "Play with this"
+
+msgid "BİLGİSAYARINDAKİ DİĞER PAKETLER"
+msgstr "OTHER PACKAGES ON YOUR PC"
+
+msgid "DualSense desteği, DLSS ve bellek düzeltmeleri, eziogg ile 6x'e kadar kare üretimi."
+msgstr "DualSense support, DLSS and memory fixes, up to 6x frame generation with eziogg."
+
+msgid "EXE SEÇ"
+msgstr "PICK EXE"
+
+msgid "Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Zip'i kendin indirip seçersin."
+msgstr "Gimzzy's larp package: F10 menu, weather fix, its own audio and memory fixes. You download the zip yourself and pick it."
+
+msgid "Hız odaklı CNF çatalı: kendi kare üretimi, ses düzeltmeleri ve HDR10 ayarları."
+msgstr "A speed-focused CNF fork: its own frame generation, audio fixes and HDR10 settings."
+
+msgid "Port değiştir"
+msgstr "Switch port"
+
+msgid "Port seç"
+msgstr "Pick a port"
+
+msgid "PortWatch puanı"
+msgstr "PortWatch score"
+
+msgid "Resmi larp. Rampa'nın tam desteği: hazır ayarlar, fps tahmini, Türkçe yama, rapor ve otomatik güncelleme."
+msgstr "Official larp. Full Rampa support: presets, fps estimate, Turkish patch, reports and auto-updates."
+
+msgid "SON SÜRÜMÜ İNDİR"
+msgstr "GET LATEST"
+
+msgid "SON SÜRÜMÜ İNDİR · {}"
+msgstr "GET LATEST · {}"
+
+msgid "ZIP SEÇ VE KUR"
+msgstr "PICK ZIP AND INSTALL"
+
+msgid "exe ile başlatma"
+msgstr "launch by exe"
+
+msgid "kartına uygun"
+msgstr "fits your GPU"
+
+msgid "larp'ın AMD Radeon sürümü: FSR 4 / 3.1 ve FSR kare üretimi."
+msgstr "larp's AMD Radeon build: FSR 4 / 3.1 and FSR frame generation."
+
+msgid "oyuncuların ortalaması"
+msgstr "players' average"
+
+msgid "shader yok · ilk açılış uzun"
+msgstr "no shaders · first start is long"
+
+msgid "son sürüm"
+msgstr "latest version"
+
+msgid "son sürüm · bu hafta çıktı"
+msgstr "latest version · out this week"
+
+msgid "yeni"
+msgstr "new"
+
+msgid "Önce port, sonra sürüm. Kayıtların her portta korunur."
+msgstr "Port first, then version. Your saves stay with every port."
+
+msgid "İNDİR VE KUR"
+msgstr "DOWNLOAD AND INSTALL"
+
+msgid "İNDİR VE KUR · {}"
+msgstr "INSTALL · {}"
+
+msgid "şu an"
+msgstr "current"
+
+msgid "şu an bu"
+msgstr "current"
+
+msgid "✓ shader hazır · {}"
+msgstr "✓ shaders ready · {}"

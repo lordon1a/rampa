@@ -1,59 +1,62 @@
-//! Rapor > Port durumu: PortWatch VI'nin (portwatch-vi.xyz, `4lwayz/portwatch-vi` `data/tracker.json`) canlı
-//! takibi. Her port denemesi için açılış/menü/dünya/oynanabilirlik aşamaları, ölçülen fps, yıldız ve kısa özet.
-//! Veri günde birkaç kez güncellenir; Rampa 15 dk önbellekler (`indir::api_json`).
+//! Rapor > Port durumu: PortWatch VI'nin (portwatch-vi.xyz) ana sıralaması. Site bunu `data/community.json`'dan
+//! çizer: PortWatch Lab'e oyuncuların gönderdiği test raporları (puan, ulaşılan aşama, fps, kaç kişi test etti,
+//! "çalışıyor" oranı, saatte çökme), yaklaşık 15 dakikada bir yenilenir. Rampa 15 dk önbellekler (`indir::api_json`).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
-pub const KAYNAK: &str = "4lwayz/portwatch-vi";
-const URL: &str = "https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/tracker.json";
+pub const KAYNAK: &str = "portwatch-vi.xyz";
+const URL: &str = "https://portwatch-vi.xyz/data/community.json";
 pub const SITE: &str = "https://portwatch-vi.xyz/";
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
-pub struct Asama {
+pub struct Lab {
     #[serde(default)]
-    pub boots: f32,
+    pub score: f32,
     #[serde(default)]
-    pub menu: f32,
-    #[serde(default)]
-    pub world: f32,
-    #[serde(default)]
-    pub playable: f32,
-    #[serde(default)]
-    pub fps: f32,
+    pub reached: String,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
-pub struct Istatistik {
+pub struct Gta {
     #[serde(default)]
-    pub stars: Option<u64>,
-    #[serde(default)]
-    pub missing: bool,
+    pub fps: Option<f32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
-pub struct Deneme {
+pub struct Satici {
     #[serde(default)]
-    pub id: String,
+    pub reports: u32,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Build {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub repo: Option<String>,
     #[serde(default)]
-    pub gpu: Vec<String>,
+    pub status: String,
     #[serde(default)]
-    pub summary: String,
+    pub lab: Option<Lab>,
     #[serde(default)]
-    pub gta: Asama,
+    pub gta: Option<Gta>,
     #[serde(default)]
-    pub stats: Option<Istatistik>,
+    pub testers: u32,
+    #[serde(default, rename = "worksShare")]
+    pub works_share: Option<f32>,
+    #[serde(default, rename = "crashesPerHour")]
+    pub crashes_per_hour: Option<f32>,
+    #[serde(default, rename = "byVendor")]
+    pub by_vendor: BTreeMap<String, Satici>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
-pub struct Takip {
+pub struct Topluluk {
     #[serde(default)]
     pub updated: String,
     #[serde(default)]
-    pub efforts: Vec<Deneme>,
+    pub builds: BTreeMap<String, Build>,
 }
 
 /// Ekrandaki bir satır.
@@ -61,61 +64,63 @@ pub struct Takip {
 pub struct Satir {
     pub ad: String,
     pub repo: String,
-    /// 0 hiç, 1 açılıyor, 2 menü, 3 dünya, 4 oynanabilir
+    /// 0 hazırlık, 1 açılıyor, 2 menü, 3 dünya, 4 oynanabilir
     pub asama: i32,
+    pub puan: f32,
+    /// 0 = ölçülmedi
     pub fps: f32,
-    pub yildiz: i64,
+    pub test: i32,
+    /// "NVIDIA · AMD": en az 10 raporu olan kart üreticileri
     pub gpu: String,
+    /// "%89 çalışıyor diyor · saatte 0,6 çökme"
     pub ozet: String,
-    /// GitHub'dan kaldırılmış (DMCA)
-    pub kalkti: bool,
 }
 
-pub fn getir() -> Result<Takip, String> {
+pub fn getir() -> Result<Topluluk, String> {
     let url = std::env::var("RAMPA_PORTWATCH_BESLEME").unwrap_or_else(|_| URL.to_string());
-    crate::indir::api_json(&url, KAYNAK, "tracker", true)
+    crate::indir::api_json(&url, KAYNAK, "community", true)
 }
 
-fn asama(g: &Asama) -> i32 {
-    if g.playable >= 1.0 {
-        4
-    } else if g.world >= 0.5 {
-        3
-    } else if g.menu >= 1.0 {
-        2
-    } else if g.boots >= 1.0 {
-        1
-    } else {
-        0
+fn asama(s: &str) -> i32 {
+    match s {
+        "playable" => 4,
+        "world" => 3,
+        "menu" => 2,
+        "boots" | "loads" => 1,
+        _ => 0,
     }
 }
 
-/// Oynanabilir olanlar önce (fps'e göre), sonra aşamaya ve yıldıza göre.
-pub fn satirlar(t: &Takip) -> Vec<Satir> {
+/// Bekletilenler (status "held") çıkar; puana, sonra test sayısına göre.
+pub fn satirlar(t: &Topluluk) -> Vec<Satir> {
+    let en = crate::dil::en();
     let mut v: Vec<Satir> = t
-        .efforts
+        .builds
         .iter()
-        .filter(|d| !d.name.is_empty())
-        .map(|d| {
-            let st = d.stats.clone().unwrap_or_default();
+        .filter(|(_, b)| b.status != "held")
+        .map(|(id, b)| {
+            let lab = b.lab.clone().unwrap_or_default();
+            let mut ozet = Vec::new();
+            if let Some(w) = b.works_share.filter(|_| b.testers > 0) {
+                ozet.push(if en { format!("{:.0}% say it works", w * 100.0) } else { format!("%{:.0} çalışıyor diyor", w * 100.0) });
+            }
+            if let Some(c) = b.crashes_per_hour {
+                let c = format!("{c:.1}");
+                ozet.push(if en { format!("{c} crashes per hour") } else { format!("saatte {} çökme", c.replace('.', ",")) });
+            }
             Satir {
-                ad: d.name.clone(),
-                repo: d.repo.clone().unwrap_or_default(),
-                asama: asama(&d.gta),
-                fps: d.gta.fps.max(0.0),
-                yildiz: st.stars.map_or(-1, |s| s as i64),
-                gpu: d.gpu.join(" · "),
-                ozet: d.summary.split(". ").next().unwrap_or("").trim_end_matches('.').to_string(),
-                kalkti: st.missing,
+                ad: if b.name.is_empty() { id.clone() } else { b.name.clone() },
+                repo: b.repo.clone().unwrap_or_default(),
+                asama: asama(&lab.reached),
+                puan: lab.score.max(0.0),
+                fps: b.gta.as_ref().and_then(|g| g.fps).unwrap_or(0.0).max(0.0),
+                test: b.testers as i32,
+                gpu: b.by_vendor.iter().filter(|(_, s)| s.reports >= 10).map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(" · "),
+                ozet: ozet.join(" · "),
             }
         })
         .collect();
-    v.sort_by(|a, b| {
-        b.asama
-            .cmp(&a.asama)
-            .then(b.fps.partial_cmp(&a.fps).unwrap_or(std::cmp::Ordering::Equal))
-            .then(b.yildiz.cmp(&a.yildiz))
-    });
+    v.sort_by(|a, b| b.puan.total_cmp(&a.puan).then(b.test.cmp(&a.test)));
     v
 }
 
@@ -136,18 +141,22 @@ mod test {
 
     #[test]
     fn ayristir_ve_sirala() {
-        let j = r#"{"updated":"2026-12-09T13:56:28.815Z","efforts":[
-            {"id":"a","name":"Menüde","repo":"x/a","gpu":["AMD"],"summary":"Boots to the menu. More text.","gta":{"boots":1,"menu":1,"world":0,"playable":0,"fps":0},"stats":{"stars":50}},
-            {"id":"b","name":"Hızlı","repo":"x/b","gpu":["NVIDIA"],"summary":"Plays well.","gta":{"boots":1,"menu":1,"world":1,"playable":1,"fps":20},"stats":{"stars":10,"missing":true}},
-            {"id":"c","name":"Yavaş","gta":{"boots":1,"menu":1,"world":1,"playable":1,"fps":3}},
-            {"id":"d","name":"Dünya yarım","gta":{"boots":1,"menu":1,"world":0.5,"playable":0,"fps":0}, "unknownField": 1}
-        ]}"#;
-        let t: Takip = serde_json::from_str(j).unwrap();
+        let j = r#"{"updated":"2026-12-09T16:14:27.888Z","builds":{
+            "cnf":{"name":"LarpCity","repo":"larpcity/larp","status":"testing","lab":{"score":89.8,"reached":"playable"},
+                   "gta":{"fps":28.4},"testers":1188,"worksShare":0.89,"crashesPerHour":0.64,
+                   "byVendor":{"NVIDIA":{"reports":900},"AMD":{"reports":120},"Intel":{"reports":3}},"extra":{"x":1}},
+            "nv":{"name":"NVIctory","repo":"n/NVIctory","status":"testing","lab":{"score":21,"reached":"menu"},"gta":{},"testers":67},
+            "gw":{"name":"","status":"testing","lab":{"score":21,"reached":"groundwork"},"testers":90},
+            "h":{"name":"Held","status":"held"}
+        }}"#;
+        let t: Topluluk = serde_json::from_str(j).unwrap();
         let s = satirlar(&t);
-        assert_eq!(s.iter().map(|x| x.ad.as_str()).collect::<Vec<_>>(), ["Hızlı", "Yavaş", "Dünya yarım", "Menüde"]);
-        assert!(s[0].kalkti);
-        assert_eq!(s[3].ozet, "Boots to the menu");
-        assert_eq!(s[2].yildiz, -1);
-        assert_eq!(zaman(&t.updated), "09.12 13:56 UTC");
+        assert_eq!(s.iter().map(|x| x.ad.as_str()).collect::<Vec<_>>(), ["LarpCity", "gw", "NVIctory"]);
+        assert_eq!(s[0].asama, 4);
+        assert_eq!(s[0].gpu, "AMD · NVIDIA");
+        assert_eq!(s[2].asama, 2);
+        assert_eq!(s[2].fps, 0.0);
+        assert_eq!(s[1].asama, 0);
+        assert_eq!(zaman(&t.updated), "09.12 16:14 UTC");
     }
 }

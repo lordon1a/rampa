@@ -4,7 +4,7 @@
 
 import { T, Kart, Tus, HapTus, Durum-Simge, Anahtar, Madde, Satir, SayfaBaslik, BuyukTus, Secici, AyarSatir, Kutu } from "ortak.slint";
 export { Madde, T }
-import { PaketKart, HaberKart, ModKart, OturumKart, FpsKart, OyunAyarKart } from "oyna.slint";
+import { PaketKart, HaberKart, ModKart, OturumKart, FpsKart, OyunAyarKart, HaberEk } from "oyna.slint";
 import { TurkceSayfa } from "turkce.slint";
 import { GrafikSayfa, OnayarKart, GrafikSatir, GerekceSatir } from "grafik.slint";
 import { TuslarSayfa, TusSatir } from "tuslar.slint";
@@ -15,7 +15,7 @@ import { ModlarSayfa, ToplulukMod } from "modlar.slint";
 import { HazirlikPencere } from "hazirlik.slint";
 export { HazirlikPencere }
 import { AyarlarSayfa } from "ayarlar.slint";
-export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir, LogSatir }
+export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir, LogSatir, HaberEk }
 
 component Nav inherits Rectangle {
     in property <string> ad;
@@ -93,7 +93,11 @@ component YanNav inherits Rectangle {
 // paket seçme penceresi satırı (bul::Aday)
 export struct KayitSatir { ad: string, ayrinti: string, yedek: bool }
 export struct SurumSatir { etiket: string, ayrinti: string, rozet: string, kurulu: bool }
-export struct PaketAday { ad: string, surum: string, yer: string, zip: bool, secili: bool, onbellek: string, shader: int }
+// port seçme penceresindeki indirme kartının bilgisi (sıra kartlarla aynı): son sürüm, son 3 günde mi çıktı,
+// kartına uygun mu, bu PC'de kurulu mu, PortWatch puanı ve fps'i (0 = bilinmiyor)
+export struct PortKartBilgi { surum: string, yeni: bool, oneri: bool, kurulu: bool, puan: float, fps: float }
+// tur: hangi porta ait (port penceresinin sırası 0-5), -1 bilinmiyor
+export struct PaketAday { ad: string, surum: string, yer: string, zip: bool, secili: bool, onbellek: string, shader: int, tur: int }
 
 export component AppWindow inherits Window {
     title: @tr("Rampa · larp başlatıcı");
@@ -113,7 +117,8 @@ export component AppWindow inherits Window {
     in property <string> kontrol-ozet;
     in property <int> kontrol-renk;      // 0 yeşil, 1 amber, 2 kırmızı
     in-out property <bool> series-x;
-    in property <string> vram-not;   // Rust doldurur; boşken çevrilmiş varsayılan
+    in property <string> vram-not;   // Sade: "Kartın 16 GB: Series X önerilir." (Rust; boş = kart bilinmiyor)
+    in property <int> konsol-oneri: -1;   // kart belleğine göre önerilen: 0 Series S, 1 Series X, -1 bilinmiyor
     in property <int> onayar: -1;        // -1 = özel
     in property <string> onayar-mesaj;
     in property <string> oyun-klasoru;
@@ -137,6 +142,9 @@ export component AppWindow inherits Window {
     // bilgisayarda birden çok larp varsa: hangisi
     in property <[PaketAday]> paket-adaylar;
     in-out property <bool> paket-secici;
+    in property <[PortKartBilgi]> port-kart-bilgi;
+    in-out property <int> ps-secili: 0;   // port penceresinde seçili port (0-5, 6 başka port)
+    in property <int> ps-su-an: -1;       // şu an kurulu portun sırası
     callback paket-sec(int);
     // oyuncu profilleri ("Kim oynuyor?"): 0 = Varsayılan
     in-out property <bool> profil-pencere;
@@ -331,6 +339,7 @@ export component AppWindow inherits Window {
     in property <int> mod-test-kaydir: 0;
     in property <int> grafik-test-kaydir: 0;
     in property <string> port-oneri;
+    in property <[HaberEk]> haber-ekler;
     in property <string> port-oneri-neden;
     in property <string> pw-durum;
     in property <[PwSatir]> pw-satirlar;
@@ -572,27 +581,11 @@ export component AppWindow inherits Window {
         // Türkçe yama sekmesi yalnız Türkçe arayüzde
         if !ingilizce: Nav { ad: @tr("Türkçe"); acik: sayfa == 4; tik => { sayfa = 4; turkce-acildi(); } }
         Nav { ad: @tr("Rapor"); acik: sayfa == 5; tik => { sayfa = 5; sayfa-acildi(5); } }
-        Nav { ad: @tr("Yardım"); acik: sayfa == 7; tik => { sayfa = 7; sayfa-acildi(7); } }
-    }
-    port-cip := Rectangle {
-        visible: !T.sade;
-        y: 15px; height: 30px; width: sv.preferred-width + 24px; x: gorunum-tus.x - self.width - 8px;
-        border-radius: 15px; background: pta.has-hover || port-menu ? #ffffff14 : #ffffff0a; border-width: 1px;
-        border-color: port-menu ? #ff8ab480 : T.cizgi;
-        animate background { duration: 150ms; }
-        sv := HorizontalLayout { x: 12px; width: self.preferred-width; height: parent.height; spacing: 7px;
-            VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: port-ozel ? T.amber : T.yesil; } }
-            Text { text: port-ozel ? @tr("başka port") : surum; color: T.metin3; font-size: 12.5px; vertical-alignment: center; }
-            VerticalLayout { alignment: center;
-                Path { width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24; commands: "M6 9 L12 15 L18 9";
-                    stroke: T.soluk; stroke-width: 2.2px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
-        }
-        pta := TouchArea { mouse-cursor: pointer; clicked => { port-menu = !port-menu; } }
     }
     // Discord: Discord'un kendi rengiyle, yazılı ve ışıklı (09.12 Yiğit: "daha parlak ve görünür")
     discord-tus := Rectangle {
         visible: !T.sade;
-        y: 15px; height: 30px; width: dtx.preferred-width + 46px; x: port-cip.x - self.width - 8px;
+        y: 15px; height: 30px; width: dtx.preferred-width + 46px; x: yardim-tus.x - self.width - 8px;
         border-radius: 15px;
         background: dta.has-hover ? @linear-gradient(90deg, #6d78ff 0%, #5865F2 100%) : @linear-gradient(90deg, #5865F2cc 0%, #4752c4cc 100%);
         border-width: 1px;
@@ -629,7 +622,17 @@ export component AppWindow inherits Window {
         Path { x: 20px; y: 24px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
             commands: "M2 20 L14 4 L22 4 L10 20 Z"; fill: @linear-gradient(135deg, #ffd25e 0%, #ff2d75 100%); }
         Text { x: 52px; y: 21px; height: 28px; text: "Rampa"; font-family: T.sayi; font-size: 19px; font-weight: 700; color: T.metin; vertical-alignment: center; }
-        Text { x: parent.width - self.width - 18px; y: 21px; height: 28px; text: rampa-surum; font-family: T.mono; font-size: 11.5px; color: T.sonuk; vertical-alignment: center; }
+        Text { x: parent.width - self.width - 48px; y: 21px; height: 28px; text: rampa-surum; font-family: T.mono; font-size: 11.5px; color: T.sonuk; vertical-alignment: center; }
+        // yardım: yan menüde satır kaplamasın diye başlıkta küçük simge (09.12 Yiğit)
+        Rectangle {
+            x: parent.width - 42px; y: 21px; width: 28px; height: 28px; border-radius: 6px;
+            background: sayfa == 7 ? #ff3d7833 : sya.has-hover ? #2c2c2c : transparent;
+            border-width: 1px; border-color: sayfa == 7 ? #ff8ab4aa : sya.has-hover ? #454545 : transparent;
+            Path { width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M9.6 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.1 12 12.6 12 13.3 M12 16.5 L12 16.6";
+                stroke: sayfa == 7 || sya.has-hover ? white : T.metin3; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
+            sya := TouchArea { mouse-cursor: pointer; clicked => { sayfa = 7; sayfa-acildi(7); } }
+        }
         Rectangle { y: 70px; height: 1px; background: #2a2a2a; }
         Text { x: 22px; y: 84px; text: @tr("Sayfalar"); color: T.sonuk; font-size: 12.5px; }
         VerticalLayout {
@@ -653,16 +656,9 @@ export component AppWindow inherits Window {
                 tik => { sayfa = 4; turkce-acildi(); } }
             YanNav { ad: @tr("Rapor"); meta: oturum-var ? o-sure : ""; acik: sayfa == 5;
                 simge: "M3 17 L8 12 L12 15 L19 7"; tik => { sayfa = 5; sayfa-acildi(5); } }
-            YanNav { ad: @tr("Yardım"); acik: sayfa == 7;
-                simge: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M9.6 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.1 12 12.6 12 13.3 M12 16.5 L12 16.6";
-                tik => { sayfa = 7; sayfa-acildi(7); } }
             YanNav { ad: @tr("Ayarlar"); acik: sayfa == 8;
                 simge: "M4 7 L14 7 M18 7 L20 7 M4 17 L8 17 M12 17 L20 17 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 Z M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15 Z";
                 tik => { sayfa = 8; sayfa-acildi(8); } }
-            // görünüm herkesin gözü önünde: tek tıkla Gün batımı'na geç
-            YanNav { ad: @tr("Görünüm"); meta: @tr("değiştir"); meta-renk: T.vurgu-yazi;
-                simge: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M12 3 L12 21";
-                tik => { gorunum-degistir(); } }
             // Gün batımı'nın üst çubuğundaki Discord düğmesi Sade'de yoktu (09.12 Yiğit): Discord renginde, belirgin
             Rectangle { height: 6px; }
             Rectangle {
@@ -678,23 +674,8 @@ export component AppWindow inherits Window {
                 sda := TouchArea { mouse-cursor: pointer; clicked => { root.discord-ac(); } }
             }
         }
-        // alt: port (her zaman görünür, tıklayınca port değiştir) + Oyna + loglar
-        Rectangle { y: parent.height - 198px; height: 1px; background: #2a2a2a; }
-        yp := Rectangle {
-            x: 12px; y: parent.height - 184px; width: parent.width - 24px; height: 52px; border-radius: 8px;
-            background: ypa.has-hover ? #2c2c2c : #232323; border-width: 1px; border-color: ypa.has-hover ? #454545 : #333333;
-            animate background { duration: 120ms; }
-            Rectangle { x: 12px; y: 12px; width: 6px; height: 6px; border-radius: 3px; background: port-ozel ? T.amber : T.yesil; }
-            Text { x: 24px; y: 7px; text: @tr("Port"); color: T.sonuk; font-size: 11px; }
-            Text { x: 12px; y: 23px; width: parent.width - 24px - ypd.width - 8px; text: port-ozel ? @tr("başka port") : surum; overflow: elide;
-                color: T.metin; font-size: 13px; font-weight: 600; }
-            ypd := Rectangle {
-                x: parent.width - self.width - 10px; y: (parent.height - self.height) / 2; height: 24px; width: ypt.preferred-width + 18px;
-                border-radius: 5px; background: ypa.has-hover ? #ff3d7840 : #ff3d7826; border-width: 1px; border-color: #ff6a9a88;
-                ypt := Text { text: @tr("Değiştir"); color: #ffd3e3; font-size: 11.5px; font-weight: 600; }
-            }
-            ypa := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
-        }
+        // alt: Oyna + loglar (port değiştir başlığın sağında, 09.12 Yiğit)
+        Rectangle { y: parent.height - 134px; height: 1px; background: #2a2a2a; }
         yo := Rectangle {
             property <bool> aktif: !oyun-acik && !kontrol-suruyor && !shader-hazirlaniyor;
             x: 12px; y: parent.height - 120px; width: parent.width - 24px; height: 50px; border-radius: 9px;
@@ -838,7 +819,9 @@ export component AppWindow inherits Window {
                     border-width: 1px; border-color: #ff8ab455;
                     animate x { duration: 420ms; easing: T.yay; }
                 }
-                for k[i] in [{ ad: "Series S", alt: vram-not != "" ? vram-not : @tr("8 GB için") }, { ad: "Series X", alt: "12 GB+" }]: Rectangle {
+                // alt yazı sabit (09.12: kartın kendi belleği Series S'nin altında yazıyordu, 16 GB kartlı oyuncu S'yi önerilen sandı);
+                // kart belleğine uygun olan ✓ ile işaretlenir
+                for k[i] in [{ ad: "Series S", alt: (konsol-oneri == 0 ? "✓ " : "") + @tr("8–10 GB") }, { ad: "Series X", alt: (konsol-oneri == 1 ? "✓ " : "") + "12 GB+" }]: Rectangle {
                     x: 4px + i * 96px; y: 4px; width: 96px; height: 60px;
                     property <bool> secili: (i == 1) == series-x;
                     VerticalLayout { alignment: center; spacing: 2px;
@@ -877,26 +860,30 @@ export component AppWindow inherits Window {
                 prf-ta := TouchArea { mouse-cursor: pointer; clicked => { profil-mesaj = ""; profil-pencere = true; } }
             }
 
-            // durum hapları + Sistem kontrolünün yerine tek hap (Yiğit 09.12: kontrol kartı Oyna'dan kalktı)
-            HorizontalLayout {
-                x: 2px; y: 398px; height: 26px; spacing: 18px; alignment: start;
-                opacity: yuklendi ? 1 : 0;
-                animate opacity { duration: 600ms; delay: 520ms; }
-                // Türkçe yama özeti yalnız Türkçe arayüzde (yabancı oyuncuya "Türkçe yama yok" anlamsız)
-                for n in (port-ozel ? [@tr("Başka port: yalnız başlatma")] : ingilizce ? [girdi-ozet, fare-ozet] : [girdi-ozet, fare-ozet, yama-ozet]): HorizontalLayout { spacing: 7px;
+            // durum hapları kalktı (09.12 Yiğit); yerine belirgin "Port değiştir" (üst çip ve paket kartındaki düğme kalktı)
+            port-gb := Rectangle {
+                x: 2px; y: 396px; height: 40px; width: pgl.preferred-width + 10px;
+                opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 520ms; }
+                border-radius: 20px;
+                background: pga.has-hover ? #ff3d7830 : #ff3d781a;
+                border-width: 1px; border-color: pga.has-hover ? #ff8ab4 : #ff6a9a88;
+                animate background, border-color { duration: 150ms; }
+                pgl := HorizontalLayout { x: 5px; height: parent.height; spacing: 10px; padding-right: 5px;
                     VerticalLayout { alignment: center;
-                        Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; commands: "M4 12.5 L9.5 18 L20 6.5";
-                            stroke: T.yesil; stroke-width: 3px; fill: transparent; stroke-line-cap: round; } }
-                    Text { text: n; color: T.soluk; font-size: 12.5px; vertical-alignment: center; }
+                        Rectangle { width: 30px; height: 30px; border-radius: 15px; background: @linear-gradient(135deg, #ff3d78 0%, #ff8a45 100%);
+                            Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
+                                stroke: white; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } } }
+                    VerticalLayout { alignment: center; spacing: 0px;
+                        Text { text: @tr("Port"); color: #ffb3cf; font-size: 10.5px; }
+                        Text { text: port-ozel ? @tr("başka port") : surum; color: white; font-size: 13.5px; font-weight: 700; }
+                    }
+                    VerticalLayout { alignment: center;
+                        Rectangle { width: pgt.preferred-width + 24px; height: 28px; border-radius: 14px;
+                            background: pga.has-hover ? #ffffff26 : #ffffff14;
+                            pgt := Text { text: @tr("Port değiştir"); color: white; font-size: 12.5px; font-weight: 700; } } }
                 }
-                if kontrol-suruyor: Text { text: @tr("Sistem kontrol ediliyor…"); color: T.sonuk; font-size: 12.5px; vertical-alignment: center; }
-                if !kontrol-suruyor && oneri-sayi > 0: Rectangle {
-                    width: oht.preferred-width + 26px; border-radius: 13px;
-                    background: oha.has-hover ? #ffb84d33 : #ffb84d1a; border-width: 1px; border-color: #ffb84d66;
-                    animate background { duration: 140ms; }
-                    oht := Text { text: @tr("{} öneri · Sistem'de düzelt", oneri-sayi); color: #ffd59a; font-size: 12px; font-weight: 600; }
-                    oha := TouchArea { mouse-cursor: pointer; clicked => { sayfa = 1; sayfa-acildi(1); } }
-                }
+                pga := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
             }
         }
 
@@ -904,6 +891,25 @@ export component AppWindow inherits Window {
         if T.sade: Rectangle {
             x: parent.sk; y: 20px; width: parent.width - 2 * parent.sk; height: 120px;
             opacity: yuklendi ? 1 : 0; animate opacity { duration: 450ms; }
+            // belirgin "Port değiştir" (yan menüdeki port kutusu ve paket kartındaki düğme kalktı, 09.12 Yiğit)
+            Rectangle {
+                x: parent.width - self.width - 84px; y: 2px; height: 36px; width: spl.preferred-width + 8px;
+                border-radius: 8px; background: spd.has-hover ? #ff3d7838 : #ff3d7822;
+                border-width: 1px; border-color: spd.has-hover ? #ff8ab4 : #ff6a9a99;
+                animate background, border-color { duration: 120ms; }
+                spl := HorizontalLayout { x: 4px; height: parent.height; spacing: 9px; padding-left: 8px; padding-right: 4px;
+                    VerticalLayout { alignment: center;
+                        Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
+                            stroke: #ff8ab4; stroke-width: 2.2px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
+                    Text { text: port-ozel ? @tr("başka port") : surum; color: T.metin; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    VerticalLayout { alignment: center;
+                        Rectangle { width: spt.preferred-width + 20px; height: 26px; border-radius: 6px;
+                            background: @linear-gradient(90deg, #ff3d78 0%, #ff8a45 100%);
+                            spt := Text { text: @tr("Port değiştir"); color: white; font-size: 12px; font-weight: 700; } } }
+                }
+                spd := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
+            }
             HorizontalLayout {
                 y: 0; height: 40px; spacing: 14px; alignment: start;
                 Text { font-family: T.sayi; font-size: 30px; font-weight: 600; color: T.metin; vertical-alignment: center;
@@ -947,7 +953,7 @@ export component AppWindow inherits Window {
         if T.sade: OyunAyarKart {
             x: parent.sk; y: 148px; width: parent.width - 2 * parent.sk; height: 140px;
             opacity: yuklendi ? 1 : 0; animate opacity { duration: 450ms; delay: 120ms; }
-            port-ozel: port-ozel; series-x: series-x; vram-not: vram-not; onayarlar: onayarlar; onayar: onayar; grafik-klasik: grafik-klasik;
+            port-ozel: port-ozel; series-x: series-x; vram-not: vram-not; konsol-oneri: konsol-oneri; onayarlar: onayarlar; onayar: onayar; grafik-klasik: grafik-klasik;
             klasik-fps: klasik-fps; klasik-olculen: klasik-olculen; tahmin-fps: tahmin-fps; tahmin-alt: tahmin-alt; tahmin-olculen: tahmin-olculen;
             onayar-mesaj: onayar-mesaj; profil-ad: profil-secili == 0 ? @tr("Varsayılan") : profil-ad;
             profil-ac => { profil-mesaj = ""; profil-pencere = true; }
@@ -965,6 +971,7 @@ export component AppWindow inherits Window {
             larp-yeni: larp-yeni; mod-gunc-sayi: mod-gunc-sayi; yeni-modlar: yeni-modlar;
             yama-son-surum: yama-son-surum; yama-son-tarih: yama-son-tarih; yama-kurulu: yama-kurulu; yama-guncel: yama-guncel;
             port-oneri: port-oneri; port-oneri-neden: port-oneri-neden; port-degistir => { root.paket-degistir(); }
+            ekler: haber-ekler; haber-eylem(id) => { if id == "pw" { rapor-sol = 2; sayfa = 5; sayfa-acildi(5); } else { root.paket-degistir(); } }
             rampa-guncelle => { if rampa-hazir { root.rampa-yeniden(); } else { root.rampa-guncelle(); } }
             larp-guncelle => { root.larp-guncelle(); }
             mod-guncelle => { root.mod-hepsini-guncelle(); }
@@ -1484,118 +1491,177 @@ export component AppWindow inherits Window {
         }
     }
 
-    // ---------- paket seçme penceresi ----------
+    // ---------- port seçme penceresi (09.12 Yiğit: baştan, iki bölme) ----------
+    // Solda portlar (kartına uygun / yeni / kurulu / şu an rozetleri), sağda seçilen portun ayrıntısı: PortWatch puanı,
+    // fps, son sürüm, bu bilgisayardaki sürümleri (tek tıkla geç) ve "indir ve kur". Önce port, sonra sürüm seçilir.
     Rectangle {
-        background: T.karartma; opacity: paket-secici ? 0.78 : 0; animate opacity { duration: 260ms; }
-        if paket-secici: TouchArea {}
+        background: T.karartma; opacity: paket-secici ? 0.8 : 0; animate opacity { duration: 260ms; }
+        if paket-secici: TouchArea { clicked => { paket-secici = false; } }
     }
-    Rectangle {
-        property <int> n: min(4, paket-adaylar.length);
-        width: 640px; height: 358px + max(1, n) * 64px; x: (parent.width - self.width) / 2;
-        y: paket-secici ? (parent.height - self.height) / 2 - 10px : (parent.height - self.height) / 2 + 26px;
+    ps := Rectangle {
+        property <[{ ad: string, alt: string, gpu: string, renk: color, harf: string }]> portlar: [
+            { ad: "larp", alt: @tr("Resmi larp. Rampa'nın tam desteği: hazır ayarlar, fps tahmini, Türkçe yama, rapor ve otomatik güncelleme."), gpu: "NVIDIA", renk: #ff6a9a, harf: "L" },
+            { ad: "larp-amd", alt: @tr("larp'ın AMD Radeon sürümü: FSR 4 / 3.1 ve FSR kare üretimi."), gpu: "AMD", renk: #ffb84d, harf: "A" },
+            { ad: "Gimzzy", alt: @tr("Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Zip'i kendin indirip seçersin."), gpu: "NVIDIA", renk: #9fd4ff, harf: "G" },
+            { ad: "SAS-CNF", alt: @tr("AMD ve NVIDIA'da çalışan CNF portu, kendi başlatıcı ayarlarıyla."), gpu: "AMD · NVIDIA", renk: #52f2b8, harf: "S" },
+            { ad: "larp-dilih", alt: @tr("DualSense desteği, DLSS ve bellek düzeltmeleri, eziogg ile 6x'e kadar kare üretimi."), gpu: "NVIDIA", renk: #b88cff, harf: "D" },
+            { ad: "VODKA", alt: @tr("Hız odaklı CNF çatalı: kendi kare üretimi, ses düzeltmeleri ve HDR10 ayarları."), gpu: "NVIDIA", renk: #ffd25e, harf: "V" },
+            { ad: @tr("Başka port"), alt: @tr("Elindeki başka bir portun exe'sini seç. Rampa onu yalnız başlatır; ayarlarını portun kendi menüsünden yaparsın."), gpu: "", renk: #c8c8d0, harf: "+" },
+        ];
+        property <int> sec: max(0, min(6, ps-secili));
+        property <PortKartBilgi> b: sec < 6 && sec < port-kart-bilgi.length ? port-kart-bilgi[sec] : { surum: "", yeni: false, oneri: false, kurulu: false, puan: 0, fps: 0 };
+        property <length> sol-w: 290px;
+        width: 920px; height: 590px; x: (parent.width - self.width) / 2;
+        y: paket-secici ? (parent.height - self.height) / 2 - 6px : (parent.height - self.height) / 2 + 26px;
         opacity: paket-secici ? 1 : 0; visible: self.opacity > 0.01;
         animate y { duration: 460ms; easing: T.yay; } animate opacity { duration: 220ms; }
-        border-radius: T.modal-kose; background: T.modal;
-        border-width: 1px; border-color: #ff8ab440;
+        border-radius: T.modal-kose; background: T.modal; clip: true;
+        border-width: 1px; border-color: T.sade ? #3a3a3a : #ff8ab440;
         drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
-        Text { x: 32px; y: 20px; text: @tr("Hangi port ile oynayacaksın?"); color: T.metin; font-family: T.baslik; font-size: 18px; font-weight: 600; }
-        Text { x: 32px; y: 50px; width: parent.width - 64px; text: @tr("İstediğin sürümü tek tıkla indir ya da bilgisayarındaki kurulu paketler arasında geç (kayıtların taşınır).");
-            wrap: word-wrap; color: T.metin3; font-size: 12.5px; }
-        // yeni fork indirme kartları (2+2+1 ızgara: larp NVIDIA / larp-amd AMD / Gimzzy / SAS-CNF / larp-dilih)
+        TouchArea {}   // pencerenin içine tıklamak kapatmasın
+
+        // ---------- sol: portlar ----------
         Rectangle {
-            x: 24px; y: 92px; width: parent.width - 48px; height: 184px;
-            for fk[i] in [
-                { ad: "larp (NVIDIA)", alt: @tr("Tek tık · son sürüm iner"), renk: T.pembe-acik },
-                { ad: "larp-amd (AMD)", alt: @tr("Tek tık · AMD Radeon"), renk: T.amber },
-                { ad: "Gimzzy (NVIDIA)", alt: @tr("NVIDIA · .zip seç"), renk: #9fd4ff },
-                { ad: "SAS-CNF (AMD/NV)", alt: @tr("Tek tık · Telefon YT/TikTok"), renk: #52f2b8 },
-                { ad: "larp-dilih (NVIDIA)", alt: @tr("Tek tık · DualSense + DLSS/bellek fix"), renk: #b88cff },
-                { ad: "VODKA (NVIDIA)", alt: @tr("Tek tık · hız odaklı CNF çatalı"), renk: #ffd25e },
-            ]: Rectangle {
-                property <int> sutun: Math.mod(i, 2);
-                property <int> satir: Math.floor(i / 2);
-                x: sutun * ((parent.width - 8px) / 2 + 8px);
-                y: satir * 64px;
-                width: (parent.width - 8px) / 2;
-                height: 56px;
-                border-radius: 14px;
-                background: fka.has-hover ? fk.renk.with-alpha(0.20) : fk.renk.with-alpha(0.08);
-                border-width: 1px; border-color: fka.has-hover ? fk.renk.with-alpha(0.85) : fk.renk.with-alpha(0.35);
-                animate background, border-color { duration: 160ms; }
-                Text { x: 14px; y: 9px; width: parent.width - 28px; text: fk.ad; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
-                Text { x: 14px; y: 30px; width: parent.width - 28px; text: fk.alt; color: fk.renk; font-size: 11.5px; overflow: elide; }
-                fka := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; paket-fork-indir(i); } }
-            }
-        }
-        if paket-adaylar.length == 0: Text {
-            x: 32px; y: 306px; width: parent.width - 64px; color: T.sonuk; font-size: 13px;
-            text: @tr("Bilgisayarda başka kurulu paket bulunamadı. Yukarıdan indir ya da başka klasör seç.");
-        }
-        // kurulu paketler: 4'ten fazlası kaydırılır (09.12 Yiğit: "aşağıdaki eski buildleri göremiyorum")
-        pfl := Flickable {
-            x: 24px; y: 292px; width: parent.width - 48px; height: parent.n * 64px - 8px;
-            viewport-height: paket-adaylar.length * 64px - 8px;
-            for a[i] in paket-adaylar: Rectangle {
-                x: 0; y: i * 64px; width: pfl.width - (paket-adaylar.length > 4 ? 12px : 0px); height: 56px; border-radius: T.sade ? 8px : 14px;
-                background: a.secili ? @linear-gradient(160deg, #ff3d7826 0%, #ff804010 100%) : psa.has-hover ? #ffffff10 : #ffffff06;
-                border-width: 1px; border-color: a.secili ? #ff6a9acc : psa.has-hover ? #ffffff30 : #ffffff12;
-                animate background, border-color { duration: 160ms; }
-                // simge: klasör ya da zip
-                Path { x: 16px; y: 17px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
-                    commands: a.zip ? "M6 3 L15 3 L19 7 L19 21 L6 21 Z M11 3 L11 5 M11 7 L11 9 M11 11 L11 13 M10 15 L12 15 L12 18 L10 18 Z"
-                                    : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
-                    stroke: a.secili ? T.pembe-acik : T.soluk; stroke-width: 1.7px; fill: transparent; }
-                Text { x: 52px; y: 8px; width: parent.width - 52px - 150px; text: a.ad; color: white; font-size: 14.5px; font-weight: 700; overflow: elide; }
-                // shader durumu: belirgin rozet (hazır: yeşil, yok: sarı)
-                sr := Rectangle {
-                    visible: a.shader > 0;
-                    x: 52px; y: 31px; height: 18px; width: a.shader > 0 ? srt.preferred-width + 16px : 0px; border-radius: 9px;
-                    background: a.shader == 2 ? #3ddc8424 : #ffb84d24;
-                    border-width: 1px; border-color: a.shader == 2 ? #3ddc8466 : #ffb84d66;
-                    srt := Text { text: a.shader == 2 ? @tr("✓ Shader hazır · {}", a.onbellek) : @tr("Shader yok · ilk açılış uzun sürer");
-                        color: a.shader == 2 ? T.yesil : T.amber; font-size: 11px; font-weight: 700; }
+            x: 0; y: 0; width: ps.sol-w; height: parent.height;
+            background: T.sade ? #1d1d1d : #ffffff06;
+            Rectangle { x: parent.width - 1px; width: 1px; background: T.sade ? #2e2e2e : #ffffff10; }
+            Text { x: 22px; y: 22px; text: @tr("Port seç"); color: T.metin; font-family: T.baslik; font-size: 19px; font-weight: 700; }
+            Text { x: 22px; y: 50px; width: parent.width - 44px; text: @tr("Önce port, sonra sürüm. Kayıtların her portta korunur."); wrap: word-wrap;
+                color: T.soluk; font-size: 11.5px; }
+            for p[i] in ps.portlar: Rectangle {
+                property <bool> secili: ps.sec == i;
+                property <PortKartBilgi> pb: i < 6 && i < port-kart-bilgi.length ? port-kart-bilgi[i] : { surum: "", yeni: false, oneri: false, kurulu: false, puan: 0, fps: 0 };
+                property <bool> su-an: i == 6 ? port-ozel : !port-ozel && ps-su-an == i;
+                x: 12px; y: 92px + i * 66px + (i == 6 ? 8px : 0px); width: parent.width - 24px; height: 60px;
+                border-radius: T.sade ? 7px : 14px;
+                background: secili ? (T.sade ? #2c2c2c : @linear-gradient(120deg, p.renk.with-alpha(0.22) 0%, p.renk.with-alpha(0.06) 100%))
+                    : pla.has-hover ? (T.sade ? #262626 : #ffffff0a) : transparent;
+                border-width: 1px; border-color: secili ? p.renk.with-alpha(0.8) : transparent;
+                animate background, border-color { duration: 140ms; }
+                if i == 6: Rectangle { x: 6px; y: -8px; width: parent.width - 12px; height: 1px; background: T.sade ? #2e2e2e : #ffffff10; }
+                Rectangle { x: 12px; y: 12px; width: 36px; height: 36px; border-radius: T.sade ? 7px : 11px;
+                    background: p.renk.with-alpha(secili ? 0.3 : 0.16);
+                    Text { text: p.harf; color: p.renk; font-family: T.baslik; font-size: 17px; font-weight: 800; } }
+                Text { x: 60px; y: 11px; width: parent.width - 60px - 12px; text: p.ad; color: secili ? white : T.metin; font-size: 14px; font-weight: 700; overflow: elide; }
+                HorizontalLayout { x: 60px; y: 33px; height: 16px; spacing: 5px; alignment: start;
+                    if su-an: Rectangle { width: k0.preferred-width + 10px; border-radius: 8px; background: #ff3d7833;
+                        k0 := Text { text: @tr("şu an"); color: #ffb3cf; font-size: 9.5px; font-weight: 700; } }
+                    if pb.oneri: Rectangle { width: k1.preferred-width + 10px; border-radius: 8px; background: #3ddc8426;
+                        k1 := Text { text: @tr("kartına uygun"); color: T.yesil; font-size: 9.5px; font-weight: 700; } }
+                    if pb.yeni: Rectangle { width: k2.preferred-width + 10px; border-radius: 8px; background: #ffd25e26;
+                        k2 := Text { text: @tr("yeni"); color: #ffd25e; font-size: 9.5px; font-weight: 700; } }
+                    if pb.kurulu && !su-an: Rectangle { width: k3.preferred-width + 10px; border-radius: 8px; background: #ffffff12;
+                        k3 := Text { text: @tr("kurulu"); color: T.metin3; font-size: 9.5px; font-weight: 700; } }
+                    if !su-an && !pb.oneri && !pb.yeni && !pb.kurulu && p.gpu != "": Text { text: p.gpu; color: T.sonuk; font-size: 10.5px; vertical-alignment: center; }
                 }
-                Text { x: 52px + (a.shader > 0 ? sr.width + 8px : 0px); y: 32px; width: parent.width - self.x - 140px;
-                    text: a.yer; color: T.sonuk; font-size: 11.5px; overflow: elide; }
-                if a.surum != "": Rectangle {
-                    x: parent.width - self.width - 16px; y: 9px; width: st.preferred-width + 18px; height: 22px; border-radius: 11px;
-                    background: a.surum.character-count > 6 ? #ffb84d22 : #7cc4ff22;
-                    st := Text { text: a.surum; color: a.surum.character-count > 6 ? T.amber : #9fd4ff; font-size: 11.5px; font-weight: 700; }
+                pla := TouchArea { mouse-cursor: pointer; clicked => { ps-secili = i; } }
+            }
+        }
+
+        // ---------- sağ: seçilen portun ayrıntısı ----------
+        psoz := Rectangle {
+            x: ps.sol-w; y: 0; width: parent.width - ps.sol-w; height: parent.height;
+            property <{ ad: string, alt: string, gpu: string, renk: color, harf: string }> p: ps.portlar[ps.sec];
+            // kapat
+            Rectangle { x: parent.width - 46px; y: 14px; width: 32px; height: 32px; border-radius: 8px;
+                background: kxa.has-hover ? #ffffff14 : transparent;
+                Path { width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24; commands: "M6 6 L18 18 M18 6 L6 18";
+                    stroke: kxa.has-hover ? white : T.soluk; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent; }
+                kxa := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; } } }
+            // başlık
+            Rectangle { x: 30px; y: 26px; width: 54px; height: 54px; border-radius: T.sade ? 10px : 16px;
+                background: T.sade ? psoz.p.renk.with-alpha(0.18) : @linear-gradient(135deg, psoz.p.renk.with-alpha(0.45) 0%, psoz.p.renk.with-alpha(0.12) 100%);
+                border-width: 1px; border-color: psoz.p.renk.with-alpha(0.6);
+                Text { text: psoz.p.harf; color: T.sade ? psoz.p.renk : white; font-family: T.baslik; font-size: 26px; font-weight: 800; } }
+            Text { x: 100px; y: 26px; text: psoz.p.ad; color: white; font-family: T.baslik; font-size: 26px; font-weight: 700; }
+            Text { x: 100px; y: 62px; text: psoz.p.gpu != "" ? psoz.p.gpu : @tr("exe ile başlatma"); color: psoz.p.renk; font-size: 12px; font-weight: 600; }
+            Text { x: 30px; y: 98px; width: parent.width - 60px; text: psoz.p.alt; wrap: word-wrap; color: T.metin3; font-size: 13px; }
+
+            // istatistik kutuları (port seçiliyken)
+            if ps.sec < 6: HorizontalLayout {
+                x: 30px; y: 150px; width: parent.width - 60px; height: 72px; spacing: 10px;
+                for k[ki] in [
+                    { d: ps.b.puan > 0 ? round(ps.b.puan) + "" : "—", a: @tr("PortWatch puanı") },
+                    { d: ps.b.fps > 0 ? round(ps.b.fps) + " fps" : "—", a: @tr("oyuncuların ortalaması") },
+                    { d: ps.b.surum != "" ? ps.b.surum : "—", a: ps.b.yeni ? @tr("son sürüm · bu hafta çıktı") : @tr("son sürüm") },
+                ]: Rectangle {
+                    border-radius: T.sade ? 8px : 14px; background: T.sade ? #262626 : #ffffff08;
+                    border-width: 1px; border-color: T.sade ? #333333 : #ffffff10;
+                    Text { x: 14px; y: 11px; width: parent.width - 28px; text: k.d; overflow: elide;
+                        color: ki == 0 && ps.b.puan > 0 ? T.yesil : ki == 2 && ps.b.yeni ? #ffd25e : white;
+                        font-family: T.baslik; font-size: ki == 2 ? 17px : 24px; font-weight: 700; }
+                    Text { x: 14px; y: 46px; width: parent.width - 28px; text: k.a; color: T.sonuk; font-size: 11px; overflow: elide; }
                 }
-                Text { x: parent.width - self.width - 16px; y: 34px; color: a.secili ? T.pembe-acik : a.zip ? T.amber : T.soluk; font-size: 11px;
-                    text: a.secili ? @tr("şu an seçili") : a.zip ? @tr("zip · seçince açılır") : @tr("seçmek için tıkla"); }
-                psa := TouchArea { mouse-cursor: pointer; clicked => { paket-sec(i); } }
             }
-        }
-        // kaydırma çubuğu: kaç paketin gizli olduğu görünsün
-        if paket-adaylar.length > 4: Rectangle {
-            x: parent.width - 24px - 6px; y: 292px; width: 4px; height: pfl.height; border-radius: 2px; background: #ffffff10;
-            Rectangle {
-                width: 4px; border-radius: 2px; background: #ffffff55;
-                height: max(24px, parent.height * pfl.height / pfl.viewport-height);
-                y: (parent.height - self.height) * (-pfl.viewport-y / max(1px, pfl.viewport-height - pfl.height));
+
+            // bu bilgisayardaki sürümler
+            property <length> liste-y: ps.sec < 6 ? 246px : 168px;
+            Text { x: 30px; y: psoz.liste-y; text: ps.sec < 6 ? @tr("BU BİLGİSAYARDAKİ SÜRÜMLER") : @tr("BİLGİSAYARINDAKİ DİĞER PAKETLER");
+                color: T.sonuk; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; }
+            property <int> eslesen: psoz.say(ps.sec);
+            pure function say(t: int) -> int {
+                // Slint'te filtre yok: eşleşen aday sayısı (en çok 12'ye kadar bakılır)
+                (paket-adaylar.length > 0 && psoz.tur-mu(0, t) ? 1 : 0) + (paket-adaylar.length > 1 && psoz.tur-mu(1, t) ? 1 : 0)
+                + (paket-adaylar.length > 2 && psoz.tur-mu(2, t) ? 1 : 0) + (paket-adaylar.length > 3 && psoz.tur-mu(3, t) ? 1 : 0)
+                + (paket-adaylar.length > 4 && psoz.tur-mu(4, t) ? 1 : 0) + (paket-adaylar.length > 5 && psoz.tur-mu(5, t) ? 1 : 0)
+                + (paket-adaylar.length > 6 && psoz.tur-mu(6, t) ? 1 : 0) + (paket-adaylar.length > 7 && psoz.tur-mu(7, t) ? 1 : 0)
+                + (paket-adaylar.length > 8 && psoz.tur-mu(8, t) ? 1 : 0) + (paket-adaylar.length > 9 && psoz.tur-mu(9, t) ? 1 : 0)
+                + (paket-adaylar.length > 10 && psoz.tur-mu(10, t) ? 1 : 0) + (paket-adaylar.length > 11 && psoz.tur-mu(11, t) ? 1 : 0)
             }
-        }
-        HorizontalLayout {
-            x: 32px; y: parent.height - 24px - 40px; height: 40px; spacing: 10px; alignment: start;
-            Rectangle {
-                width: pkt.preferred-width + 36px; border-radius: T.tus-kose;
-                background: pkta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
-                pkt := Text { text: @tr("Başka klasör seç…"); color: T.metin3; font-size: 13.5px; }
-                pkta := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; eylem("klasor"); } }
+            pure function tur-mu(i: int, t: int) -> bool { t == 6 ? paket-adaylar[i].tur < 0 : paket-adaylar[i].tur == t }
+            if psoz.eslesen == 0: Text {
+                x: 30px; y: psoz.liste-y + 24px; width: parent.width - 60px; wrap: word-wrap; color: T.soluk; font-size: 12.5px;
+                text: ps.sec < 6 ? @tr("Bu bilgisayarda kurulu değil. Aşağıdan tek tıkla indir.") : @tr("Başka paket bulunamadı.");
             }
-            Rectangle {
-                width: pet.preferred-width + 36px; border-radius: T.tus-kose;
-                background: peta.has-hover ? #ffffff12 : transparent; border-width: 1px; border-color: #ffffff22;
-                pet := Text { text: @tr("Eski larp sürümü…"); color: T.metin3; font-size: 13.5px; }
-                peta := TouchArea { mouse-cursor: pointer; clicked => { eski-surum-ac(); } }
+            pfl := Flickable {
+                x: 24px; y: psoz.liste-y + 20px; width: parent.width - 48px; height: parent.height - psoz.liste-y - 20px - 92px;
+                content-height: psoz.eslesen * 60px;
+                VerticalLayout {
+                    width: parent.width; alignment: start; spacing: 0px;
+                    for a[ai] in paket-adaylar: Rectangle {
+                        property <bool> uyar: ps.sec == 6 ? a.tur < 0 : a.tur == ps.sec;
+                        height: uyar ? 60px : 0px; visible: uyar;
+                        Rectangle {
+                            x: 6px; y: 4px; width: parent.width - 12px; height: 52px; border-radius: T.sade ? 7px : 12px;
+                            background: a.secili ? psoz.p.renk.with-alpha(0.14) : aa.has-hover ? (T.sade ? #2a2a2a : #ffffff0c) : (T.sade ? #232323 : #ffffff05);
+                            border-width: 1px; border-color: a.secili ? psoz.p.renk.with-alpha(0.7) : aa.has-hover ? #ffffff2a : #ffffff0e;
+                            animate background, border-color { duration: 140ms; }
+                            Path { x: 14px; y: 15px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+                                commands: a.zip ? "M6 3 L15 3 L19 7 L19 21 L6 21 Z M11 3 L11 5 M11 7 L11 9 M11 11 L11 13 M10 15 L12 15 L12 18 L10 18 Z" : "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z";
+                                stroke: a.secili ? psoz.p.renk : T.soluk; stroke-width: 1.7px; fill: transparent; }
+                            Text { x: 46px; y: 8px; width: parent.width - 46px - 130px; text: a.surum != "" ? a.surum : a.ad; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+                            Text { x: 46px; y: 29px; width: parent.width - 46px - 130px; overflow: elide; font-size: 11px;
+                                color: a.shader == 2 ? T.yesil : a.shader == 1 ? T.amber : T.sonuk;
+                                text: (a.shader == 2 ? @tr("✓ shader hazır · {}", a.onbellek) : a.shader == 1 ? @tr("shader yok · ilk açılış uzun") : a.zip ? @tr("zip · seçince açılır") : "") + "   " + a.yer; }
+                            Rectangle { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; height: 28px; width: abt.preferred-width + 24px;
+                                border-radius: T.sade ? 6px : 14px;
+                                background: a.secili ? transparent : aa.has-hover ? @linear-gradient(90deg, #ff3d78 0%, #ff8a45 100%) : #ffffff10;
+                                border-width: a.secili ? 1px : 0px; border-color: psoz.p.renk.with-alpha(0.6);
+                                abt := Text { text: a.secili ? @tr("şu an bu") : @tr("Bununla oyna"); color: a.secili ? psoz.p.renk : white; font-size: 12px; font-weight: 700; } }
+                            aa := TouchArea { mouse-cursor: a.secili ? default : pointer; clicked => { if !a.secili { paket-secici = false; paket-sec(ai); } } }
+                        }
+                    }
+                }
             }
-            HapTus { metin: @tr("Başka port (exe)…"); tik => { paket-secici = false; port-menu = true; } }
-            Rectangle {
-                width: pvt.preferred-width + 36px; border-radius: T.tus-kose;
-                background: pvta.has-hover ? #ffffff12 : transparent;
-                pvt := Text { text: @tr("Vazgeç"); color: T.soluk; font-size: 13.5px; }
-                pvta := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; } }
+
+            // alt şerit: ana eylem + küçük bağlantılar
+            Rectangle { x: 0; y: parent.height - 76px; width: parent.width; height: 1px; background: T.sade ? #2e2e2e : #ffffff10; }
+            HorizontalLayout {
+                x: 30px; y: parent.height - 56px; height: 38px; spacing: 16px; alignment: start;
+                Text { text: @tr("Başka klasör…"); color: lk1.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center;
+                    lk1 := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; eylem("klasor"); } } }
+                if ps.sec == 0: Text { text: @tr("Eski larp sürümü…"); color: lk2.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center;
+                    lk2 := TouchArea { mouse-cursor: pointer; clicked => { eski-surum-ac(); } } }
+            }
+            BuyukTus {
+                x: parent.width - self.width - 30px; y: parent.height - 60px; height: 44px; yazi: 14px;
+                metin: ps.sec == 6 ? @tr("EXE SEÇ") : ps.sec == 2 ? @tr("ZIP SEÇ VE KUR")
+                    : ps.b.kurulu ? (ps.b.surum != "" ? @tr("SON SÜRÜMÜ İNDİR · {}", ps.b.surum) : @tr("SON SÜRÜMÜ İNDİR"))
+                    : (ps.b.surum != "" ? @tr("İNDİR VE KUR · {}", ps.b.surum) : @tr("İNDİR VE KUR"));
+                tik => {
+                    paket-secici = false;
+                    if ps.sec == 6 { port-menu = true; } else { paket-fork-indir(ps.sec); }
+                }
             }
         }
     }
@@ -1999,12 +2065,12 @@ export component AppWindow inherits Window {
         }
     }
 
-    // port seçici: üstteki çipe basınca açılır
+    // port türü (larp / başka port exe): port seçme penceresindeki "Başka port (exe)…" ile açılır
     if port-menu: TouchArea { clicked => { port-menu = false; } }  // dışarı tıklayınca kapanır
     pm := Rectangle {
         property <bool> ac: port-menu;
-        x: T.sade ? T.yan-genislik + (parent.width - T.yan-genislik - self.width) / 2 : parent.width - 190px - 460px + port-cip.width;
-        y: T.sade ? (parent.height - self.height) / 2 + (ac ? 0px : 10px) : ac ? 54px : 44px;
+        x: T.sade ? T.yan-genislik + (parent.width - T.yan-genislik - self.width) / 2 : (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + (ac ? 0px : 10px);
         width: 460px; height: port-ozel ? 340px : 296px;
         opacity: ac ? 1 : 0; visible: self.opacity > 0.01;
         animate y { duration: 320ms; easing: T.yay; } animate opacity { duration: 200ms; } animate height { duration: 300ms; easing: T.yay; }
@@ -2054,21 +2120,17 @@ export component AppWindow inherits Window {
         }
     }
 
-    // görünüm düğmesi (Gün batımı üst şeridi): herkes görsün, tek tıkla Sade'ye geç
-    gorunum-tus := Rectangle {
+    // yardım (Gün batımı üst şeridi): üst menüde yer kaplamasın diye dişlinin yanında küçük simge (09.12 Yiğit)
+    yardim-tus := Rectangle {
         visible: !T.sade;
-        y: 15px; height: 30px; width: rampa-yeni == "" ? gtl.preferred-width + 28px : 36px; x: parent.width - 136px - self.width - 8px;
-        border-radius: 15px; background: gta.has-hover ? #ffffff16 : #ffffff0a;
-        border-width: 1px; border-color: gta.has-hover ? #ffffff30 : T.cizgi;
+        x: parent.width - 136px - self.width - 8px; y: 15px; width: 36px; height: 30px; border-radius: 15px;
+        background: sayfa == 7 ? #ff3d7833 : yta.has-hover ? #ffffff16 : #ffffff0a;
+        border-width: 1px; border-color: sayfa == 7 ? #ff8ab4aa : yta.has-hover ? #ffffff30 : T.cizgi;
         animate background, border-color { duration: 150ms; }
-        gtl := HorizontalLayout { x: rampa-yeni == "" ? 12px : 11.5px; width: self.preferred-width; height: parent.height; spacing: 7px;
-            VerticalLayout { alignment: center;
-                Path { width: 13px; height: 13px; viewbox-width: 24; viewbox-height: 24;
-                    commands: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M12 3 L12 21";
-                    stroke: gta.has-hover ? white : T.metin3; stroke-width: 2px; fill: transparent; } }
-            if rampa-yeni == "": Text { text: @tr("Görünüm"); color: gta.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center; }
-        }
-        gta := TouchArea { mouse-cursor: pointer; clicked => { gorunum-degistir(); } }
+        Path { width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M9.6 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.1 12 12.6 12 13.3 M12 16.5 L12 16.6";
+            stroke: sayfa == 7 || yta.has-hover ? white : T.metin3; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
+        yta := TouchArea { mouse-cursor: pointer; clicked => { sayfa = 7; sayfa-acildi(7); } }
     }
 
     // ---------- görünüm seçimi (ilk açılış / güncelleme sonrası bir kez) ----------
@@ -2087,7 +2149,7 @@ export component AppWindow inherits Window {
         drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
         Text { x: 36px; y: 30px; width: parent.width - 72px; text: @tr("Rampa'yı nasıl görmek istersin?"); color: white; font-size: 22px; font-weight: 700; }
         Text { x: 36px; y: 66px; width: parent.width - 72px; wrap: word-wrap; color: T.metin3; font-size: 13.5px;
-            text: @tr("İki görünüm var, ikisi de aynı işi yapar. Seçtiğin kaydedilir; istediğin an üstteki Görünüm düğmesinden ya da Ayarlar'dan değiştirebilirsin."); }
+            text: @tr("İki görünüm var, ikisi de aynı işi yapar. Seçtiğin kaydedilir; istediğin an Ayarlar'dan değiştirebilirsin."); }
         for g[i] in [
             { id: "gunbatimi", ad: @tr("Gün batımı"), alt: @tr("Synthwave sahne, neon, hareketli arka plan."), img: @image-url("img/onizleme_gunbatimi.png") },
             { id: "sade", ad: @tr("Sade"), alt: @tr("Yan menü, düz gri kartlar, sakin ve okunaklı."), img: @image-url("img/onizleme_sade.png") },

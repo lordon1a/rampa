@@ -20,6 +20,7 @@ mod indir;
 mod larp;
 mod larp_indir;
 mod canli_log;
+mod haber;
 mod katalog;
 mod mfg;
 mod portwatch;
@@ -1895,6 +1896,64 @@ fn rapor_yaz(ui: &AppWindow, d: &Durum) {
     teshis_yaz(ui, d);
 }
 
+/// Port seçme penceresinin indirme kartları için her portun son sürümü (kart no, etiket, yayın zamanı); gunc_denetle doldurur.
+static PORT_SON_SURUM: std::sync::Mutex<Vec<(usize, String, i64)>> = std::sync::Mutex::new(Vec::new());
+
+/// Kartına uygun portlar (port seçme penceresinin kart sırası: 0 larp, 1 larp-amd, 2 Gimzzy, 3 SAS-CNF, 4 larp-dilih, 5 VODKA)
+fn kart_onerileri(b: &SistemBilgi) -> Vec<usize> {
+    if b.kart.is_empty() {
+        return Vec::new();
+    }
+    let k = b.kart.to_ascii_uppercase();
+    if sistem::amd_kart_mi(&b.kart, b.nvidia) {
+        vec![1, 3]
+    } else if k.contains("INTEL") || k.contains(" ARC") {
+        vec![0]
+    } else if grafik::kart_turu(&b.kart) == grafik::Kart::RtxYeni {
+        vec![0, 4]
+    } else {
+        vec![4, 5]
+    }
+}
+
+/// Port seçme penceresi açılırken: kartların sürüm / yeni / uygun / kurulu / PortWatch bilgisi.
+fn port_kart_bilgi(adaylar: &[bul::Aday], simdiki: Option<&std::path::Path>, pw: Option<&portwatch::Topluluk>, b: Option<&SistemBilgi>) -> Vec<PortKartBilgi> {
+    let simdi = haber::simdi();
+    let son = PORT_SON_SURUM.lock().map(|k| k.clone()).unwrap_or_default();
+    let oneri = b.map(kart_onerileri).unwrap_or_default();
+    let pws = pw.map(portwatch::satirlar).unwrap_or_default();
+    let ad = |y: &std::path::Path| y.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let kurulu: Vec<usize> = adaylar.iter().filter(|a| !a.zip).map(|a| ad(&a.yol)).chain(simdiki.map(ad))
+        .filter_map(|n| haber::kart_no(&n)).collect();
+    (0..6).map(|i| {
+        let (surum, yeni) = son.iter().find(|(n, _, _)| *n == i)
+            .map_or((String::new(), false), |(_, t, z)| (t.clone(), *z > 0 && simdi - z <= haber::OMUR));
+        let p = pws.iter().find(|s| haber::pw_kart_no(s) == Some(i));
+        PortKartBilgi {
+            surum: surum.into(), yeni, oneri: oneri.contains(&i), kurulu: kurulu.contains(&i),
+            puan: p.map_or(0.0, |p| p.puan), fps: p.map_or(0.0, |p| p.fps),
+        }
+    }).collect()
+}
+
+/// Son haberler'in canlı satırları (haber.rs): öteki portların sürümleri + PortWatch değişimleri. None = o kısım aynı kalır.
+fn haber_ek_yaz(ui: &AppWindow, port: Option<Vec<haber::Ek>>, pw: Option<Vec<haber::Ek>>) {
+    use std::sync::Mutex;
+    static SON: Mutex<(Vec<haber::Ek>, Vec<haber::Ek>)> = Mutex::new((Vec::new(), Vec::new()));
+    let Ok(mut k) = SON.lock() else { return };
+    if let Some(p) = port {
+        k.0 = p;
+    }
+    if let Some(p) = pw {
+        k.1 = p;
+    }
+    let v: Vec<HaberEk> = k.0.iter().chain(k.1.iter()).map(|e| HaberEk {
+        kaynak: e.kaynak.clone().into(), tur: e.tur, baslik: e.baslik.clone().into(), alt: e.alt.clone().into(),
+        eylem: e.eylem.clone().into(), eylem_id: e.eylem_id.clone().into(),
+    }).collect();
+    ui.set_haber_ekler(model(v));
+}
+
 /// Rapor > Port durumu: PortWatch VI'nin canlı takibi (sayfa ilk açıldığında bir kez, arka planda; 15 dk önbellek).
 fn portwatch_yukle(ui: &AppWindow) {
     use std::sync::atomic::AtomicBool;
@@ -1910,11 +1969,11 @@ fn portwatch_yukle(ui: &AppWindow) {
             Ok(t) => {
                 let s = portwatch::satirlar(&t);
                 let oynanir = s.iter().filter(|x| x.asama >= 4).count();
-                ui.set_pw_durum(t!("{} port · {} tanesi oynanabilir · PortWatch VI, {} güncellendi",
-                                   "{} ports · {} playable · PortWatch VI, updated {}", s.len(), oynanir, portwatch::zaman(&t.updated)).into());
+                ui.set_pw_durum(t!("{} port · {} tanesi oynanabilir · oyuncu testlerinden, {} güncellendi",
+                                   "{} ports · {} playable · from player tests, updated {}", s.len(), oynanir, portwatch::zaman(&t.updated)).into());
                 ui.set_pw_satirlar(model(s.into_iter().map(|x| PwSatir {
-                    ad: x.ad.into(), repo: x.repo.into(), asama: x.asama, fps: x.fps, yildiz: x.yildiz as i32,
-                    gpu: x.gpu.into(), ozet: x.ozet.into(), kalkti: x.kalkti,
+                    ad: x.ad.into(), repo: x.repo.into(), asama: x.asama, puan: x.puan, fps: x.fps, test: x.test,
+                    gpu: x.gpu.into(), ozet: x.ozet.into(),
                 }).collect()));
             }
             Err(e) => {
@@ -1939,8 +1998,8 @@ fn port_onerisi_yaz(ui: &AppWindow, d: &Durum) {
         let kart = grafik::kart_turu(&b.kart);
         let k = b.kart.to_ascii_uppercase();
         let v = if sistem::amd_kart_mi(&b.kart, b.nvidia) {
-            vec![("larp (AMD)".to_string(), t!("larp'ın AMD sürümü: FSR 4 / 3.1 ve FSR kare üretimi", "larp's AMD build: FSR 4 / 3.1 and FSR frame generation")),
-                 ("VODKA".to_string(), t!("FSR ve HDR10 ayarlarıyla", "with FSR and HDR10 settings"))]
+            vec![("larp-amd".to_string(), t!("larp'ın AMD sürümü: FSR 4 / 3.1 ve FSR kare üretimi", "larp's AMD build: FSR 4 / 3.1 and FSR frame generation")),
+                 ("SAS-CNF".to_string(), t!("AMD ve NVIDIA'da çalışan CNF portu", "a CNF port that runs on AMD and NVIDIA"))]
         } else if k.contains("INTEL") || k.contains(" ARC") {
             vec![("larp (Intel Arc)".to_string(), t!("larp'ın Intel Arc test sürümü", "larp's Intel Arc test build"))]
         } else if kart == grafik::Kart::RtxYeni {
@@ -2184,7 +2243,10 @@ fn kontrol_baslat(ui: &AppWindow) {
             ui.set_hal(hal);
             let vram = s.vram.map(|b| b as f32 / 1_073_741_824.0);
             if let Some(g) = vram {
-                ui.set_vram_not(t!("{:.0} GB için", "for {:.0} GB", g).into());
+                // önerilen profil: 12 GB ve üstü Series X (akış bütçesi ~6,2 GB), altı Series S (~3,9 GB)
+                let x = g >= 11.5;
+                ui.set_konsol_oneri(if x { 1 } else { 0 });
+                ui.set_vram_not(t!("Kartın {:.0} GB: Series {} önerilir.", "Your card has {:.0} GB: Series {} is recommended.", g, if x { "X" } else { "S" }).into());
             }
             ui.set_onbellek(sistem::gb(s.onbellek).into());
             let alt = match (hal, uyari) {
@@ -2350,6 +2412,7 @@ fn paket_ara(ui: &AppWindow, her_zaman: bool) {
     let su_an = durum().borrow().paket.as_ref().map(|p| p.dir.clone());
     std::thread::spawn(move || {
         let v = bul::adaylar();
+        let pw = portwatch::getir().ok();
         // her paketin hazır shader önbelleği: oyuncu derlenmiş olanı seçsin, yeniden derlemesin
         let ob: Vec<(PathBuf, u64)> = v.iter().filter(|a| !a.zip).map(|a| a.yol.clone()).chain(su_an)
             .map(|y| { let b = Paket::ac(&y).map_or(0, |p| sistem::klasor_boyutu(&p.cache_dir()).0); (y, b) }).collect();
@@ -2373,12 +2436,19 @@ fn paket_ara(ui: &AppWindow, her_zaman: bool) {
                     aday_kur(&ui, a);
                 }
                 n => {
+                    ui.set_port_kart_bilgi(model(port_kart_bilgi(&v, simdiki.as_deref(), pw.as_ref(), dr.borrow().bilgi.as_ref())));
+                    // pencere şu anki portla açılır (başka port exe'si kullanılıyorsa "Başka port")
+                    let su_an = simdiki.as_ref().and_then(|y| y.file_name()).and_then(|n| haber::kart_no(&n.to_string_lossy())).map_or(-1, |n| n as i32);
+                    let ozel = dr.borrow().ayar.port == Port::Ozel;
+                    ui.set_ps_su_an(su_an);
+                    ui.set_ps_secili(if ozel { 6 } else if su_an >= 0 { su_an } else { 0 });
                     ui.set_paket_adaylar(model(v.iter().map(|a| PaketAday {
                         ad: aday_adi(a).into(),
                         // zip adından sürüm çıkmazsa ("built" gibi) rozet gösterilmez
                         surum: if a.surum.chars().any(|c| c.is_ascii_digit()) { a.surum.clone() } else { String::new() }.into(),
                         yer: kisalt(&a.yol).into(),
                         zip: a.zip,
+                        tur: a.yol.file_name().and_then(|n| haber::kart_no(&n.to_string_lossy())).map_or(-1, |n| n as i32),
                         secili: simdiki.as_ref() == Some(&a.yol),
                         // shader durumu rozeti: 0 bilinmiyor (zip), 1 yok (ilk açılış uzun), 2 hazır
                         shader: match ob.iter().find(|(y, _)| *y == a.yol).map_or(0, |x| x.1) {
@@ -3442,11 +3512,14 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
     let sas_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.sas_cnf());
     let dilih_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.dilih());
     let vodka_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.vodka());
+    let gimzzy_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.gimzzy());
     let z = ui.as_weak();
     std::thread::spawn(move || {
         if taze {
             indir::taze_yenile_ac(true);
         }
+        // Son haberler: öteki portların yeni sürümleri + PortWatch sıralama değişimleri (aşağıda l alındıktan sonra)
+        let simdi = haber::simdi();
         let r = guncelle::kontrol();
         let l = indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME");
         // larp-dilih kendi deposundan güncellenir; resmi larp'ın sürümü dilih'e asla önerilmez (09.12: v0.6.31 resmi
@@ -3458,12 +3531,44 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         } else {
             None
         };
+        let mut port_haber: Vec<haber::Ek> = Vec::new();
+        let mut son: Vec<(usize, String, i64)> = Vec::new();
+        if let Ok(v) = &l {
+            if let Some((t, z)) = haber::en_yeni(v) {
+                // larp-amd aynı depodan (larpcity/larp) iner
+                son.push((0, t.clone(), z));
+                son.push((1, t, z));
+            }
+            if dilih_kurulu || vodka_kurulu || sas_kurulu || gimzzy_kurulu {
+                port_haber.extend(haber::port_surumu("larp", v, simdi));
+            }
+        }
+        for (no, ad, repo, env, kurulu) in [
+            (4, "larp-dilih", larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME", dilih_kurulu),
+            (5, "VODKA", vodka::REPO, "RAMPA_VODKA_BESLEME", vodka_kurulu),
+            (3, "SAS-CNF", larp_indir::SAS_REPO, "RAMPA_SAS_BESLEME", sas_kurulu),
+        ] {
+            if let Ok(v) = indir::surumler(repo, env) {
+                if let Some((t, z)) = haber::en_yeni(&v) {
+                    son.push((no, t, z));
+                }
+                if !kurulu {
+                    port_haber.extend(haber::port_surumu(ad, &v, simdi));
+                }
+            }
+        }
+        if let Ok(mut k) = PORT_SON_SURUM.lock() {
+            *k = son;
+        }
+        port_haber.sort_by(|a, b| b.zaman.cmp(&a.zaman));
+        let pw_haber = portwatch::getir().ok().map(|t| haber::pw_olaylari(&t, simdi));
         let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
         let h = indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME").ok();
         if taze {
             indir::taze_yenile_ac(false);
         }
         ana(&z, move |ui| {
+            haber_ek_yaz(&ui, Some(port_haber), pw_haber);
             let d = durum();
             let mut dd = d.borrow_mut();
             let mut hata = String::new();
@@ -6287,8 +6392,14 @@ fn main() -> Result<(), slint::PlatformError> {
                                      ("GimzzyLarpV4.0.4", "Gimzzy V4", 2, "3.1 GB", false), ("Larp-v1.2.4", "v1.2.4", 1, "", false)];
                         ui.set_paket_adaylar(model(ornek.iter().map(|(ad, sv, sh, ob, sec)| PaketAday {
                             ad: (*ad).into(), surum: (*sv).into(), yer: format!(r"~\Downloads\{ad}").into(), zip: false, secili: *sec,
-                            onbellek: (*ob).into(), shader: *sh,
+                            onbellek: (*ob).into(), shader: *sh, tur: haber::kart_no(ad).map_or(-1, |n| n as i32),
                         }).collect()));
+                        let pk = |s: &str, y: bool, o: bool, k: bool, p: f32, f: f32| PortKartBilgi { surum: s.into(), yeni: y, oneri: o, kurulu: k, puan: p, fps: f };
+                        ui.set_port_kart_bilgi(model(vec![pk("v1.3.1-rc.3", true, false, true, 89.8, 28.4), pk("v1.3.1-rc.3", true, false, false, 88.5, 28.2),
+                            pk("", false, false, true, 85.2, 23.2), pk("v1.6", true, false, false, 0.0, 0.0), pk("v1.2.4.3", true, true, true, 0.0, 0.0),
+                            pk("v0.4.11", true, true, false, 0.0, 0.0)]));
+                        ui.set_ps_su_an(4);
+                        ui.set_ps_secili(std::env::var("RAMPA_TEST_PS").ok().and_then(|v| v.parse().ok()).unwrap_or(4));
                         ui.set_paket_secici(true);
                     }
                     Ok("eski") => eski_kurulum_yenile(&ui, true),

@@ -23,7 +23,7 @@ component SatirTus inherits Rectangle {
 }
 
 // ---------------------------------------------------------------- larp paketi
-// İlk satır port: "Değiştir" her zaman görünür (Yiğit 09.12: port değiştirme görünür yerde olsun)
+// İlk satır port. Değiştir düğmesi buradan kalktı (09.12 Yiğit): Oyna'daki belirgin "Port değiştir"e taşındı
 export component PaketKart inherits Kart {
     in property <string> surum;
     in property <bool> port-ozel;
@@ -44,7 +44,7 @@ export component PaketKart inherits Kart {
     property <length> etiket-w: T.sade ? 92px : 74px;
     property <length> tus-w: 74px;
     for r[i] in [
-        { a: @tr("Port"), b: port-ozel ? @tr("başka port") : surum, t: @tr("Değiştir"), tur: 1 },
+        { a: @tr("Port"), b: port-ozel ? @tr("başka port") : surum, t: "", tur: 1 },
         { a: @tr("Oyun"), b: oyun-klasoru, t: @tr("Aç"), tur: 0 },
         { a: "larp", b: larp-klasoru, t: @tr("Aç"), tur: 0 },
         { a: @tr("Önbellek"), b: onbellek != "" ? @tr("{} · derlenmiş shader'lar", onbellek) : @tr("hesaplanıyor…"), t: @tr("Temizle"), tur: 2 },
@@ -56,7 +56,7 @@ export component PaketKart inherits Kart {
             color: i == 0 ? T.metin : T.metin2; font-weight: i == 0 ? 600 : 400;
             font-family: T.sade && i > 0 ? T.mono : "Segoe UI"; font-size: T.sade && i > 0 ? 11.5px : 12.5px;
             vertical-alignment: center; overflow: elide; }
-        SatirTus { x: parent.width - root.tus-w; y: (parent.height - self.height) / 2; width: root.tus-w; metin: r.t; tur: r.tur;
+        if r.t != "": SatirTus { x: parent.width - root.tus-w; y: (parent.height - self.height) / 2; width: root.tus-w; metin: r.t; tur: r.tur;
             tik => {
                 if i == 0 { paket-degistir(); }
                 else if i == 1 { klasor-ac("oyun"); }
@@ -69,6 +69,9 @@ export component PaketKart inherits Kart {
 
 // ---------------------------------------------------------------- son haberler
 // Rampa'nın zaten bildiği yenilikler: Rampa / larp / mod güncellemesi, Türkçe yama. Hepsi güncelse tek satır.
+// Son haberler'in canlı satırı (haber.rs): tur 0 port sürümü, 1 PortWatch; eylem-id "port-degistir" | "pw"
+export struct HaberEk { kaynak: string, tur: int, baslik: string, alt: string, eylem: string, eylem-id: string }
+
 component HaberSatir inherits Rectangle {
     in property <string> kaynak;
     in property <color> renk;
@@ -111,6 +114,8 @@ export component HaberKart inherits Kart {
     in property <string> port-oneri;
     in property <string> port-oneri-neden;
     callback port-degistir();
+    in property <[HaberEk]> ekler;
+    callback haber-eylem(string);
     callback rampa-guncelle();
     callback larp-guncelle();
     callback mod-guncelle();
@@ -124,9 +129,12 @@ export component HaberKart inherits Kart {
     TouchArea { x: root.rozet-x - 4px; y: 10px; width: root.width - self.x - 8px; height: 28px; mouse-cursor: pointer;
         clicked => { discord-ac(); } }
     property <bool> hepsi-guncel: rampa-yeni == "" && larp-yeni == "" && mod-gunc-sayi == 0;
-    Rectangle {
-        x: 18px; y: T.sade ? 47px : 46px; width: parent.width - 36px; height: parent.height - self.y - 6px; clip: true;
-        VerticalLayout {
+    // satırlar kartı aşarsa tekerlekle kaydırılır
+    Flickable {
+        x: 18px; y: T.sade ? 47px : 46px; width: parent.width - 36px; height: parent.height - self.y - 6px;
+        content-height: hl.preferred-height;
+        hl := VerticalLayout {
+            width: parent.width;
             alignment: start;
             if rampa-yeni != "": HaberSatir {
                 kaynak: "Rampa"; renk: #c9a6ff;
@@ -154,6 +162,12 @@ export component HaberKart inherits Kart {
                 baslik: @tr("Her şey güncel");
                 alt: @tr("Rampa {} ve {} son sürümde.", rampa-surum, surum);
                 zaman: @tr("şimdi");
+            }
+            // öteki portların yeni sürümleri, PortWatch sıralamasındaki değişimler (09.12 Yiğit)
+            for e in ekler: HaberSatir {
+                kaynak: e.kaynak; renk: e.tur == 1 ? #ffd25e : #6fd3ff;
+                baslik: e.baslik; alt: e.alt; eylem: e.eylem;
+                tik => { haber-eylem(e.eylem-id); }
             }
             if port-oneri != "": HaberSatir {
                 kaynak: "Port"; renk: #6fd3ff;
@@ -416,6 +430,7 @@ export component OyunAyarKart inherits Rectangle {
     in property <bool> port-ozel;
     in property <bool> series-x;
     in property <string> vram-not;
+    in property <int> konsol-oneri: -1;
     in property <[OnayarKart]> onayarlar;
     in property <int> onayar;
     in property <bool> grafik-klasik;
@@ -440,14 +455,14 @@ export component OyunAyarKart inherits Rectangle {
         Text { x: 0; width: root.etiket-w; height: parent.height; vertical-alignment: center; text: @tr("Konsol profili"); color: T.metin2; font-size: 13.5px; }
         Rectangle {
             x: root.etiket-w; y: 6px; width: 340px; height: 34px; border-radius: 7px; background: #1d1d1d; border-width: 1px; border-color: #303030;
-            for k[i] in [{ ad: "Series S", alt: vram-not != "" ? vram-not : @tr("8 GB için") }, { ad: "Series X", alt: "12 GB+" }]: Segment {
+            for k[i] in [{ ad: "Series S", alt: (konsol-oneri == 0 ? "✓ " : "") + @tr("8–10 GB") }, { ad: "Series X", alt: (konsol-oneri == 1 ? "✓ " : "") + "12 GB+" }]: Segment {
                 x: 3px + i * (parent.width - 6px) / 2; y: 3px; width: (parent.width - 6px) / 2; height: parent.height - 6px;
                 ad: k.ad; alt: k.alt; secili: (i == 1) == series-x;
                 tik => { konsol-sec(i == 1); }
             }
         }
         Text { x: root.etiket-w + 356px; width: max(0px, oyc.x - self.x - 12px); height: parent.height; vertical-alignment: center; overflow: elide;
-            text: @tr("Ekran kartı belleğine göre seçilir."); color: T.sonuk; font-size: 12px; }
+            text: vram-not != "" ? vram-not : @tr("8–10 GB kartta Series S, 12 GB ve üstünde Series X."); color: T.sonuk; font-size: 12px; }
         // oyuncu profili: sağa yaslı çip ("Kim oynuyor?" penceresini açar)
         oyc := Rectangle {
             x: parent.width - self.width; y: 8px; height: 30px; width: min(230px, oyct.preferred-width + 42px); border-radius: 6px;
