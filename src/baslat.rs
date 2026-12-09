@@ -799,31 +799,60 @@ fn mfg_winmm(bin: &Path) -> bool {
     })
 }
 
-/// eziogg paketi oyun içi kare üretimi kapalıyken çalışır (paket README'si: "Keep frame_generation = off in-game so
-/// internal FG doesn't conflict with OptiScaler + XeMFG"). RTX 40/50'de larp'ın kendi FG'si açık gelir; açıkken
-/// paket çöküyordu (09.12 Discord, RTX 5070; Yiğit'in RTX 3070 Ti'sinde `off` olduğundan çalışıyordu). Paket açıkken
-/// her açılışta `off` yazılır, önceki değer yanındaki `.rampa-eziogg-fg`'de durur; paket kapanınca geri yazılır.
+/// eziogg paketinin README'sindeki zorunlu oyun içi ayarlar: `frame_generation = off` (larp'ın kendi FG'si OptiScaler +
+/// XeMFG ile çakışır; RTX 40/50'de açık gelir), `upscaler = dlss` (OptiScaler derinlik ve hareket vektörlerini DLSS
+/// çağrısından alır; FSR/kapalıyken XeMFG'ye girdi gitmez) ve `reflex = boost`. 09.12 Discord: RTX 5070'te FG açıkken
+/// çöküyordu; "DLSS kalite, FG kapalı, Reflex boost yapınca yağ gibi" (AdamEvde). Paket açıkken her açılışta yazılır,
+/// önceki değerler yanındaki `.rampa-eziogg-fg`'de (anahtar=değer) durur; paket kapanınca, oyuncu o ayarı bu arada
+/// kendisi değiştirmediyse geri yazılır.
+const EZIOGG_AYAR: &[(&str, &str)] = &[("frame_generation", "off"), ("upscaler", "dlss"), ("reflex", "boost")];
+
 pub fn eziogg_kare_uretimi(ayar: &Path, bin: &Path) {
     let not = ayar.with_extension("ini.rampa-eziogg-fg");
     if crate::modlar::eziogg_aktif(bin) {
-        let fg = crate::grafik::deger(ayar, "frame_generation");
-        if fg != "off" {
-            if !not.exists() {
-                if let Some(d) = ayar.parent() {
-                    let _ = fs::create_dir_all(d);
+        let mut eski: Vec<(String, String)> = fs::read_to_string(&not).map(|m| eziogg_notu_oku(&m)).unwrap_or_default();
+        let mut yazilacak: Vec<(&str, &str, String)> = Vec::new();
+        for (k, v) in EZIOGG_AYAR {
+            let simdi = crate::grafik::deger(ayar, k);
+            if simdi != *v {
+                if !eski.iter().any(|(a, _)| a == k) {
+                    eski.push((k.to_string(), simdi));
                 }
-                let _ = fs::write(&not, &fg);
+                yazilacak.push(("picture", k, v.to_string()));
             }
-            let _ = crate::grafik::yaz(ayar, &[("picture", "frame_generation", "off".into())]);
         }
-    } else if let Ok(eski) = fs::read_to_string(&not) {
-        let eski = eski.trim();
-        // oyuncu bu arada kendisi değiştirdiyse onunki kalır
-        if !eski.is_empty() && eski != "off" && crate::grafik::deger(ayar, "frame_generation") == "off" {
-            let _ = crate::grafik::yaz(ayar, &[("picture", "frame_generation", eski.to_string())]);
+        if !yazilacak.is_empty() {
+            if let Some(d) = ayar.parent() {
+                let _ = fs::create_dir_all(d);
+            }
+            let metin: String = eski.iter().map(|(k, v)| format!("{k}={v}
+")).collect();
+            let _ = fs::write(&not, metin);
+            let _ = crate::grafik::yaz(ayar, &yazilacak);
+        }
+    } else if let Ok(m) = fs::read_to_string(&not) {
+        let mut geri: Vec<(&str, &str, String)> = Vec::new();
+        for (k, v) in eziogg_notu_oku(&m) {
+            let Some((ak, av)) = EZIOGG_AYAR.iter().find(|(a, _)| *a == k) else { continue };
+            // oyuncu bu arada kendisi değiştirdiyse onunki kalır; boş = dosyada yoktu, oyunun varsayılanı
+            if !v.is_empty() && v != "default" && crate::grafik::deger(ayar, ak) == *av {
+                geri.push(("picture", ak, v));
+            }
+        }
+        if !geri.is_empty() {
+            let _ = crate::grafik::yaz(ayar, &geri);
         }
         let _ = fs::remove_file(&not);
     }
+}
+
+/// `.rampa-eziogg-fg`: satır başına anahtar=değer; v0.6.39-0.6.41'in tek satırlık notu frame_generation'ın eski değeri.
+fn eziogg_notu_oku(m: &str) -> Vec<(String, String)> {
+    let m = m.trim();
+    if !m.is_empty() && !m.contains('=') {
+        return vec![("frame_generation".into(), m.to_string())];
+    }
+    m.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
 }
 
 /// larp-dilih başlatıcısının "Process priority" seçimi (launcher.ini `priority`: normal / above / high); dilih
@@ -1795,7 +1824,7 @@ Scale=1
         let ayar = d.join("data").join("7952987A").join("settings.ini");
         fs::create_dir_all(&bin).unwrap();
         fs::create_dir_all(ayar.parent().unwrap()).unwrap();
-        fs::write(&ayar, "[picture]\r\nupscaler = dlss\r\nframe_generation = 4x\r\n").unwrap();
+        fs::write(&ayar, "[picture]\r\nupscaler = fsr\r\nframe_generation = 4x\r\nreflex = on\r\n").unwrap();
         // paket yokken dokunulmaz
         eziogg_kare_uretimi(&ayar, &bin);
         assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "4x");
@@ -1805,11 +1834,18 @@ Scale=1
         eziogg_kare_uretimi(&ayar, &bin);
         assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "off");
         eziogg_kare_uretimi(&ayar, &bin);
-        assert_eq!(fs::read_to_string(ayar.with_extension("ini.rampa-eziogg-fg")).unwrap(), "4x");
-        // paket kapandı: geri yazılır
+        assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "dlss");
+        assert_eq!(crate::grafik::deger(&ayar, "reflex"), "boost");
+        assert_eq!(fs::read_to_string(ayar.with_extension("ini.rampa-eziogg-fg")).unwrap(), "frame_generation=4x\nupscaler=fsr\nreflex=on\n");
+        // paket kapandı: geri yazılır; oyuncunun bu arada değiştirdiği (reflex) kalır
+        crate::grafik::yaz(&ayar, &[("picture", "reflex", "off".into())]).unwrap();
         fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":true}"#).unwrap();
         eziogg_kare_uretimi(&ayar, &bin);
         assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "4x");
+        assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "fsr");
+        assert_eq!(crate::grafik::deger(&ayar, "reflex"), "off");
+        // v0.6.39'un tek satırlık notu da okunur
+        assert_eq!(eziogg_notu_oku("4x"), vec![("frame_generation".to_string(), "4x".to_string())]);
         assert!(!ayar.with_extension("ini.rampa-eziogg-fg").exists());
         // settings.ini hiç yokken de off yazılır (RTX 40/50'de larp'ın varsayılanı açık)
         fs::remove_file(&ayar).unwrap();
