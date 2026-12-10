@@ -383,14 +383,25 @@ pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
         Ok(y) => {
             let v = y.into_json::<Vec<Surum>>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))?;
             let v = if v.is_empty() && yedek_olur { surumler_yedek(repo) } else { v };
-            if let Some(p) = &onbellek {
+            // boş liste önbelleğe yazılmaz: sonraki istek sınırında "eski önbellek" diye boş dönüyordu (10.12 izci)
+            if let (Some(p), false) = (&onbellek, v.is_empty()) {
                 api_onbellek_yaz(p, &v);
             }
             Ok(v)
         }
         Err(e) => {
             if let Some(p) = &onbellek {
-                if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, false) {
+                if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, false).filter(|v| !v.is_empty()) {
+                    return Ok(v);
+                }
+            }
+            // istek sınırı / API kapalı: atom + SHA256SUMS + ayna (API istemez)
+            if yedek_olur {
+                let v = surumler_yedek(repo);
+                if !v.is_empty() {
+                    if let Some(p) = &onbellek {
+                        api_onbellek_yaz(p, &v);
+                    }
                     return Ok(v);
                 }
             }
