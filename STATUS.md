@@ -1035,3 +1035,11 @@ Sırada:
 - Fark 3: hazırlık yalnız önbellek BOŞKEN yapılıyordu. Ölçüm: 0.5.1'le dolu 2,1 GB önbellekte 0.5.2 26 bin shader'ı baştan çeviriyor (10 dk'da 10.880). Artık her vodka.exe sürümünde bir kez (veri_dir/vodka/hazir-* işareti).
 - dilih/larp: son ≤8 (binde 2) pipeline 45 sn kıpırdamazsa beklenmez; sayı tamamken 90 sn.
 - Oyunda fps ölçülmedi (kendi oyununda shader çevirisi yarım: 10.880/25.985, kalanını ilk Oyna'da Rampa yapar).
+
+## Park (11.12) — Sirius Çeviri yaması
+- Yiğit istiyor, sonra yapılacak. src/sirius.rs yazıldı (commit'siz, `mod sirius;` main.rs'de; kullanılmıyor). README: C:\CLLL\.calisma\sirius-repo\README.md.
+- Kalan: baslat::vodka bağlama (larp-vodka.exe + nvprofile o exe'yle), süreç adı listeleri, Türkçe sayfası kartı, repo + sürüm, oyunda test.
+- Engel: otomatik onay katmanı public repo ve DLL entegrasyonunu reddetti; Yiğit izin verince devam.
+
+## 11.12 02:55 — v0.6.67 (Discord eternaldem: AMD kartta eziogg, Rampa her açılışta DLSS'e çeviriyor, çöküyor)
+- eziogg_kare_uretimi artık kartı bilir: NVIDIA'da paket talimatı aynen (FG off, DLSS, Reflex Boost); AMD/Intel'de yalnız FG off. Önceki sürümün AMD'de zorladığı DLSS/Boost, oyuncu değiştirmediyse nottaki eski değere (yoksa default) döner. Test: amd_kartta_dlss_reflex_zorlanmaz_eskisi_geri_gelir. 206 test geçti.

@@ -368,8 +368,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "OptiScaler + XeSS 3 çoklu kare üretimi (2x–6x, 120 FPS odaklı) tek pakette hazır ayarlı. Insert OptiScaler, F8 MFG Unlocker menüsünü açar.",
         aciklama_en: "Pre-tuned OptiScaler + XeSS 3 multi-frame generation (2x–6x, 120 FPS tuned) bundle. Insert opens OptiScaler, F8 opens MFG Unlocker.",
-        uyari_tr: "NVIDIA RTX 20/30/40/50 kartlar içindir (AMD kartlarda çökme yapabilir; AMD için standart OptiScaler veya HelixSR FG kullan). Paket açıkken Rampa paketin istediği oyun içi ayarları kendisi yapar (kare üretimi kapalı, ölçekleyici DLSS, Reflex Boost), paketi kapatınca eski ayarlarını geri yazar. 8–10 GB kartta akış bütçesini 2500 yap. Türkçe Yama ile uyumludur.",
-        uyari_en: "For NVIDIA RTX 20/30/40/50 GPUs (may crash on AMD; use standard OptiScaler or HelixSR FG on AMD). While the bundle is on, Rampa sets the in-game settings it needs (frame generation off, DLSS upscaler, Reflex Boost) and puts yours back when you turn the bundle off. On 8–10 GB cards set the stream budget to 2500. Compatible with the Turkish Patch.",
+        uyari_tr: "NVIDIA RTX 20/30/40/50 kartlar içindir (AMD kartlarda çökme yapabilir; AMD için standart OptiScaler veya HelixSR FG kullan). Paket açıkken Rampa oyunun kendi kare üretimini kapatır; NVIDIA kartta paketin istediği DLSS ve Reflex Boost'u da ayarlar (AMD/Intel'de ölçekleyici seçimine dokunmaz). Paketi kapatınca eski ayarlarını geri yazar. 8–10 GB kartta akış bütçesini 2500 yap. Türkçe Yama ile uyumludur.",
+        uyari_en: "For NVIDIA RTX 20/30/40/50 GPUs (may crash on AMD; use standard OptiScaler or HelixSR FG on AMD). While the bundle is on, Rampa turns the game's own frame generation off; on NVIDIA it also sets the DLSS upscaler and Reflex Boost the bundle needs (on AMD/Intel your upscaler choice is left alone). Turning the bundle off puts yours back. On 8–10 GB cards set the stream budget to 2500. Compatible with the Turkish Patch.",
     },
     ModTanim {
         id: "streamline",

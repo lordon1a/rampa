@@ -835,11 +835,33 @@ fn mfg_winmm(bin: &Path) -> bool {
 const EZIOGG_AYAR: &[(&str, &str)] = &[("frame_generation", "off"), ("upscaler", "dlss"), ("reflex", "boost")];
 
 pub fn eziogg_kare_uretimi(ayar: &Path, bin: &Path) {
+    eziogg_kare_uretimi_kart(ayar, bin, crate::sistem::kart_bilgisi().1);
+}
+
+/// `nvidia` değilse (AMD/Intel) yalnız `frame_generation = off` yazılır: DLSS ve Reflex o kartlarda yok; zorlamak
+/// oyuncunun FSR/XeSS seçimini her açılışta eziyor, oyunu OptiScaler'la çökertiyordu (11.12 Discord eternaldem: "kartım
+/// AMD ama Rampa DLSS ayarlıyor, değiştirmeme rağmen geri DLSS"). Önceki sürümlerin AMD'de zorladığı değerler,
+/// oyuncu sonradan değiştirmediyse eskisine (yoksa oyunun varsayılanına) döner.
+pub fn eziogg_kare_uretimi_kart(ayar: &Path, bin: &Path, nvidia: bool) {
     let not = ayar.with_extension("ini.rampa-eziogg-fg");
     if crate::modlar::eziogg_aktif(bin) {
-        let mut eski: Vec<(String, String)> = fs::read_to_string(&not).map(|m| eziogg_notu_oku(&m)).unwrap_or_default();
+        let onceki = fs::read_to_string(&not).unwrap_or_default();
+        let mut eski: Vec<(String, String)> = eziogg_notu_oku(&onceki);
         let mut yazilacak: Vec<(&str, &str, String)> = Vec::new();
-        for (k, v) in EZIOGG_AYAR {
+        if !nvidia {
+            eski.retain(|(k, v)| {
+                let Some((ak, av)) = EZIOGG_AYAR.iter().find(|(a, _)| a == k) else { return false };
+                if *ak == "frame_generation" {
+                    return true;
+                }
+                if crate::grafik::deger(ayar, ak) == *av {
+                    let geri = if v.is_empty() { "default".to_string() } else { v.clone() };
+                    yazilacak.push(("picture", ak, geri));
+                }
+                false
+            });
+        }
+        for (k, v) in EZIOGG_AYAR.iter().filter(|(k, _)| nvidia || *k == "frame_generation") {
             let simdi = crate::grafik::deger(ayar, k);
             if simdi != *v {
                 if !eski.iter().any(|(a, _)| a == k) {
@@ -848,13 +870,17 @@ pub fn eziogg_kare_uretimi(ayar: &Path, bin: &Path) {
                 yazilacak.push(("picture", k, v.to_string()));
             }
         }
+        let metin: String = eski.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+        if metin != onceki && !(metin.is_empty() && onceki.is_empty()) {
+            if let Some(d) = ayar.parent() {
+                let _ = fs::create_dir_all(d);
+            }
+            let _ = fs::write(&not, metin);
+        }
         if !yazilacak.is_empty() {
             if let Some(d) = ayar.parent() {
                 let _ = fs::create_dir_all(d);
             }
-            let metin: String = eski.iter().map(|(k, v)| format!("{k}={v}
-")).collect();
-            let _ = fs::write(&not, metin);
             let _ = crate::grafik::yaz(ayar, &yazilacak);
         }
     } else if let Ok(m) = fs::read_to_string(&not) {
@@ -2079,6 +2105,38 @@ DXGI_ERROR_DEVICE_REMOVED
         fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":false}"#).unwrap();
         eziogg_kare_uretimi(&ayar, &bin);
         assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "off");
+        let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod eziogg_amd_test {
+    use std::fs;
+
+    #[test]
+    fn amd_kartta_dlss_reflex_zorlanmaz_eskisi_geri_gelir() {
+        let d = std::env::temp_dir().join(format!("rampa-test-eziogg-amd-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let bin = d.join("bin");
+        let ayar = d.join("data").join("7952987A").join("settings.ini");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(ayar.parent().unwrap()).unwrap();
+        fs::write(bin.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"XeMFG","dosyalar":["winmm.dll"],"pasif":false}"#).unwrap();
+        fs::write(bin.join("winmm.dll"), b"MZ").unwrap();
+        // önceki Rampa AMD kartta da DLSS + Boost yazmıştı (oyuncunun FSR'ı nottaydı)
+        fs::write(&ayar, "[picture]\r\nupscaler = dlss\r\nframe_generation = off\r\nreflex = boost\r\n").unwrap();
+        fs::write(ayar.with_extension("ini.rampa-eziogg-fg"), "frame_generation=on\nupscaler=fsr\nreflex=\n").unwrap();
+        super::eziogg_kare_uretimi_kart(&ayar, &bin, false);
+        assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "fsr", "oyuncunun FSR'ı geri gelir");
+        assert_eq!(crate::grafik::deger(&ayar, "frame_generation"), "off", "oyunun FG'si yine kapalı");
+        assert_ne!(crate::grafik::deger(&ayar, "reflex"), "boost");
+        // oyuncu XeSS seçti: bir daha DLSS'e çevrilmez
+        crate::grafik::yaz(&ayar, &[("picture", "upscaler", "xess".to_string())]).unwrap();
+        super::eziogg_kare_uretimi_kart(&ayar, &bin, false);
+        assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "xess");
+        // NVIDIA'da paket talimatı aynen
+        super::eziogg_kare_uretimi_kart(&ayar, &bin, true);
+        assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "dlss");
         let _ = fs::remove_dir_all(&d);
     }
 }
