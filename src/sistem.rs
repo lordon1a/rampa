@@ -197,6 +197,58 @@ fn hags_acik() -> Option<bool> {
     None
 }
 
+/// HKCU/HKLM DWORD değeri (`reg query`).
+fn reg_dword(anahtar: &str, ad: &str) -> Option<u32> {
+    let s = calistir("reg", &["query", anahtar, "/v", ad])?;
+    s.split_whitespace()
+        .find_map(|t| t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).and_then(|h| u32::from_str_radix(h, 16).ok()))
+}
+
+fn reg_dword_yaz(anahtar: &str, ad: &str, deger: u32) -> bool {
+    calistir("reg", &["add", anahtar, "/v", ad, "/t", "REG_DWORD", "/d", &deger.to_string(), "/f"]).is_some()
+}
+
+const DVR_ANAHTAR: &str = r"HKCU\System\GameConfigStore";
+const YAKALAMA_ANAHTAR: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR";
+const OYUN_MODU_ANAHTAR: &str = r"HKCU\Software\Microsoft\GameBar";
+
+/// Xbox Game Bar arka plan kaydı (Game DVR) açık mı: oyun açıkken son saniyeleri sürekli kodlar, GPU'dan pay alır.
+/// Değer yoksa Windows varsayılanı açık.
+pub fn dvr_acik() -> bool {
+    reg_dword(DVR_ANAHTAR, "GameDVR_Enabled").unwrap_or(1) == 1 || reg_dword(YAKALAMA_ANAHTAR, "AppCaptureEnabled").unwrap_or(0) == 1
+}
+
+/// Arka plan kaydını kapatır (yalnız bu kullanıcı, yönetici gerekmez; Game Bar'ın kendisi açık kalır).
+pub fn dvr_kapat() -> bool {
+    reg_dword_yaz(DVR_ANAHTAR, "GameDVR_Enabled", 0) && reg_dword_yaz(YAKALAMA_ANAHTAR, "AppCaptureEnabled", 0)
+}
+
+/// Windows Oyun Modu (oyun açıkken arka plan güncellemelerini ve sürücü kurulumunu bekletir). Değer yoksa açık.
+pub fn oyun_modu_acik() -> bool {
+    reg_dword(OYUN_MODU_ANAHTAR, "AutoGameModeEnabled").unwrap_or(1) == 1
+}
+
+pub fn oyun_modu_ac() -> bool {
+    reg_dword_yaz(OYUN_MODU_ANAHTAR, "AutoGameModeEnabled", 1) && reg_dword_yaz(OYUN_MODU_ANAHTAR, "AllowAutoGameMode", 1)
+}
+
+/// Oyunla çakışan arka plan araçları (VODKA PC Setup listesi): kumanda eşleyiciler tuşları karıştırır, D3D12'ye
+/// kanca atan katmanlar (RivaTuner/Afterburner) larp'ta çökme ve takılma yapar.
+pub const ESLEYICILER: &[(&str, &str)] = &[
+    ("ds4windows.exe", "DS4Windows"), ("dsx.exe", "DSX"), ("rewasd.exe", "reWASD"), ("rewasdengine.exe", "reWASD"),
+    ("x360ce.exe", "x360ce"), ("joytokey.exe", "JoyToKey"), ("antimicrox.exe", "AntiMicroX"),
+];
+pub const KATMANLAR: &[(&str, &str)] = &[("rtss.exe", "RivaTuner"), ("msiafterburner.exe", "MSI Afterburner")];
+
+/// Oyunun başlarken aradığı dosyalar (eksik döküm: siyah ekran / açılmama).
+fn oyun_dosyalari_eksik(oyun: &Path) -> Vec<&'static str> {
+    [("appdata0.rpf", "appdata0.rpf"), (r"data\ttdb\graphics\ttdb_graphics.ttpf", "ttdb_graphics.ttpf")]
+        .into_iter()
+        .filter(|(y, _)| !oyun.join(y).is_file())
+        .map(|(_, ad)| ad)
+        .collect()
+}
+
 /// Windows sanal bellek (page file) boyutu GB olarak (`ullTotalPageFile - ullTotalPhys`).
 #[cfg(windows)]
 fn sanal_bellek_gb() -> Option<f32> {
@@ -445,7 +497,14 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
             deger: t!("bulunamadı", "not found").into(),
             eylem: Some((t!("Seç", "Choose").into(), "oyun".into())),
         }),
-        Some(_) => v.push(m(Durum::Tamam, t!("Oyun klasörü", "Game folder"), t!("bulundu", "found"))),
+        Some(p) => {
+            let eksik = p.oyun_dir().map(|o| oyun_dosyalari_eksik(&o)).unwrap_or_default();
+            if eksik.is_empty() {
+                v.push(m(Durum::Tamam, t!("Oyun klasörü", "Game folder"), t!("bulundu · dosyalar tam", "found · files complete")));
+            } else {
+                v.push(m(Durum::Hata, t!("Oyun dosyası eksik", "Game files missing"), eksik.join(", ")));
+            }
+        }
     }
     let (kart, kart_adi, vram, nvidia, surucu) = ekran_karti();
     v.push(kart);
@@ -487,6 +546,41 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     }
     v.push(guc());
     v.push(ram());
+    v.push(if dvr_acik() {
+        Madde {
+            durum: Durum::Uyari,
+            ad: t!("Arka plan kaydı (Game Bar)", "Background recording (Game Bar)").into(),
+            deger: t!("açık · GPU'dan pay alır", "on · costs GPU time").into(),
+            eylem: Some((t!("Kapat", "Turn off").into(), "dvr".into())),
+        }
+    } else {
+        m(Durum::Tamam, t!("Arka plan kaydı (Game Bar)", "Background recording (Game Bar)"), t!("kapalı", "off"))
+    });
+    v.push(if oyun_modu_acik() {
+        m(Durum::Tamam, t!("Windows Oyun Modu", "Windows Game Mode"), t!("açık", "on"))
+    } else {
+        Madde {
+            durum: Durum::Uyari,
+            ad: t!("Windows Oyun Modu", "Windows Game Mode").into(),
+            deger: t!("kapalı · arka plan işleri araya girer", "off · background jobs interrupt").into(),
+            eylem: Some((t!("Aç", "Turn on").into(), "oyunmodu".into())),
+        }
+    });
+    for (exe, ad) in ESLEYICILER.iter().chain(KATMANLAR) {
+        if surec_var(exe) {
+            let katman = KATMANLAR.iter().any(|(e, _)| e == exe);
+            v.push(Madde {
+                durum: Durum::Uyari,
+                ad: (*ad).into(),
+                deger: if katman {
+                    t!("açık · larp'ta çökme/takılma yapar", "running · causes crashes/stutter in larp")
+                } else {
+                    t!("açık · kol tuşlarını karıştırır", "running · swaps controller buttons")
+                },
+                eylem: Some((t!("Kapat", "Close").into(), format!("kapat:{exe}"))),
+            });
+        }
+    }
     let (islemci, is_parcacigi, ram_toplam) = islemci();
     let sanal_gb = sanal_bellek_gb();
     if let Some(sg) = sanal_gb {

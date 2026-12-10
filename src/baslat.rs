@@ -501,7 +501,7 @@ fn xinput_import_eder(exe: &Path) -> bool {
     })
 }
 
-fn bizim_xinput_mi(yol: &Path) -> bool {
+pub(crate) fn bizim_xinput_mi(yol: &Path) -> bool {
     fs::read(yol).map_or(false, |b| b.windows(TUSLAR_IMZA.len()).any(|w| w == TUSLAR_IMZA))
 }
 
@@ -1104,6 +1104,93 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     Some(neden)
 }
 
+/// larp'ın `data\7952987A\crashes.log` dosyasındaki son çökme kaydı (bütün larp tabanlı portlar aynı biçimi yazar:
+/// "unix time N, process P" başlığı, "unhandled exception 0x... at modul+0x...", "memory watch ... (105%)").
+#[derive(Debug, Default, PartialEq)]
+pub struct Cokme {
+    pub zaman: u64,
+    /// çöken yer: "dxgi.dll+0x1f2a3"
+    pub yer: Option<String>,
+    /// kart belleğinin bütçeye oranı (son ölçüm), yüzde
+    pub vram_yuzde: Option<u32>,
+    pub gpu_gitti: bool,
+}
+
+/// Adaylardan en yeni kaydı okur; yalnız `simdi`den en çok `pencere_sn` önce yazıldıysa (eski bir çökme bu
+/// kapanışın nedeni sayılmaz). Başka portun kayıt yeri bilinmediği için birkaç aday verilebilir.
+pub fn cokme_oku(adaylar: &[PathBuf], simdi: u64, pencere_sn: u64) -> Option<Cokme> {
+    adaylar
+        .iter()
+        .filter_map(|y| fs::read(y).ok())
+        .filter_map(|b| {
+            let bas = b.len().saturating_sub(256 * 1024);
+            cokme_coz(&String::from_utf8_lossy(&b[bas..]))
+        })
+        .filter(|c| c.zaman + pencere_sn >= simdi && c.zaman <= simdi + 60)
+        .max_by_key(|c| c.zaman)
+}
+
+fn cokme_coz(metin: &str) -> Option<Cokme> {
+    let i = metin.rfind("unix time ")?;
+    let blok = &metin[i..];
+    let zaman = blok["unix time ".len()..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
+    let kucuk = blok.to_ascii_lowercase();
+    let yer = kucuk.find("unhandled exception ").and_then(|j| {
+        let satir = blok[j..].lines().next()?;
+        let k = satir.find(" at ")?;
+        let t = satir[k + 4..].split_whitespace().next()?;
+        (t.contains('+') || t.to_ascii_lowercase().ends_with(".dll") || t.to_ascii_lowercase().ends_with(".exe")).then(|| t.to_string())
+    });
+    let vram_yuzde = kucuk.find("the card's memory ").and_then(|j| {
+        let satir = &kucuk[j..kucuk[j..].find('\n').map_or(kucuk.len(), |n| j + n)];
+        let a = satir.find('(')?;
+        let z = satir[a + 1..].find('%')?;
+        satir[a + 1..a + 1 + z].trim().parse().ok()
+    });
+    let gpu_gitti = kucuk.contains("device removed") || kucuk.contains("0x887a0005") || kucuk.contains("0x887a0006") || kucuk.contains("0x887a0007");
+    Some(Cokme { zaman, yer, vram_yuzde, gpu_gitti })
+}
+
+/// Çöken dosyaya göre oyuncunun yapacağı şey. Port/oyun kodunda çöktüyse `None`: çıkış kodunun açıklaması kalır.
+pub fn cokme_aciklama(c: &Cokme) -> Option<String> {
+    if c.vram_yuzde.is_some_and(|v| v >= 100) {
+        return Some(t!(
+            "Ekran kartı belleği doldu (bütçenin %{}'i). Grafik'te akış bütçesini düşür ya da Series S ve daha düşük doku seç.",
+            "The graphics card's memory was full ({}% of the budget). Lower the stream budget in Graphics, or pick Series S and lower textures.",
+            c.vram_yuzde.unwrap_or(100)
+        ));
+    }
+    let modul = c.yer.as_deref()?.split('+').next()?.to_ascii_lowercase();
+    let m = modul.as_str();
+    Some(if m == "dxgi.dll" {
+        t!("Oyun dxgi.dll içinde çöktü. Bu dosya bir moda ait (OptiScaler, eziogg, DLSS 5 ya da Menyoo): Modlar'dan o modu kapatıp tekrar dene.",
+           "The game crashed inside dxgi.dll. That file belongs to a mod (OptiScaler, eziogg, DLSS 5 or Menyoo): turn it off in Mods and try again.")
+    } else if m == "winmm.dll" {
+        t!("Oyun winmm.dll içinde çöktü (MFG Unlocker ya da Türkçe yama). Kare üretimini kapat ya da Modlar'dan son kurduğun modu kapatıp tekrar dene.",
+           "The game crashed inside winmm.dll (MFG Unlocker or the Turkish patch). Turn off frame generation or the last mod you installed and try again.")
+    } else if m == "xinput1_4.dll" || m == "vise_core.dll" || m == "vicehook.dll" || m.ends_with(".asi") {
+        t!("Oyun bir script modunda çöktü ({}). Modlar'dan son kurduğun modu (Kerosene, VISE, eklentileri) kapatıp tekrar dene.",
+           "The game crashed in a script mod ({}). Turn off the last mod you installed (Kerosene, VISE, plugins) in Mods and try again.", modul)
+    } else if m.starts_with("nvngx") || m.starts_with("sl.") || m.starts_with("amd_fidelityfx") || m.starts_with("libxess") {
+        t!("Oyun ölçekleme / kare üretimi dosyasında çöktü ({}). Kare üretimini kapat ya da Grafik'te başka bir ölçekleyici seç.",
+           "The game crashed in an upscaling / frame generation file ({}). Turn off frame generation or pick another upscaler in Graphics.", modul)
+    } else if m.starts_with("nvwgf2um") || m.starts_with("nvoglv") || m.starts_with("nvlddmkm") || m.starts_with("nvgpucomp") {
+        t!("Oyun NVIDIA sürücüsünde çöktü. Sürücünü güncelle (olmazsa bir önceki sürüme dön) ve Sistem sayfasından NVIDIA shader belleğini ayarla.",
+           "The game crashed in the NVIDIA driver. Update your driver (or roll back one version) and set NVIDIA shader memory on the System page.")
+    } else if m.starts_with("amdxc") || m.starts_with("amdxx") || m.starts_with("atidxx") || m.starts_with("amdvlk") {
+        t!("Oyun AMD sürücüsünde çöktü. Sürücünü güncelle; RX 9000 kartlarda bilinen bir hata var, VODKA 0.4.7 ve sonrası bunu düzeltti.",
+           "The game crashed in the AMD driver. Update your driver; RX 9000 cards have a known bug, fixed in VODKA 0.4.7 and later.")
+    } else if m.starts_with("igd") || m.starts_with("igc") || m.starts_with("igxe") {
+        t!("Oyun Intel ekran kartı sürücüsünde çöktü. Sürücünü güncelle; dizüstündeysen oyunun asıl ekran kartında açıldığından emin ol.",
+           "The game crashed in the Intel graphics driver. Update your driver; on a laptop make sure the game runs on the dedicated GPU.")
+    } else if m == "d3d12core.dll" || m == "d3d12.dll" {
+        t!("Oyun Direct3D 12 içinde çöktü. Ekran kartı sürücünü güncelle; sürerse Sistem sayfasından paketi onar.",
+           "The game crashed inside Direct3D 12. Update your graphics driver; if it keeps happening, repair the package on the System page.")
+    } else {
+        return None;
+    })
+}
+
 /// Oyun açıkken: kaç pipeline (shader) hâlâ hazırlanıyor. play.log.err'in son "being made" sayısı.
 pub fn derleniyor(log_dir: &Path) -> Option<u32> {
     use std::io::{Read, Seek, SeekFrom};
@@ -1677,6 +1764,39 @@ Scale=1
         assert_eq!(fs::read(&dll).unwrap(), yabanci, "yabancı DLL silinmez");
 
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn crashes_log_son_kaydi_okunur() {
+        // gerçek kayıtlar (larp-dilih 1.2.4.2 ve resmi larp 1.1.6), kısaltılmış
+        let dilih = "unix time 1796762000, process 1\nlarp: unhandled exception 0xc0000005 at dxgi.dll+0x1234 (read 0x8)\n\n\
+unix time 1796762490, process 22096\nlarp: unhandled exception 0xc0000005 at larp-image-b99f876b74d4a77f.dll+0x23cf683 (write 0x0: nothing mapped there)\n\
+  #0  larp-image-b99f876b74d4a77f.dll+0x23cf683\n\
+  memory watch, last look: the card's memory 7166 of a budget of 6795 MB (105%), shared 1375 MB; private 18486 MB\n";
+        let c = cokme_coz(dilih).unwrap();
+        assert_eq!(c.zaman, 1796762490, "son kayıt");
+        assert_eq!(c.yer.as_deref(), Some("larp-image-b99f876b74d4a77f.dll+0x23cf683"));
+        assert_eq!(c.vram_yuzde, Some(105));
+        assert!(cokme_aciklama(&c).unwrap().contains("105"), "bellek doluluğu önce söylenir");
+        let gpu = "unix time 1796538713, process 22328\nlarp: host GPU failure: host GPU device removed after 1 submissions (0x887A0007)\n";
+        let g = cokme_coz(gpu).unwrap();
+        assert!(g.gpu_gitti && g.yer.is_none() && cokme_aciklama(&g).is_none());
+        // modül sınıfları
+        let m = |yer: &str| cokme_aciklama(&Cokme { zaman: 1, yer: Some(yer.into()), vram_yuzde: Some(80), gpu_gitti: false });
+        assert!(m("dxgi.dll+0x10").unwrap().contains("dxgi.dll"));
+        assert!(m("nvwgf2umx.dll+0x10").unwrap().contains("NVIDIA"));
+        assert!(m("amdxc64.dll+0x861b9f").unwrap().contains("AMD"));
+        assert!(m("Kerosene.asi+0x5").is_some() && m("vise_core.dll+0x5").is_some());
+        assert!(m("larp.exe+0x79406f").is_none() && m("vodka.exe+0x1").is_none(), "portun kendi kodu: çıkış kodu açıklaması kalır");
+        // zaman penceresi: eski kayıt bu kapanışın nedeni sayılmaz
+        let d = std::env::temp_dir().join(format!("rampa-crash-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&d);
+        let f = d.join("crashes.log");
+        fs::write(&f, dilih).unwrap();
+        assert!(cokme_oku(&[f.clone()], 1796762490 + 60, 120).is_some());
+        assert!(cokme_oku(&[f.clone()], 1796762490 + 600, 120).is_none());
+        assert!(cokme_oku(&[d.join("yok.log")], 1796762490, 120).is_none());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

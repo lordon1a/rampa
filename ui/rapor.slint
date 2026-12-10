@@ -59,7 +59,7 @@ export component RaporSayfa inherits Rectangle {
         rozet: sol-gorunum == 2 ? "PortWatch VI" : sol-gorunum == 3 ? "play.log" : ozet; rozet-renk: T.soluk;
         property <float> en-yuksek: 60;
         // sekmeler: oturum listesi / port karşılaştırması (09.12 Yiğit: portları yan yana gör)
-        HorizontalLayout {
+        sekmeler := HorizontalLayout {
             x: 20px; y: 56px; height: 28px; spacing: 0px; alignment: start;
             for s[i] in [@tr("Oturumlar"), @tr("Portları karşılaştır"), @tr("Port durumu"), @tr("Canlı log")]: Rectangle {
                 width: st.preferred-width + 26px;
@@ -124,8 +124,10 @@ export component RaporSayfa inherits Rectangle {
         // ---------- port karşılaştırması ----------
         if sol-gorunum == 1: Rectangle {
             x: 20px; y: 56px; width: parent.width - 40px; height: parent.height - 56px - 16px;
-            // dar alanda (Sade) filtreler sekmelerin altına iner
-            property <bool> dar: self.width < 720px;
+            // sekmelerle filtreler yan yana sığmıyorsa (Sade, uzun çeviriler) filtreler sekmelerin altına iner
+            // (10.12: dört sekmeye çıkınca sabit 720 px eşiği yetmedi, "Canlı log" filtrelerin altında kaldı)
+            property <length> filtre-w: 3 * 74px + 4px + 8px + 2 * 104px + 4px;
+            property <bool> dar: sekmeler.preferred-width + filtre-w + 16px > self.width;
             property <length> kay: dar ? 36px : 0px;
             // filtreler (sağda)
             HorizontalLayout {
@@ -292,7 +294,8 @@ export component RaporSayfa inherits Rectangle {
 
     // ---------- sağ: takılma teşhisi + hata paketi ----------
     Kart {
-        x: sag-x; yer-y: ust; width: sag-w; height: 448px;
+        // Sade'de sağ sütun pencere tuşlarının altından başlar (Sistem/Grafik gibi); alt kenar yerinde kalır
+        x: sag-x; yer-y: ust + (T.sade ? 36px : 0px); width: sag-w; height: 448px - (T.sade ? 36px : 0px);
         gorun: gorun; gecikme: 120ms;
         baslik: @tr("Neden takıldı?");
         nokta: teshis.length > 0 && teshis[0].onem == 2 ? T.amber : T.yesil;
@@ -302,17 +305,17 @@ export component RaporSayfa inherits Rectangle {
             text: son-cikis; visible: son-cikis != ""; }
         Flickable {
             x: 14px; y: parent.liste-y; width: parent.width - 28px; height: parent.height - parent.liste-y - 10px;
-            content-height: teshis.length * 124px;
+            content-height: teshis.length * 140px;
             for n[i] in teshis: Rectangle {
-                y: i * 124px; width: parent.width; height: 116px;
+                y: i * 140px; width: parent.width; height: 132px;
                 opacity: gorun ? 1 : 0; animate opacity { duration: 400ms; delay: 200ms + i * 80ms; }
                 border-radius: T.sade ? 7px : 12px; background: n.onem == 2 ? #ffb84d0e : #ffffff05;
                 border-width: 1px; border-color: n.onem == 2 ? #ffb84d40 : #ffffff10;
                 Durum-Simge { x: 12px; y: 12px; durum: n.onem >= 1 ? 1 : 0; opacity: n.onem == 0 ? 0.6 : 1; }
                 Text { x: 42px; y: 12px; width: parent.width - 54px; text: n.baslik; color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
-                Text { x: 42px; y: 34px; width: parent.width - 54px; height: n.tus != "" ? 46px : 72px; text: n.aciklama; wrap: word-wrap;
+                Text { x: 42px; y: 34px; width: parent.width - 54px; height: n.tus != "" ? 62px : 90px; text: n.aciklama; wrap: word-wrap;
                     color: T.metin3; font-size: 11.5px; overflow: elide; }
-                if n.tus != "": Tus { x: 42px; y: 82px; height: 26px; metin: n.tus; dolu: true; renk: n.onem == 2 ? T.amber : T.pembe-acik;
+                if n.tus != "": Tus { x: 42px; y: 98px; height: 26px; metin: n.tus; dolu: true; renk: n.onem == 2 ? T.amber : T.pembe-acik;
                     tik => { eylem(n.tus-id); } }
             }
         }

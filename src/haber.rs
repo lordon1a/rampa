@@ -131,6 +131,24 @@ pub fn port_surumu(ad: &str, surumler: &[crate::indir::Surum], simdi: i64) -> Op
     })
 }
 
+/// Katalogdaki bir modun son 3 gündeki sürümü (Son haberler, tur 2). Tıklanınca Modlar açılır.
+pub fn mod_surumu(ad: &str, etiket: &str, zaman: &str, simdi: i64) -> Option<Ek> {
+    let z = iso_sn(zaman)?;
+    if simdi - z > OMUR || z > simdi + 3600 {
+        return None;
+    }
+    let en = crate::dil::en();
+    Some(Ek {
+        kaynak: "Mod".into(),
+        tur: 2,
+        baslik: if en { format!("{ad} {etiket} is out") } else { format!("{ad} {etiket} çıktı") },
+        alt: format!("{} · {}", once(z, simdi), if en { "install or update in Mods" } else { "Modlar'da tek tıkla kur ya da güncelle" }),
+        eylem: if en { "Mods" } else { "Modlar" }.into(),
+        eylem_id: "modlar".into(),
+        zaman: z,
+    })
+}
+
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 struct Onceki {
     #[serde(default)]

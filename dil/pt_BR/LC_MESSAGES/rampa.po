@@ -4,6 +4,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: pt_BR\n"
 
+#. EN:  (Crashed at: {})
+#. ceviri: yok
+msgid " (Çöken yer: {})"
+msgstr " (Crashed at: {})"
+
 #. EN:  Below 30, FG adds noticeable lag.
 #. ceviri: yok
 msgid " 30'un altında FG gecikme hissettirir."
@@ -244,6 +249,11 @@ msgstr "Main settings"
 msgid "Antivirüs bir oyun dosyasını engelledi. Port klasörünü antivirüste istisnaya ekle, paketi yeniden kur."
 msgstr "Your antivirus blocked a game file. Add the port folder to its exclusions and reinstall the package."
 
+#. EN: Searching…
+#. ceviri: yok
+msgid "Aranıyor…"
+msgstr "Searching…"
+
 #. EN: Interface size
 #. ceviri: yok
 msgid "Arayüz boyutu"
@@ -263,6 +273,21 @@ msgstr "Center camera in vehicles"
 #. ceviri: yok
 msgid "Argüman"
 msgstr "Arguments"
+
+#. EN: Background recording (Game Bar)
+#. ceviri: yok
+msgid "Arka plan kaydı (Game Bar)"
+msgstr "Background recording (Game Bar)"
+
+#. EN: Couldn't turn off background recording.
+#. ceviri: yok
+msgid "Arka plan kaydı kapatılamadı."
+msgstr "Couldn't turn off background recording."
+
+#. EN: Background recording already off
+#. ceviri: yok
+msgid "Arka plan kaydı zaten kapalı"
+msgstr "Background recording already off"
 
 #. EN: In the background
 #. ceviri: yok
@@ -694,6 +719,11 @@ msgstr "No config file for this mod yet; start the game once."
 msgid "Bu mod yalnız larp ile kurulur. Başka bir port seçtin."
 msgstr "This mod installs into larp only. You chose another port."
 
+#. EN: This mod's GitHub repository or release has been removed (the author may have deleted or moved it). It can't be downloaded now; Rampa will see it again once it is republished (GitHub 404).
+#. ceviri: yok
+msgid "Bu modun GitHub deposu ya da sürümü kaldırılmış (yazarı silmiş ya da taşımış olabilir). Şu an indirilemez; yeniden yayınlanınca Rampa kendiliğinden görür (GitHub 404)."
+msgstr "This mod's GitHub repository or release has been removed (the author may have deleted or moved it). It can't be downloaded now; Rampa will see it again once it is republished (GitHub 404)."
+
 #. EN: This game leans on the CPU and RAM; graphics settings alone aren't enough. One-click optimize raises the power mode, sets shader memory and picks the preset that fits your PC. On a laptop, plug in and connect the monitor to the graphics card's output (usually HDMI).
 #. ceviri: yok
 msgid "Bu oyun işlemciye ve RAM'e çok yüklenir; ekran kartı ayarı tek başına yetmez. Tek tık optimize güç modunu yükseltir, shader belleğini ayarlar ve bilgisayarına uyan hazır ayarı seçer. Laptop'ta şarja tak, monitörü ekran kartının çıkışına (çoğunlukla HDMI) bağla."
@@ -753,6 +783,11 @@ msgstr "This release file has no SHA-256 digest; not downloading a file that can
 #. ceviri: yok
 msgid "Bu sürüm shader'ları bir kez yeniden hazırlar: ilk açılış uzun sürer (işlemciye göre 10-30 dk). Oyunu kapatmadan bir kez bitmesini bekle; sonraki açılışlar hızlıdır."
 msgstr "This version rebuilds the shaders once: the first start takes long (10-30 min depending on the CPU). Let it finish once without closing the game; later starts are fast."
+
+#. EN: This release's file is no longer on GitHub (the author may have replaced it). The release info was refreshed; press Install again.
+#. ceviri: yok
+msgid "Bu sürümün dosyası GitHub'da artık yok (yazar değiştirmiş olabilir). Sürüm bilgisi yenilendi; tekrar Kur'a bas."
+msgstr "This release's file is no longer on GitHub (the author may have replaced it). The release info was refreshed; press Install again."
 
 #. EN: That key can't be used, pick another.
 #. ceviri: yok
@@ -923,6 +958,11 @@ msgstr "Changes go straight into larp's settings.ini; a backup is made on the fi
 #. ceviri: yok
 msgid "Değiştir"
 msgstr "Change"
+
+#. EN: Could not change it (game may be running): {e}
+#. ceviri: yok
+msgid "Değiştirilemedi (oyun açık olabilir): {e}"
+msgstr "Could not change it (game may be running): {e}"
 
 #. EN: Note
 #. ceviri: yok
@@ -1124,6 +1164,11 @@ msgstr "Graphics card"
 msgid "Ekran kartı belleği doldu (%{:.0})"
 msgstr "Graphics memory filled up ({:.0}%)"
 
+#. EN: The graphics card's memory was full ({}% of the budget). Lower the stream budget in Graphics, or pick Series S and lower textures.
+#. ceviri: yok
+msgid "Ekran kartı belleği doldu (bütçenin %{}'i). Grafik'te akış bütçesini düşür ya da Series S ve daha düşük doku seç."
+msgstr "The graphics card's memory was full ({}% of the budget). Lower the stream budget in Graphics, or pick Series S and lower textures."
+
 #. EN: The graphics driver stopped responding (GPU timeout / VRAM). Update your driver; on 8 GB GPUs pick Series S or lower textures.
 #. ceviri: yok
 msgid "Ekran kartı sürücüsü yanıt vermedi (GPU zaman aşımı / VRAM). Sürücünü güncelle; 8 GB kartta Series S veya düşük doku seç."
@@ -1214,10 +1259,10 @@ msgstr "Older larp version…"
 msgid "Eski larp'tan taşındı: {}. Eskisi yerinde duruyor."
 msgstr "Carried over from the old larp: {}. The old one is untouched."
 
-#. EN: Scanning old packages…
+#. EN: Scanning old packages and measuring folder sizes…
 #. ceviri: yok
-msgid "Eski paketler taranıyor…"
-msgstr "Scanning old packages…"
+msgid "Eski paketler taranıyor, klasör boyutları ölçülüyor…"
+msgstr "Scanning old packages and measuring folder sizes…"
 
 #. EN: Clean old
 #. ceviri: yok
@@ -1248,6 +1293,11 @@ msgstr "Yes, delete"
 #. ceviri: yok
 msgid "Exe"
 msgstr "Exe"
+
+#. EN: ~{1:.0} on screen with {0:.0}x FG
+#. ceviri: yok
+msgid "FG {:.0}x ile ekranda ~{:.0}"
+msgstr "~{1:.0} on screen with {0:.0}x FG"
 
 #. EN: My fps is low
 #. ceviri: yok
@@ -1303,6 +1353,21 @@ msgstr "Invert mouse"
 #. ceviri: yok
 msgid "GPU zamanlaması (HAGS)"
 msgstr "GPU scheduling (HAGS)"
+
+#. EN: Couldn't turn off Game Bar background recording
+#. ceviri: yok
+msgid "Game Bar arka plan kaydı kapatılamadı"
+msgstr "Couldn't turn off Game Bar background recording"
+
+#. EN: Game Bar background recording off (frees GPU time)
+#. ceviri: yok
+msgid "Game Bar arka plan kaydı kapatıldı (GPU'ya pay kalır)"
+msgstr "Game Bar background recording off (frees GPU time)"
+
+#. EN: Game Bar background recording turned off.
+#. ceviri: yok
+msgid "Game Bar arka plan kaydı kapatıldı."
+msgstr "Game Bar background recording turned off."
 
 #. EN: A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS/FSR). Repair it from the System page checks.
 #. ceviri: yok
@@ -1764,6 +1829,11 @@ msgstr "No session yet. Play once and your fps, freezes and CPU load show up her
 msgid "Henüz ölçüm yok"
 msgstr "No measurement yet"
 
+#. EN: No measurements yet. Play once: Rampa measures FPS in the open world and shows each game's average and worst moments here.
+#. ceviri: yok
+msgid "Henüz ölçüm yok. Bir kez oyna: Rampa açık dünyada FPS'i ölçer, burada her oyunun ortalamasını ve en kötü anlarını gösterir."
+msgstr "No measurements yet. Play once: Rampa measures FPS in the open world and shows each game's average and worst moments here."
+
 #. EN: No measurements yet. Every session where you press Play in Rampa and spend at least a minute in the open world becomes a row here: which build, which preset, average fps, how many freezes. Menus and interiors don't count, only the open world: that's how you compare builds.
 #. ceviri: yok
 msgid "Henüz ölçüm yok. Rampa'dan Oyna'ya basıp açık dünyada en az bir dakika oynadığın her oturum burada bir satır olur: hangi build, hangi ayar, ortalama kaç fps, kaç kez dondu. Menü ve iç mekânlar sayılmaz, yalnız açık dünya: build'leri böyle karşılaştırırsın."
@@ -2214,6 +2284,11 @@ msgstr "Could not create folder: {e}"
 msgid "Klasör seç…"
 msgstr "Choose folder…"
 
+#. EN: Could not write to the folder ({}): {e}
+#. ceviri: yok
+msgid "Klasöre yazılamadı ({}): {e}"
+msgstr "Could not write to the folder ({}): {e}"
+
 #. EN: Choose folder
 #. ceviri: yok
 msgid "Klasörü seç"
@@ -2374,10 +2449,10 @@ msgstr "Installed and up to date."
 msgid "Kurulu · {}"
 msgstr "Installed · {}"
 
-#. EN: Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord.
+#. EN: Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If the setup says \"EPERM: operation not permitted\", Windows is blocking writes to the game folder: move the game out of Desktop/Documents/OneDrive (e.g. C:\\Games) or allow SpotifyRadioSetup under Windows Security > Ransomware protection. For any other error, post the setup's message on Discord.
 #. ceviri: yok
-msgid "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Hata verirse kurucunun yazdığı nedeni Discord'a at."
-msgstr "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord."
+msgid "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Kurucu \"EPERM: operation not permitted\" yazdıysa Windows oyun klasörüne yazmayı engelliyor: oyunu Masaüstü/Belgeler/OneDrive dışına (ör. C:\\Games) taşı ya da Windows Güvenliği > Fidye yazılımı koruması'ndan SpotifyRadioSetup'a izin ver. Başka bir hata verirse kurucunun yazdığını Discord'a at."
+msgstr "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If the setup says \"EPERM: operation not permitted\", Windows is blocking writes to the game folder: move the game out of Desktop/Documents/OneDrive (e.g. C:\\Games) or allow SpotifyRadioSetup under Windows Security > Ransomware protection. For any other error, post the setup's message on Discord."
 
 #. EN: Open setup
 #. ceviri: yok
@@ -2859,6 +2934,31 @@ msgstr "Gameplay & Menus"
 msgid "Oyun"
 msgstr "Game"
 
+#. EN: The game crashed in the AMD driver. Update your driver; RX 9000 cards have a known bug, fixed in VODKA 0.4.7 and later.
+#. ceviri: yok
+msgid "Oyun AMD sürücüsünde çöktü. Sürücünü güncelle; RX 9000 kartlarda bilinen bir hata var, VODKA 0.4.7 ve sonrası bunu düzeltti."
+msgstr "The game crashed in the AMD driver. Update your driver; RX 9000 cards have a known bug, fixed in VODKA 0.4.7 and later."
+
+#. EN: The game crashed inside Direct3D 12. Update your graphics driver; if it keeps happening, repair the package on the System page.
+#. ceviri: yok
+msgid "Oyun Direct3D 12 içinde çöktü. Ekran kartı sürücünü güncelle; sürerse Sistem sayfasından paketi onar."
+msgstr "The game crashed inside Direct3D 12. Update your graphics driver; if it keeps happening, repair the package on the System page."
+
+#. EN: The game crashed in the Intel graphics driver. Update your driver; on a laptop make sure the game runs on the dedicated GPU.
+#. ceviri: yok
+msgid "Oyun Intel ekran kartı sürücüsünde çöktü. Sürücünü güncelle; dizüstündeysen oyunun asıl ekran kartında açıldığından emin ol."
+msgstr "The game crashed in the Intel graphics driver. Update your driver; on a laptop make sure the game runs on the dedicated GPU."
+
+#. EN: Couldn't turn on Game Mode.
+#. ceviri: yok
+msgid "Oyun Modu açılamadı."
+msgstr "Couldn't turn on Game Mode."
+
+#. EN: The game crashed in the NVIDIA driver. Update your driver (or roll back one version) and set NVIDIA shader memory on the System page.
+#. ceviri: yok
+msgid "Oyun NVIDIA sürücüsünde çöktü. Sürücünü güncelle (olmazsa bir önceki sürüme dön) ve Sistem sayfasından NVIDIA shader belleğini ayarla."
+msgstr "The game crashed in the NVIDIA driver. Update your driver (or roll back one version) and set NVIDIA shader memory on the System page."
+
 #. EN: The game isn't in Turkish
 #. ceviri: yok
 msgid "Oyun Türkçe olmadı"
@@ -2999,6 +3099,11 @@ msgstr "Rampa goes to the taskbar when the game starts."
 msgid "Oyun beklenmedik şekilde kapandı (kod {}). Tekrar dene; sürerse Rapor sayfasından hata paketi hazırla."
 msgstr "The game closed unexpectedly (code {}). Try again; if it repeats, make a bug report on the Report page."
 
+#. EN: The game crashed in a script mod ({}). Turn off the last mod you installed (Kerosene, VISE, plugins) in Mods and try again.
+#. ceviri: yok
+msgid "Oyun bir script modunda çöktü ({}). Modlar'dan son kurduğun modu (Kerosene, VISE, eklentileri) kapatıp tekrar dene."
+msgstr "The game crashed in a script mod ({}). Turn off the last mod you installed (Kerosene, VISE, plugins) in Mods and try again."
+
 #. EN: The folder with the game files (game_scarlett_master.exe). Rampa never touches them; it only tells larp where they are.
 #. ceviri: yok
 msgid "Oyun dosyalarının olduğu klasör (game_scarlett_master.exe). Rampa bu dosyalara dokunmaz, yalnız yerini larp'a söyler."
@@ -3009,10 +3114,20 @@ msgstr "The folder with the game files (game_scarlett_master.exe). Rampa never t
 msgid "Oyun dosyası bulunamadı. Oyna'ya bas, oyun klasörünü yeniden göster."
 msgstr "The game file wasn't found. Press Play and point to the game folder again."
 
+#. EN: Game files missing
+#. ceviri: yok
+msgid "Oyun dosyası eksik"
+msgstr "Game files missing"
+
 #. EN: Contains no game files · larp comes from its official GitHub release
 #. ceviri: yok
 msgid "Oyun dosyası içermez · larp resmi GitHub sürümünden indirilir"
 msgstr "Contains no game files · larp comes from its official GitHub release"
+
+#. EN: The game crashed inside dxgi.dll. That file belongs to a mod (OptiScaler, eziogg, DLSS 5 or Menyoo): turn it off in Mods and try again.
+#. ceviri: yok
+msgid "Oyun dxgi.dll içinde çöktü. Bu dosya bir moda ait (OptiScaler, eziogg, DLSS 5 ya da Menyoo): Modlar'dan o modu kapatıp tekrar dene."
+msgstr "The game crashed inside dxgi.dll. That file belongs to a mod (OptiScaler, eziogg, DLSS 5 or Menyoo): turn it off in Mods and try again."
 
 #. EN: Keep on if ğ ş ı İ show as boxes in the game font (writes g s i I; ç ö ü stay).
 #. ceviri: yok
@@ -3048,6 +3163,11 @@ msgstr "The game folder isn't set."
 #. ceviri: yok
 msgid "Oyun klasörü seçilmemiş: Oyna sayfasından game_scarlett_master.exe klasörünü seç."
 msgstr "Game folder is not set: pick the game_scarlett_master.exe folder on the Play page."
+
+#. EN: appdata0.rpf is missing from the game folder: the game files were copied incompletely. Copy the whole game again, then press Play.
+#. ceviri: yok
+msgid "Oyun klasöründe appdata0.rpf yok: oyun dosyaları eksik kopyalanmış. Oyunun tamamını yeniden kopyala, sonra Oyna'ya bas."
+msgstr "appdata0.rpf is missing from the game folder: the game files were copied incompletely. Copy the whole game again, then press Play."
 
 #. EN: There's no game_scarlett_master.exe in the game folder.
 #. ceviri: yok
@@ -3099,6 +3219,11 @@ msgstr "RAM ran out while playing ({} left)"
 msgid "Oyun takılıyor, ara ara donuyor"
 msgstr "The game stutters and freezes now and then"
 
+#. EN: The game crashed inside winmm.dll (MFG Unlocker or the Turkish patch). Turn off frame generation or the last mod you installed and try again.
+#. ceviri: yok
+msgid "Oyun winmm.dll içinde çöktü (MFG Unlocker ya da Türkçe yama). Kare üretimini kapat ya da Modlar'dan son kurduğun modu kapatıp tekrar dene."
+msgstr "The game crashed inside winmm.dll (MFG Unlocker or the Turkish patch). Turn off frame generation or the last mod you installed and try again."
+
 #. EN: When the game draws a place for the first time, larp prepares its shaders and it freezes for 1-2 s. Each prepared shader is kept (cache: {}), so the same place won't freeze again. Normal for the first few hours. Don't delete the cache folder.
 #. ceviri: yok
 msgid "Oyun yeni bir yeri ilk kez çizerken larp onun shader'ını hazırlar; bu sırada 1-2 sn donma olur. Hazırlanan her shader saklanır (önbellek: {}), aynı yerde bir daha donmaz. İlk birkaç saat normal. Önbellek klasörünü silme."
@@ -3123,6 +3248,11 @@ msgstr "The game hung {} times"
 #. ceviri: yok
 msgid "Oyun çöküyorsa kayıtları zip'te toplar ya da kullanıcı adı/yolları maskelenmiş kısa teşhis özetini Discord için tek tıkla panoya kopyalarız."
 msgstr "Bundle logs into a zip or copy a redacted summary (username & paths masked) to your clipboard for Discord."
+
+#. EN: The game crashed in an upscaling / frame generation file ({}). Turn off frame generation or pick another upscaler in Graphics.
+#. ceviri: yok
+msgid "Oyun ölçekleme / kare üretimi dosyasında çöktü ({}). Kare üretimini kapat ya da Grafik'te başka bir ölçekleyici seç."
+msgstr "The game crashed in an upscaling / frame generation file ({}). Turn off frame generation or pick another upscaler in Graphics."
 
 #. EN: Hooked into the game, waiting for text
 #. ceviri: yok
@@ -3229,6 +3359,11 @@ msgstr "Change package"
 msgid "Pakete koyacak log bulunamadı: oyunu bir kez aç."
 msgstr "No logs to pack: start the game once."
 
+#. EN: Looking for packages…
+#. ceviri: yok
+msgid "Paketler aranıyor…"
+msgstr "Looking for packages…"
+
 #. EN: Could not allocate clipboard memory.
 #. ceviri: yok
 msgid "Pano belleği ayrılamadı."
@@ -3274,6 +3409,11 @@ msgstr "Potato"
 msgid "Paylaşım kodu uygulandı ({} ayar güncellendi)."
 msgstr "Shared code applied ({} settings updated)."
 
+#. EN: Performance
+#. ceviri: yok
+msgid "Performans"
+msgstr "Performance"
+
 #. EN: Opening Performance Options (allow UAC): Advanced → Virtual Memory → System managed size.
 #. ceviri: yok
 msgid "Performans Seçenekleri açılıyor (UAC izni ver): Gelişmiş → Sanal Bellek → Sistem tarafından yönetilen boyut seç."
@@ -3313,6 +3453,11 @@ msgstr "Change port: larp, Gimzzy, larp-dilih…"
 #. ceviri: yok
 msgid "Port durumu"
 msgstr "Port status"
+
+#. EN: {} is missing from the port folder: the package was only partly extracted or your antivirus removed it. Extract the whole zip again or press Repair on the System page.
+#. ceviri: yok
+msgid "Port klasöründe {} yok: paket yarım çıkarılmış ya da antivirüs silmiş. Zip'in tamamını yeniden çıkar ya da Sistem sayfasından Onar'a bas."
+msgstr "{} is missing from the port folder: the package was only partly extracted or your antivirus removed it. Extract the whole zip again or press Repair on the System page."
 
 #. EN: Pick a port
 #. ceviri: yok
@@ -3809,6 +3954,11 @@ msgstr "Could not delete (the game may be running): {e}"
 msgid "Silinemedi: {e}"
 msgstr "Could not delete: {e}"
 
+#. EN: Deleting…
+#. ceviri: yok
+msgid "Siliniyor…"
+msgstr "Deleting…"
+
 #. EN: System
 #. ceviri: yok
 msgid "Sistem"
@@ -3883,6 +4033,11 @@ msgstr "Couldn't find the latest release."
 #. ceviri: yok
 msgid "Son sürüme bakılamadı: {e}"
 msgstr "Couldn't check the latest version: {e}"
+
+#. EN: Last {} games {} fps · previous {}: {} ({}{})
+#. ceviri: yok
+msgid "Son {} oyun {} fps · önceki {}: {} ({}{})"
+msgstr "Last {} games {} fps · previous {}: {} ({}{})"
 
 #. EN: Later
 #. ceviri: yok
@@ -4364,6 +4519,36 @@ msgstr "Needs ViceHook: install Kerosene first (ViceHook comes with it), then Sp
 msgid "Windows Grafik Ayarları açıldı: Donanım hızlandırmalı GPU zamanlamasını açıp bilgisayarı yeniden başlat."
 msgstr "Opened Windows Graphics Settings: turn on Hardware-accelerated GPU scheduling and restart your PC."
 
+#. EN: Windows Game Mode
+#. ceviri: yok
+msgid "Windows Oyun Modu"
+msgstr "Windows Game Mode"
+
+#. EN: Couldn't turn on Windows Game Mode
+#. ceviri: yok
+msgid "Windows Oyun Modu açılamadı"
+msgstr "Couldn't turn on Windows Game Mode"
+
+#. EN: Windows Game Mode turned on
+#. ceviri: yok
+msgid "Windows Oyun Modu açıldı"
+msgstr "Windows Game Mode turned on"
+
+#. EN: Windows Game Mode turned on.
+#. ceviri: yok
+msgid "Windows Oyun Modu açıldı."
+msgstr "Windows Game Mode turned on."
+
+#. EN: Windows Game Mode already on
+#. ceviri: yok
+msgid "Windows Oyun Modu zaten açık"
+msgstr "Windows Game Mode already on"
+
+#. EN: Windows is blocking writes to this folder: {}. If it is inside Desktop, Documents or OneDrive, Controlled folder access is the cause: move the game and larp somewhere like C:\\Games, or allow Rampa and SpotifyRadioSetup under Windows Security > Ransomware protection.
+#. ceviri: yok
+msgid "Windows bu klasöre yazmayı engelliyor: {}. Masaüstü, Belgeler ya da OneDrive içindeyse sebep Denetimli klasör erişimi: oyunu ve larp'ı C:\\Games gibi bir yere taşı ya da Windows Güvenliği > Fidye yazılımı koruması'ndan Rampa'ya ve SpotifyRadioSetup'a izin ver."
+msgstr "Windows is blocking writes to this folder: {}. If it is inside Desktop, Documents or OneDrive, Controlled folder access is the cause: move the game and larp somewhere like C:\\Games, or allow Rampa and SpotifyRadioSetup under Windows Security > Ransomware protection."
+
 #. EN: Windows is asking: press \"Yes\" for shader memory…
 #. ceviri: yok
 msgid "Windows izin soruyor: shader belleği için \"Evet\"e bas…"
@@ -4474,10 +4659,10 @@ msgstr "Remove patch"
 msgid "Yan menü, düz gri kartlar, sakin ve okunaklı."
 msgstr "Side menu, flat grey cards, calm and easy to read."
 
-#. EN: Raises the power mode, sets NVIDIA shader memory (Gimzzy and official larp), picks the preset for your hardware, fixes clashing graphics settings, and lowers the stream budget on low VRAM.
+#. EN: What it does: raises the power mode, sets NVIDIA shader memory, turns off Game Bar background recording and turns on Game Mode, picks the preset that fits your hardware, fixes clashing graphics settings, and lowers the stream budget if VRAM is low.
 #. ceviri: yok
-msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar (Gimzzy ve resmi larp), donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, ekran kartı belleği azsa akış bütçesini düşürür."
-msgstr "Raises the power mode, sets NVIDIA shader memory (Gimzzy and official larp), picks the preset for your hardware, fixes clashing graphics settings, and lowers the stream budget on low VRAM."
+msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar, Game Bar arka plan kaydını kapatıp Oyun Modu'nu açar, donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, kart belleği azsa akış bütçesini düşürür."
+msgstr "What it does: raises the power mode, sets NVIDIA shader memory, turns off Game Bar background recording and turns on Game Mode, picks the preset that fits your hardware, fixes clashing graphics settings, and lowers the stream budget if VRAM is low."
 
 #. EN: Paste
 #. ceviri: yok
@@ -4734,6 +4919,21 @@ msgstr "on"
 msgid "açık dünyada ort. {:.0} fps ({} oturum)"
 msgstr "avg {:.0} fps in the open world ({} sessions)"
 
+#. EN: on · costs GPU time
+#. ceviri: yok
+msgid "açık · GPU'dan pay alır"
+msgstr "on · costs GPU time"
+
+#. EN: running · swaps controller buttons
+#. ceviri: yok
+msgid "açık · kol tuşlarını karıştırır"
+msgstr "running · swaps controller buttons"
+
+#. EN: running · causes crashes/stutter in larp
+#. ceviri: yok
+msgid "açık · larp'ta çökme/takılma yapar"
+msgstr "running · causes crashes/stutter in larp"
+
 #. EN: checking…
 #. ceviri: yok
 msgid "bakılıyor…"
@@ -4809,10 +5009,10 @@ msgstr "plenty: any preset, Ultra included"
 msgid "bulunamadı"
 msgstr "not found"
 
-#. EN: found
+#. EN: found · files complete
 #. ceviri: yok
-msgid "bulundu"
-msgstr "found"
+msgid "bulundu · dosyalar tam"
+msgstr "found · files complete"
 
 #. EN: beast: Quality, Ultra works too
 #. ceviri: yok
@@ -4883,6 +5083,11 @@ msgstr "translating the heaviest last shaders: can take a few minutes the first 
 #. ceviri: yok
 msgid "en kararlı"
 msgstr "most stable"
+
+#. EN: worst 5%: {}
+#. ceviri: yok
+msgid "en kötü %5: {}"
+msgstr "worst 5%: {}"
 
 #. EN: newest
 #. ceviri: yok
@@ -4998,6 +5203,11 @@ msgstr "off"
 #. ceviri: yok
 msgid "kapalı · DLSS FG ister"
 msgstr "off · needed for DLSS FG"
+
+#. EN: off · background jobs interrupt
+#. ceviri: yok
+msgid "kapalı · arka plan işleri araya girer"
+msgstr "off · background jobs interrupt"
 
 #. EN: frame generation off
 #. ceviri: yok
@@ -5399,6 +5609,11 @@ msgstr "last exit failed"
 msgid "son oturum: {} donma"
 msgstr "last session: {} freezes"
 
+#. EN: last game, the game's own frame rate
+#. ceviri: yok
+msgid "son oyun, oyunun kendi kare hızı"
+msgstr "last game, the game's own frame rate"
+
 #. EN: latest version
 #. ceviri: yok
 msgid "son sürüm"
@@ -5408,6 +5623,11 @@ msgstr "latest version"
 #. ceviri: yok
 msgid "son sürüm · bu hafta çıktı"
 msgstr "latest version · out this week"
+
+#. EN: last {} games · dark: worst 5%
+#. ceviri: yok
+msgid "son {} oyun · koyu: en kötü %5"
+msgstr "last {} games · dark: worst 5%"
 
 #. EN: looks fine
 #. ceviri: yok
@@ -5689,6 +5909,11 @@ msgstr "{} min"
 msgid "{} dk · açık dünyaya girilmedi"
 msgstr "{} min · didn't reach the open world"
 
+#. EN: {} freezes
+#. ceviri: yok
+msgid "{} donma"
+msgstr "{} freezes"
+
 #. EN: {} files · last: {}
 #. ceviri: yok
 msgid "{} dosya · son: {}"
@@ -5948,6 +6173,11 @@ msgstr "{} · about {:.0}–{:.0} fps"
 #. ceviri: yok
 msgid "{} çıktı"
 msgstr "{} is out"
+
+#. EN: {} measurements; after a few more games the change shows here.
+#. ceviri: yok
+msgid "{} ölçüm var; birkaç oyun daha oynayınca değişimi gösteririm."
+msgstr "{} measurements; after a few more games the change shows here."
 
 #. EN: {} to fix
 #. ceviri: yok

@@ -126,6 +126,31 @@ pub fn kurucuyu_ac(kurucu: &Path, kok: &Path) -> Result<(), String> {
         .map_err(|e| t!("Spotify Radio kurucusu açılamadı: {e}", "Could not open the Spotify Radio setup: {e}"))
 }
 
+/// Kurucu larp köküne ve oyun klasörüne (data.rpf.spotify-radio-stage) yazar. Windows engelliyorsa kurucu yarıda
+/// "EPERM: operation not permitted" verir (10.12 Discord: oyun Masaüstü'ndeydi; Denetimli klasör erişimi ya da
+/// klasör izni). Kurucuyu açmadan önce denenir, neden ve çözüm oyuncunun dilinde söylenir.
+pub fn yazilabilir(dir: &Path) -> Result<(), String> {
+    let deneme = dir.join(".rampa-yazma-denemesi");
+    let sonuc = fs::OpenOptions::new().write(true).create(true).truncate(true).open(&deneme).map(|_| ());
+    let _ = fs::remove_file(&deneme);
+    sonuc.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            engel_mesaji(dir)
+        } else {
+            t!("Klasöre yazılamadı ({}): {e}", "Could not write to the folder ({}): {e}", dir.display())
+        }
+    })
+}
+
+/// Windows'un klasöre yazmayı engellemesinin açıklaması (Rampa'nın denemesi ya da kurucunun EPERM'i).
+pub fn engel_mesaji(dir: &Path) -> String {
+    t!(
+        "Windows bu klasöre yazmayı engelliyor: {}. Masaüstü, Belgeler ya da OneDrive içindeyse sebep Denetimli klasör erişimi: oyunu ve larp'ı C:\\Games gibi bir yere taşı ya da Windows Güvenliği > Fidye yazılımı koruması'ndan Rampa'ya ve SpotifyRadioSetup'a izin ver.",
+        "Windows is blocking writes to this folder: {}. If it is inside Desktop, Documents or OneDrive, Controlled folder access is the cause: move the game and larp somewhere like C:\\Games, or allow Rampa and SpotifyRadioSetup under Windows Security > Ransomware protection.",
+        dir.display()
+    )
+}
+
 /// Kurulu DLL paketteki DLL mi (kurucu kapandıktan sonra).
 pub fn kurulum_tamam(mods: &Path, beklenen: &str) -> bool {
     crate::indir::sha256_dosya(&mods.join(DLL)).is_ok_and(|s| s == beklenen)

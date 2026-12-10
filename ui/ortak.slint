@@ -184,6 +184,16 @@ export component Anahtar inherits Rectangle {
 
 // ---------------------------------------------------------------- sayfa parçaları
 
+// Uzun işlerde (silme, tarama, arama) "çalışıyor" göstergesi: üç nokta sırayla parlar
+export component Yukleniyor inherits Rectangle {
+    in property <color> renk: #ff6a9a;
+    width: 30px; height: 8px;
+    for i in 3: Rectangle {
+        x: i * 11px; y: 0; width: 8px; height: 8px; border-radius: 4px; background: renk;
+        opacity: 0.2 + 0.8 * max(0, Math.sin(animation-tick() / 1ms * 0.36deg - i * 60deg));
+    }
+}
+
 export struct Madde { durum: int, ad: string, deger: string, eylem: string, eylem-id: string }
 
 // Kontrol satırı: durum simgesi, ad, değer, varsa eylem tuşu

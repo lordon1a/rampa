@@ -26,6 +26,9 @@ pub struct HazirKayit {
     pub download_url: Option<String>,
     #[serde(rename = "type", default)]
     pub tur: String,
+    /// jsDelivr yedeğinden gelen kayıtta SHA-256 (hex); varsa doğrulama bununla yapılır
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 impl HazirKayit {
@@ -118,12 +121,86 @@ pub fn liste() -> Result<Vec<HazirKayit>, String> {
     let ozel = std::env::var(BESLEME_ENV).ok();
     let onbellek = ozel.is_none();
     let url = ozel.unwrap_or_else(|| LISTE_URL.to_string());
-    let v: Vec<HazirKayit> = crate::indir::api_json(&url, DEPO, "saves", onbellek)?;
+    let v: Vec<HazirKayit> = match crate::indir::api_json(&url, DEPO, "saves", onbellek) {
+        Ok(v) => v,
+        // GitHub API istek sınırı (IP başına saatte 60; Discord 10.12 Creedella "çok istek aldı"): jsDelivr yedeği
+        Err(e) if onbellek => jsdelivr_liste().map_err(|_| e)?,
+        Err(e) => return Err(e),
+    };
     let v = suz(v);
     if v.is_empty() {
         return Err(t!("Hazır kayıt listesi boş geldi.", "The ready-made save list came back empty."));
     }
     Ok(v)
+}
+
+/// API'siz liste: jsDelivr'in depo dosya listesi (ad, boyut, SHA-256). Dosyalar da jsDelivr'den iner, liste ile
+/// dosya aynı kopyadan gelsin (jsDelivr main dalını gecikmeli önbellekleyebilir).
+fn jsdelivr_liste() -> Result<Vec<HazirKayit>, String> {
+    #[derive(Deserialize)]
+    struct Dosya {
+        name: String,
+        hash: String,
+        size: u64,
+    }
+    #[derive(Deserialize)]
+    struct Paket {
+        files: Vec<Dosya>,
+    }
+    let url = format!("https://data.jsdelivr.com/v1/packages/gh/{DEPO}@main?structure=flat");
+    let p: Paket = crate::indir::ajan()
+        .get(&url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+    Ok(jsdelivr_cevir(p.files.into_iter().map(|d| (d.name, d.hash, d.size)).collect()))
+}
+
+fn jsdelivr_cevir(dosyalar: Vec<(String, String, u64)>) -> Vec<HazirKayit> {
+    dosyalar
+        .into_iter()
+        .filter_map(|(ad, hash, size)| {
+            let ad = ad.strip_prefix("/saves/")?.to_string();
+            if ad.contains('/') {
+                return None;
+            }
+            let hex: String = base64_coz(&hash)?.iter().map(|b| format!("{b:02x}")).collect();
+            (hex.len() == 64).then(|| HazirKayit {
+                download_url: Some(format!("https://cdn.jsdelivr.net/gh/{DEPO}@main/saves/{ad}")),
+                name: ad,
+                size,
+                sha: hex.clone(),
+                tur: "file".into(),
+                sha256: Some(hex),
+            })
+        })
+        .collect()
+}
+
+fn base64_coz(s: &str) -> Option<Vec<u8>> {
+    let deger = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let mut cikti = Vec::new();
+    let (mut tampon, mut bit) = (0u32, 0u32);
+    for c in s.trim().bytes().filter(|c| *c != b'=') {
+        tampon = (tampon << 6) | deger(c)?;
+        bit += 6;
+        if bit >= 8 {
+            bit -= 8;
+            cikti.push((tampon >> bit) as u8);
+            tampon &= (1 << bit) - 1;
+        }
+    }
+    Some(cikti)
 }
 
 /// git'in blob özeti: sha1("blob <boyut>\0" + içerik).
@@ -136,7 +213,16 @@ pub fn git_blob_sha1(veri: &[u8]) -> String {
 
 fn dogru_mu(yol: &Path, k: &HazirKayit) -> bool {
     match fs::read(yol) {
-        Ok(v) => v.len() as u64 == k.size && git_blob_sha1(&v) == k.sha.to_ascii_lowercase(),
+        Ok(v) => {
+            v.len() as u64 == k.size
+                && match &k.sha256 {
+                    Some(h) => {
+                        use sha2::{Digest, Sha256};
+                        Sha256::digest(&v).iter().map(|b| format!("{b:02x}")).collect::<String>() == h.to_ascii_lowercase()
+                    }
+                    None => git_blob_sha1(&v) == k.sha.to_ascii_lowercase(),
+                }
+        }
         Err(_) => false,
     }
 }
@@ -221,8 +307,37 @@ mod testler {
             size: 10,
             sha: "0".repeat(40),
             download_url: Some(format!("https://raw.githubusercontent.com/x/{ad}")),
+            sha256: None,
             tur: "file".into(),
         }
+    }
+
+    #[test]
+    fn jsdelivr_yedegi_cevrilir_ve_dogrulanir() {
+        // data.jsdelivr.com'un gerçek biçimi (10.12): ad "/saves/...", hash base64 SHA-256
+        let v = jsdelivr_cevir(vec![
+            ("/saves/%20 Story.zip".into(), "SRcWfD4VOKYF9RVZe04RH6k0TZDxbUccLr5V5C3kGgo=".into(), 712693),
+            ("/README.md".into(), "AAAA".into(), 10),
+            ("/saves/alt/x.zip".into(), "SRcWfD4VOKYF9RVZe04RH6k0TZDxbUccLr5V5C3kGgo=".into(), 1),
+        ]);
+        assert_eq!(v.len(), 1, "yalnız saves/ altındaki dosyalar");
+        let k = &v[0];
+        assert_eq!(k.sha256.as_deref(), Some("4917167c3e1538a605f515597b4e111fa9344d90f16d471c2ebe55e42de41a0a"));
+        assert_eq!(adres(k).unwrap(), "https://cdn.jsdelivr.net/gh/isaac-btw/AmericasLauncher@main/saves/%2520%20Story.zip");
+        assert!(!dosya_adi(k).contains(':'));
+        // SHA-256 ile doğrulama
+        let d = std::env::temp_dir().join(format!("rampa-jsd-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&d);
+        let f = d.join("a.zip");
+        fs::write(&f, b"merhaba").unwrap();
+        let mut h = k.clone();
+        h.size = 7;
+        h.sha256 = Some("ce36c3ae5e5fe4b22a83e6e1e9b6d1a1b8b6c0e4b7f5d3a3b5c1e0a1b2c3d4e5".into());
+        assert!(!dogru_mu(&f, &h));
+        use sha2::{Digest, Sha256};
+        h.sha256 = Some(Sha256::digest(b"merhaba").iter().map(|b| format!("{b:02x}")).collect());
+        assert!(dogru_mu(&f, &h));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

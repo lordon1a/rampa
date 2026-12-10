@@ -484,12 +484,14 @@ export component ModlarSayfa inherits Rectangle {
                     Rectangle { height: 40px; y: 0; background: @linear-gradient(180deg, #090512b0 0%, #09051200 100%); }
                     Rectangle { x: 0; y: 0; width: parent.width; height: 2px;
                         background: @linear-gradient(90deg, m.renk.with-alpha(0.95) 0%, m.renk.with-alpha(0.0) 70%); }
-                    // üzerine gelince açıklama
+                    // üzerine gelince açıklama; hata mesajı varsa kendiliğinden açık kalır ve tamamı burada okunur
+                    // (alttaki durum satırı tek satır, uzun hata orada kesiliyordu)
                     Rectangle {
-                        opacity: kta.has-hover ? 1 : 0; animate opacity { duration: 180ms; }
+                        opacity: kta.has-hover || (m.mesaj != "" && m.mesaj-hata) ? 1 : 0; animate opacity { duration: 180ms; }
                         background: #08050fdd;
                         Text { x: 12px; y: 34px; width: parent.width - 24px; height: parent.height - 42px;
-                            wrap: word-wrap; overflow: elide; text: m.aciklama; color: #ece6f5; font-size: 11.5px; }
+                            wrap: word-wrap; overflow: elide; text: m.mesaj != "" ? m.mesaj : m.aciklama;
+                            color: m.mesaj != "" && m.mesaj-hata ? #ffb3ba : #ece6f5; font-size: 11.5px; }
                     }
                     HorizontalLayout {
                         x: 10px; y: 9px; height: 20px; spacing: 5px; alignment: start;

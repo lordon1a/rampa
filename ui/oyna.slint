@@ -165,7 +165,7 @@ export component HaberKart inherits Kart {
             }
             // öteki portların yeni sürümleri, PortWatch sıralamasındaki değişimler (09.12 Yiğit)
             for e in ekler: HaberSatir {
-                kaynak: e.kaynak; renk: e.tur == 1 ? #ffd25e : #6fd3ff;
+                kaynak: e.kaynak; renk: e.tur == 1 ? #ffd25e : e.tur == 2 ? T.amber : #6fd3ff;
                 baslik: e.baslik; alt: e.alt; eylem: e.eylem;
                 tik => { haber-eylem(e.eylem-id); }
             }

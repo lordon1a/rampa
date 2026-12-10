@@ -176,6 +176,38 @@ pub fn son_surum_web(repo: &str, dosyalar: &[&str]) -> Result<Surum, String> {
     })
 }
 
+static DEPO_YOK: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Bu oturumda GitHub'ın 404 verdiği (kaldırılmış) depo mu.
+pub fn depo_yok(repo: &str) -> bool {
+    DEPO_YOK.lock().is_ok_and(|y| y.contains(&repo.to_ascii_lowercase()))
+}
+
+/// API sınırı yokken bile çalışan denetim: depo sayfası (github.com/<repo>) 404 veriyor mu. API 403 verirken
+/// silinmiş depo eski önbellekten "var" görünür; indirme 404 alınca buna bakılır.
+pub fn depo_web_yok(repo: &str) -> bool {
+    let yok = matches!(ajan().get(&format!("https://github.com/{repo}")).call(), Err(ureq::Error::Status(404, _)));
+    if yok {
+        let _ = fs::remove_file(api_onbellek_yolu(repo, "latest"));
+        if let Ok(mut y) = DEPO_YOK.lock() {
+            y.insert(repo.to_ascii_lowercase());
+        }
+    }
+    yok
+}
+
+/// Sürüm önbelleğini siler (indirilecek dosya artık yoksa liste baştan alınsın).
+pub fn surum_onbellek_sil(repo: &str) {
+    let _ = fs::remove_file(api_onbellek_yolu(repo, "latest"));
+}
+
+pub fn depo_yok_mesaji() -> String {
+    t!(
+        "Bu modun GitHub deposu ya da sürümü kaldırılmış (yazarı silmiş ya da taşımış olabilir). Şu an indirilemez; yeniden yayınlanınca Rampa kendiliğinden görür (GitHub 404).",
+        "This mod's GitHub repository or release has been removed (the author may have deleted or moved it). It can't be downloaded now; Rampa will see it again once it is republished (GitHub 404)."
+    )
+}
+
 pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "latest"));
@@ -198,6 +230,17 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
                 api_onbellek_yaz(p, &s);
             }
             Ok(s)
+        }
+        // 404: depo ya da sürümü kaldırılmış (10.12 Discord: World Smith'in yazarı hesabını sildi, kart eski önbellekten
+        // "Son sürüm v2026.12.09" gösterip olmayan zip'i indirmeye çalışıyordu). Eski önbellek kullanılmaz, silinir.
+        Err(ureq::Error::Status(404, _)) => {
+            if let Some(p) = &onbellek {
+                let _ = fs::remove_file(p);
+            }
+            if let Ok(mut y) = DEPO_YOK.lock() {
+                y.insert(repo.to_ascii_lowercase());
+            }
+            Err(depo_yok_mesaji())
         }
         Err(e) => {
             if let Some(p) = &onbellek {
@@ -342,6 +385,19 @@ fn atom_etiketler(atom: &str, repo: &str) -> Vec<(String, Option<String>)> {
             (!etiket.is_empty() && !etiket.contains('/')).then_some((etiket, zaman))
         })
         .collect()
+}
+
+/// GitHub sürüm akışının (releases.atom) en yeni girdisi: (etiket, zaman). API istemez, istek sınırına takılmaz;
+/// Son haberler'in mod satırları bununla (15 dk önbellek).
+pub fn atom_son(repo: &str) -> Option<(String, Option<String>)> {
+    let yol = api_onbellek_yolu(repo, "atom");
+    if let Some(v) = api_onbellek_oku::<(String, Option<String>)>(&yol, true) {
+        return Some(v);
+    }
+    let atom = ajan().get(&format!("https://github.com/{repo}/releases.atom")).call().ok()?.into_string().ok()?;
+    let v = atom_etiketler(&atom, repo).into_iter().next()?;
+    api_onbellek_yaz(&yol, &v);
+    Some(v)
 }
 
 /// `SHA256SUMS.txt` satırları ("<64 hex>  ad" ya da "<64 hex> *ad") → doğrulanabilir sürüm dosyaları.

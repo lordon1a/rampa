@@ -91,7 +91,8 @@ pub fn ram_yiyenler(n: usize) -> (Vec<RamYiyen>, u64, u64) {
 
 /// Programı normal kapanmaya çağırır (zorlamaz). Yalnız KAPATILABILIR listesindekiler.
 pub fn kapat(exe: &str) -> bool {
-    if !KAPATILABILIR.iter().any(|(e, _)| *e == exe) {
+    let araclar = crate::sistem::ESLEYICILER.iter().chain(crate::sistem::KATMANLAR);
+    if !KAPATILABILIR.iter().chain(araclar).any(|(e, _)| *e == exe) {
         return false;
     }
     let mut c = std::process::Command::new("taskkill");

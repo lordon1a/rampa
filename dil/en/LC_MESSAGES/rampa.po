@@ -1888,3 +1888,27 @@ msgstr "Saved. Pressing PLAY starts this exe."
 
 msgid "Önce portun exe'sini seç."
 msgstr "Choose the port's exe first."
+
+msgid "Paketler aranıyor…"
+msgstr "Looking for packages…"
+
+msgid "Aranıyor…"
+msgstr "Searching…"
+
+msgid "Eski paketler taranıyor, klasör boyutları ölçülüyor…"
+msgstr "Scanning old packages and measuring folder sizes…"
+
+msgid "Siliniyor…"
+msgstr "Deleting…"
+
+msgid "Yaptıkları: güç modunu yükseltir, NVIDIA shader belleğini ayarlar, Game Bar arka plan kaydını kapatıp Oyun Modu'nu açar, donanımına uyan hazır ayarı seçer, çakışan grafik ayarlarını düzeltir, kart belleği azsa akış bütçesini düşürür."
+msgstr "What it does: raises the power mode, sets NVIDIA shader memory, turns off Game Bar background recording and turns on Game Mode, picks the preset that fits your hardware, fixes clashing graphics settings, and lowers the stream budget if VRAM is low."
+
+msgid "Henüz ölçüm yok. Bir kez oyna: Rampa açık dünyada FPS'i ölçer, burada her oyunun ortalamasını ve en kötü anlarını gösterir."
+msgstr "No measurements yet. Play once: Rampa measures FPS in the open world and shows each game's average and worst moments here."
+
+msgid "son oyun, oyunun kendi kare hızı"
+msgstr "last game, the game's own frame rate"
+
+msgid "son {} oyun · koyu: en kötü %5"
+msgstr "last {} games · dark: worst 5%"

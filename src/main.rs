@@ -111,7 +111,22 @@ fn larp_acik() -> bool {
 }
 
 /// Ayardaki klasör, yoksa RAMPA_LARP, yoksa exe'nin yanındaki "Larp" klasörü.
+/// "Başka bir port"ta seçilen exe tanınan bir port klasöründeyse (`<port>\bin\larp.exe`, VODKA kökü) o klasör.
+/// Grafik ve Modlar o zaman eski larp paketinin değil, gerçekten açılan portun settings.ini'sini ve mod klasörünü
+/// gösterir (10.12 Discord Egee: ayarlar oyunda değişmiyordu).
+fn ozel_exe_paketi(a: &Ayar) -> Option<Paket> {
+    if a.port != Port::Ozel {
+        return None;
+    }
+    let ust = a.ozel_exe.as_deref()?.parent()?;
+    let kok = if ust.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) { ust.parent()? } else { ust };
+    Paket::ac(kok)
+}
+
 fn paket_bul(a: &Ayar) -> Option<Paket> {
+    if let Some(p) = ozel_exe_paketi(a) {
+        return Some(p);
+    }
     let mut adaylar: Vec<PathBuf> = Vec::new();
     adaylar.extend(a.larp.clone());
     adaylar.extend(std::env::var_os("RAMPA_LARP").map(PathBuf::from));
@@ -795,7 +810,19 @@ fn mod_surumleri_sorgula(ui: &AppWindow) {
     let z = ui.as_weak();
     std::thread::spawn(move || {
         for t in modlar::KATALOG {
-            if let Ok(s) = indir::son_surum(t.repo, t.besleme_env) {
+            let sonuc = indir::son_surum(t.repo, t.besleme_env);
+            if sonuc.is_err() && indir::depo_yok(t.repo) {
+                // depo kaldırılmış: eski sürüm bilgisi atılır, kartta neden yazar (Kur olmayan zip'i denemesin)
+                let id = t.id.to_string();
+                ana(&z, move |ui| {
+                    let d = durum();
+                    let mut dd = d.borrow_mut();
+                    dd.mod_son.remove(&id);
+                    dd.mod_mesaj.insert(id, (indir::depo_yok_mesaji(), true));
+                    modlar_yaz(&ui, &dd);
+                });
+            }
+            if let Ok(s) = sonuc {
                 let id = t.id.to_string();
                 ana(&z, move |ui| {
                     let oto_id = {
@@ -937,6 +964,23 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             },
             || false,
         );
+        // dosya GitHub'da yok (404): depo silinmiş mi, yoksa yazar sürümün dosyasını mı değiştirmiş (eski önbellek)
+        let yok_404 = zip_res.as_ref().err().is_some_and(|e| e.contains("404"));
+        let zip_res = zip_res.map_err(|e| {
+            if !yok_404 {
+                e
+            } else if indir::depo_web_yok(t.repo) {
+                indir::depo_yok_mesaji()
+            } else {
+                indir::surum_onbellek_sil(t.repo);
+                t!("Bu sürümün dosyası GitHub'da artık yok (yazar değiştirmiş olabilir). Sürüm bilgisi yenilendi; tekrar Kur'a bas.",
+                   "This release's file is no longer on GitHub (the author may have replaced it). The release info was refreshed; press Install again.")
+            }
+        });
+        if yok_404 {
+            let id_y = id.clone();
+            ana(&z, move |_| { durum().borrow_mut().mod_son.remove(&id_y); });
+        }
         let sonuc = if t.id == "xemfg" {
             zip_res.and_then(|mfg_zip| {
                 let id_m = id.clone();
@@ -2062,7 +2106,11 @@ fn haber_ek_yaz(ui: &AppWindow, port: Option<Vec<haber::Ek>>, pw: Option<Vec<hab
     if let Some(p) = pw {
         k.1 = p;
     }
-    let v: Vec<HaberEk> = k.0.iter().chain(k.1.iter()).map(|e| HaberEk {
+    // en yeni üstte, en çok 6 satır (kart taşmasın)
+    let mut hepsi: Vec<&haber::Ek> = k.0.iter().chain(k.1.iter()).collect();
+    hepsi.sort_by(|a, b| b.zaman.cmp(&a.zaman));
+    hepsi.truncate(6);
+    let v: Vec<HaberEk> = hepsi.into_iter().map(|e| HaberEk {
         kaynak: e.kaynak.clone().into(), tur: e.tur, baslik: e.baslik.clone().into(), alt: e.alt.clone().into(),
         eylem: e.eylem.clone().into(), eylem_id: e.eylem_id.clone().into(),
     }).collect();
@@ -2194,6 +2242,51 @@ fn sistem_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_karar_seviye(k.seviye as i32);
     ui.set_karar_baslik(k.baslik.into());
     ui.set_karar_metin(k.metin.into());
+    perf_yaz(ui, d);
+}
+
+/// Sistem > Performans kartı: açık dünyada ölçülen son oturumlar (aynı port), son oturumun ortalaması ve en kötü
+/// %5'i, son 5 oturumun önceki 5'e göre değişimi. Tek tık optimize ya da ayar değişikliğinin etkisi burada görünür.
+fn perf_yaz(ui: &AppWindow, d: &Durum) {
+    let olcum: Vec<&gecmis::Kayit> = d.gecmis.iter().filter(|k| gecmis::olcum_mu(k)).collect();
+    let Some(son) = olcum.last() else {
+        ui.set_perf_ort(model(vec![]));
+        ui.set_perf_dusuk(model(vec![]));
+        ui.set_perf_son("".into());
+        return;
+    };
+    let ayni: Vec<&gecmis::Kayit> = olcum.iter().copied().filter(|k| k.larp == son.larp && k.series_x == son.series_x).collect();
+    let pencere: Vec<&gecmis::Kayit> = ayni.iter().rev().take(14).rev().copied().collect();
+    let virgul = |f: f32| format!("{f:.1}").replace('.', if dil::en() { "." } else { "," });
+    ui.set_perf_ort(model(pencere.iter().map(|k| k.ort_fps).collect()));
+    ui.set_perf_dusuk(model(pencere.iter().map(|k| k.dusuk_fps).collect()));
+    ui.set_perf_tepe(pencere.iter().map(|k| k.ort_fps).fold(1.0f32, f32::max) * 1.15);
+    ui.set_perf_son(virgul(son.ort_fps).into());
+    let mut alt = Vec::new();
+    if son.dusuk_fps > 0.0 {
+        alt.push(t!("en kötü %5: {}", "worst 5%: {}", virgul(son.dusuk_fps)));
+    }
+    if son.fg >= 2.0 {
+        alt.push(t!("FG {:.0}x ile ekranda ~{:.0}", "~{1:.0} on screen with {0:.0}x FG", son.fg, son.ort_fps * son.fg));
+    }
+    alt.push(if son.donma == 1 { t!("1 donma", "1 freeze") } else { t!("{} donma", "{} freezes", son.donma) });
+    ui.set_perf_alt(alt.join(" · ").into());
+    let konsol = if son.series_x { "Series X" } else { "Series S" };
+    ui.set_perf_etiket(format!("{} · {} · {}", son.larp, konsol, kayitli_onayar(&son.onayar)).into());
+    let ort = |v: &[&gecmis::Kayit]| v.iter().map(|k| k.ort_fps).sum::<f32>() / v.len().max(1) as f32;
+    let n = ayni.len();
+    if n >= 4 {
+        let k = (n / 2).min(5);
+        let yeni = ort(&ayni[n - k..]);
+        let eski = ort(&ayni[n - 2 * k..n - k]);
+        let fark = yeni - eski;
+        ui.set_perf_trend_renk(if fark > 0.4 { 1 } else if fark < -0.4 { 2 } else { 0 });
+        ui.set_perf_trend(t!("Son {} oyun {} fps · önceki {}: {} ({}{})", "Last {} games {} fps · previous {}: {} ({}{})",
+            k, virgul(yeni), k, virgul(eski), if fark >= 0.0 { "+" } else { "" }, virgul(fark)).into());
+    } else {
+        ui.set_perf_trend_renk(0);
+        ui.set_perf_trend(t!("{} ölçüm var; birkaç oyun daha oynayınca değişimi gösteririm.", "{} measurements; after a few more games the change shows here.", n).into());
+    }
 }
 
 struct Bilgi_ {
@@ -2431,6 +2524,20 @@ fn eksik_adim(d: &Durum) -> i32 {
     }
 }
 
+/// Port seçimi değişince Grafik/Modlar'ın hedef klasörü: Başka port'ta exe tanınan bir port klasöründeyse orası,
+/// yoksa bağlı larp paketi. ayar.larp değişmez (larp'a dönünce eski paket geri gelir).
+fn paket_hedefi_yenile(ui: &AppWindow, dd: &mut Durum) {
+    if !larp_acik() {
+        let yeni = paket_bul(&dd.ayar);
+        if yeni.as_ref().map(|p| &p.dir) != dd.paket.as_ref().map(|p| &p.dir) {
+            dd.paket = yeni;
+        }
+    }
+    paket_yaz(ui, dd);
+    modlar_yaz(ui, dd);
+    grafik_yaz(ui, dd);
+}
+
 /// larp klasörünü Rampa'ya bağlar (elle seçim ve kendiliğinden kurulum).
 fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
     let d = durum();
@@ -2522,6 +2629,7 @@ fn kendiliginden_kur(ui: &AppWindow) {
 
 /// Bütün larp'ları arar. `her_zaman`: kullanıcı "Paket değiştir"e bastı, tek aday olsa da pencere açılır.
 fn paket_ara(ui: &AppWindow, her_zaman: bool) {
+    ui.set_paket_araniyor(true);
     ui.set_bildirim(t!("larp paketleri aranıyor…", "Looking for larp packages…").into());
     let z = ui.as_weak();
     let su_an = durum().borrow().paket.as_ref().map(|p| p.dir.clone());
@@ -2532,6 +2640,7 @@ fn paket_ara(ui: &AppWindow, her_zaman: bool) {
         let ob: Vec<(PathBuf, u64)> = v.iter().filter(|a| !a.zip).map(|a| a.yol.clone()).chain(su_an)
             .map(|y| { let b = Paket::ac(&y).map_or(0, |p| sistem::klasor_boyutu(&p.cache_dir()).0); (y, b) }).collect();
         ana(&z, move |ui| {
+            ui.set_paket_araniyor(false);
             let dr = durum();
             let simdiki = dr.borrow().paket.as_ref().map(|p| p.dir.clone());
             let mut v = v;
@@ -2713,9 +2822,46 @@ fn oyna(ui: &AppWindow) {
         kurulum_ac(ui, adim);
         return;
     }
+    // yarım çıkarılmış paket / eksik oyun dosyası: oyun hata koduyla kapanacağına önce söylenir (VODKA'dan)
+    let eksik = d.borrow().paket.as_ref().and_then(kurulum_eksigi);
+    if let Some(m) = eksik {
+        ui.set_bildirim(m.into());
+        return;
+    }
     if on_kontrol(ui) {
         oyunu_baslat(ui);
     }
+}
+
+/// Oyna'dan önce, oyunu kesin açtırmayacak eksikler. Paket dosyaları yalnız düzeni bilinen portlarda denetlenir
+/// (resmi larp, larp-amd, larp-dilih, Gimzzy: bin\shader-replace + bin\D3D12\D3D12Core.dll; SAS-CNF'in düzeni
+/// doğrulanmadı, VODKA'nın runtime'larını Rampa kendisi kurar). Oyun klasöründe appdata0.rpf her portta gerekir.
+fn kurulum_eksigi(p: &Paket) -> Option<String> {
+    if !p.vodka() && !p.sas_cnf() {
+        let bin = p.bin();
+        let mut yok: Vec<&str> = Vec::new();
+        if !bin.join("shader-replace").is_dir() {
+            yok.push("bin\\shader-replace");
+        }
+        if !bin.join("D3D12").join("D3D12Core.dll").is_file() {
+            yok.push("bin\\D3D12\\D3D12Core.dll");
+        }
+        if !yok.is_empty() {
+            return Some(t!(
+                "Port klasöründe {} yok: paket yarım çıkarılmış ya da antivirüs silmiş. Zip'in tamamını yeniden çıkar ya da Sistem sayfasından Onar'a bas.",
+                "{} is missing from the port folder: the package was only partly extracted or your antivirus removed it. Extract the whole zip again or press Repair on the System page.",
+                yok.join(", ")
+            ));
+        }
+    }
+    let oyun = p.oyun_dir()?;
+    if oyun.join("game_scarlett_master.exe").is_file() && !oyun.join("appdata0.rpf").is_file() {
+        return Some(t!(
+            "Oyun klasöründe appdata0.rpf yok: oyun dosyaları eksik kopyalanmış. Oyunun tamamını yeniden kopyala, sonra Oyna'ya bas.",
+            "appdata0.rpf is missing from the game folder: the game files were copied incompletely. Copy the whole game again, then press Play."
+        ));
+    }
+    None
 }
 
 fn oyunu_baslat(ui: &AppWindow) {
@@ -3017,6 +3163,30 @@ fn baslangic_sonucu(ui: &AppWindow, dd: &mut Durum, baslangic: Result<baslat::Oy
     }
 }
 
+/// Oyunun crashes.log'unun olabileceği yerler: paketin (profil dahil) data klasörü; Başka port'ta exe'nin yanı ve
+/// larp'ın varsayılanı (%LOCALAPPDATA%\larp\data). `cokme_oku` yalnız az önce yazılmış kaydı alır.
+fn cokme_adaylari(d: &Durum) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    if let Some(p) = &d.paket {
+        v.push(p.data_dir());
+        v.push(p.data_dir_varsayilan());
+    }
+    if d.ayar.port == Port::Ozel {
+        if let Some(ust) = d.ayar.ozel_exe.as_deref().and_then(|e| e.parent()) {
+            v.push(ust.join("data"));
+            if let Some(kok) = ust.parent() {
+                v.push(kok.join("data"));
+            }
+        }
+        if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+            v.push(PathBuf::from(l).join("larp").join("data"));
+        }
+    }
+    v.sort();
+    v.dedup();
+    v.into_iter().map(|d| d.join("7952987A").join("crashes.log")).collect()
+}
+
 fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     let d = durum();
     let mut dd = d.borrow_mut();
@@ -3029,6 +3199,18 @@ fn oyun_bitti(ui: &AppWindow, kod: Option<i32>) {
     let larp_port = dd.ayar.port == Port::Larp;
     let logs = dd.paket.as_ref().map(|p| p.log_dir());
     let mut aciklama = baslat::cikis_aciklama(kod, if larp_port { logs.as_deref() } else { None }).unwrap_or_default();
+    // crashes.log: çöken dosyaya göre daha kesin neden + çöken yer (hata bildirimi için)
+    if !aciklama.is_empty() {
+        let simdi = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        if let Some(c) = baslat::cokme_oku(&cokme_adaylari(&dd), simdi, 120) {
+            if let Some(m) = baslat::cokme_aciklama(&c) {
+                aciklama = m;
+            }
+            if let Some(y) = &c.yer {
+                aciklama += &t!(" (Çöken yer: {})", " (Crashed at: {})", y);
+            }
+        }
+    }
     if !aciklama.is_empty() && dd.bilgi.as_ref().map_or(false, |b| b.nvidia && b.heap == Some(false)) {
         aciklama += &t!(" NVIDIA shader belleği de ayarlı değil: Sistem sayfasından ayarla, çökmelerin çoğunu bu keser.",
                         " NVIDIA shader memory isn't set either: set it on the System page, it stops most crashes.");
@@ -3566,6 +3748,25 @@ fn optimize(ui: &AppWindow) {
                 }
             }
         }
+        // 2b) Windows: Game Bar arka plan kaydı kapalı, Oyun Modu açık (yalnız bu kullanıcı, geri alınabilir)
+        if sistem::dvr_acik() {
+            adim.push(if sistem::dvr_kapat() {
+                (0, t!("Game Bar arka plan kaydı kapatıldı (GPU'ya pay kalır)", "Game Bar background recording off (frees GPU time)"))
+            } else {
+                (2, t!("Game Bar arka plan kaydı kapatılamadı", "Couldn't turn off Game Bar background recording"))
+            });
+        } else {
+            adim.push((3, t!("Arka plan kaydı zaten kapalı", "Background recording already off")));
+        }
+        if !sistem::oyun_modu_acik() {
+            adim.push(if sistem::oyun_modu_ac() {
+                (0, t!("Windows Oyun Modu açıldı", "Windows Game Mode turned on"))
+            } else {
+                (2, t!("Windows Oyun Modu açılamadı", "Couldn't turn on Windows Game Mode"))
+            });
+        } else {
+            adim.push((3, t!("Windows Oyun Modu zaten açık", "Windows Game Mode already on")));
+        }
         // 3) akış bütçesi: kart belleği azsa
         if b.vram_gb > 0.0 && b.vram_gb < 7.5 {
             if baslat::secenekler(&dir).akis_butcesi == "default" {
@@ -3690,6 +3891,12 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
         }
         port_haber.sort_by(|a, b| b.zaman.cmp(&a.zaman));
         let pw_haber = portwatch::getir().ok().map(|t| haber::pw_olaylari(&t, simdi));
+        // katalogdaki modların yeni sürümleri (atom akışı: API istek sınırını yemez)
+        for t in modlar::KATALOG {
+            if let Some((e, Some(z))) = indir::atom_son(t.repo) {
+                port_haber.extend(haber::mod_surumu(t.ad, &e, &z, simdi));
+            }
+        }
         let m = indir::son_surum(mfg::REPO, "RAMPA_MFG_BESLEME").ok();
         let h = indir::son_surum(helix::REPO, "RAMPA_HELIX_BESLEME").ok();
         if taze {
@@ -3779,7 +3986,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
             if rampa_var && !ui.get_rampa_hazir() {
                 dd.oto_rampa = true;
-            } else if !rampa_var && !sas && !gimzzy && !dilih && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
+            } else if !rampa_var && !sas && !gimzzy && !dilih && dd.ayar.port != Port::Ozel && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
                 dd.oto_larp = true;
             } else if !rampa_var && dilih_bozuk && !ui.get_larp_yeni().is_empty() && !dd.dilih_onarim_denendi {
                 // Rampa'nın kendi hatasıyla bozulan dilih kendiliğinden onarılır (yeni klasör, ayarlar taşınır);
@@ -5520,6 +5727,18 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         } else if id == "heap" {
             heap_ayarla();
+        } else if id == "dvr" {
+            ui.set_bildirim(if sistem::dvr_kapat() {
+                t!("Game Bar arka plan kaydı kapatıldı.", "Game Bar background recording turned off.")
+            } else {
+                t!("Arka plan kaydı kapatılamadı.", "Couldn't turn off background recording.")
+            }.into());
+        } else if id == "oyunmodu" {
+            ui.set_bildirim(if sistem::oyun_modu_ac() {
+                t!("Windows Oyun Modu açıldı.", "Windows Game Mode turned on.")
+            } else {
+                t!("Oyun Modu açılamadı.", "Couldn't turn on Game Mode.")
+            }.into());
         } else if id == "hags" {
             let _ = Command::new("explorer").arg("ms-settings:display-advancedgraphics").spawn();
             ui.set_bildirim(t!("Windows Grafik Ayarları açıldı: Donanım hızlandırmalı GPU zamanlamasını açıp bilgisayarı yeniden başlat.", "Opened Windows Graphics Settings: turn on Hardware-accelerated GPU scheduling and restart your PC.").into());
@@ -5974,25 +6193,39 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    // 6 GB'lık klasör silmek dakikalar sürebilir: arka planda, satırda "Siliniyor…" (10.12 Yiğit: "yanıt vermiyor")
     bagla!(on_eski_sil, |ui, i| {
+        if ui.get_eski_siliniyor() >= 0 {
+            return;
+        }
         let (yol, aktif) = {
             let d = durum();
             let dd = d.borrow();
             let Some(e) = dd.eski_kurulumlar.get(i as usize) else { return };
             (e.yol.clone(), dd.paket.as_ref().map(|p| p.dir.clone()))
         };
-        match bakim::eski_kurulum_sil(&yol, aktif.as_deref()) {
-            Ok(b) => {
-                ui.set_eski_mesaj_hata(false);
-                ui.set_eski_mesaj(t!("Silindi: {} yer açıldı.", "Deleted: freed {}.", sistem::gb(b)).into());
-                eski_kurulum_yenile(&ui, false);
-                kontrol_baslat(&ui);
-            }
-            Err(e) => {
-                ui.set_eski_mesaj_hata(true);
-                ui.set_eski_mesaj(e.into());
-            }
-        }
+        ui.set_eski_siliniyor(i);
+        ui.set_eski_mesaj_hata(false);
+        ui.set_eski_mesaj(SharedString::new());
+        let z = ui.as_weak();
+        std::thread::spawn(move || {
+            let r = bakim::eski_kurulum_sil(&yol, aktif.as_deref());
+            ana(&z, move |ui| {
+                ui.set_eski_siliniyor(-1);
+                match r {
+                    Ok(b) => {
+                        ui.set_eski_mesaj_hata(false);
+                        ui.set_eski_mesaj(t!("Silindi: {} yer açıldı.", "Deleted: freed {}.", sistem::gb(b)).into());
+                        eski_kurulum_yenile(&ui, false);
+                        kontrol_baslat(&ui);
+                    }
+                    Err(e) => {
+                        ui.set_eski_mesaj_hata(true);
+                        ui.set_eski_mesaj(e.into());
+                    }
+                }
+            });
+        });
     });
     bagla!(on_kontrol_yenile, |ui| {
         kontrol_baslat(&ui);
@@ -6230,8 +6463,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut dd = d.borrow_mut();
         dd.ayar.port = if ozel { Port::Ozel } else { Port::Larp };
         dd.ayar.yaz();
-        paket_yaz(&ui, &dd);
-        modlar_yaz(&ui, &dd);
+        paket_hedefi_yenile(&ui, &mut dd);
         if ozel && dd.ayar.ozel_exe.is_none() {
             drop(dd);
             ui.invoke_ozel_exe_sec();
@@ -6245,8 +6477,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.ozel_exe = Some(exe);
         dd.ayar.port = Port::Ozel;
         dd.ayar.yaz();
-        paket_yaz(&ui, &dd);
-        modlar_yaz(&ui, &dd);
+        paket_hedefi_yenile(&ui, &mut dd);
         ui.set_bildirim(t!("{} seçildi. OYNA'ya basınca açılır.", "{} selected. It starts when you press PLAY.", ad).into());
     });
     bagla!(on_ozel_arg_yaz, |ui, s| {
@@ -6283,6 +6514,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 let o = onde(&ui);
                 if ui.get_odakta() != o {
                     ui.set_odakta(o);
+                    // Rampa'ya geri dönüldü: oyunda (F10) ya da elle değişen settings.ini Grafik'te görünsün (10.12)
+                    if o && ui.get_sayfa() == 2 && !ui.get_oyun_acik() {
+                        let d = durum();
+                        if let Ok(dd) = d.try_borrow() {
+                            grafik_yaz(&ui, &dd);
+                        };
+                    }
                 }
                 let canli = o && !ui.get_oyun_acik();
                 if canli != saat2.running() {

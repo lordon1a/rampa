@@ -458,6 +458,50 @@ struct Iz {
     pasif: bool,
 }
 
+/// VISE'in Rampa dışında (kendi Install-VISE.cmd'siyle ya da elle) bin'e koyduğu dosyalar. VISE'in kendi
+/// `xinput1_4.dll` yükleyicisi oyunun her açılışında VISE'i yükler; Rampa'nın izi olmadığı için eskiden kart "kurulu
+/// değil" görünüyor, Kaldır da hiçbir şey silmiyordu (10.12 Discord Egee: "kaldırıyorum, oyunu açınca kendisi
+/// yükleniyor"). Kapalı (`.kapali`) kopyalar da sayılır.
+pub fn vise_elle_dosyalari(bin: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    let ekle = |v: &mut Vec<PathBuf>, p: PathBuf| {
+        for y in [p.clone(), pasif_yol(&p)] {
+            if y.is_file() {
+                v.push(y);
+            }
+        }
+    };
+    ekle(&mut v, bin.join("vise_core.dll"));
+    let xi = bin.join("xinput1_4.dll");
+    for y in [xi.clone(), pasif_yol(&xi)] {
+        if y.is_file() && vise_yukleyicisi_mi(&y) {
+            v.push(y);
+        }
+    }
+    if let Ok(rd) = fs::read_dir(bin.join("plugins")) {
+        for e in rd.flatten() {
+            let ad = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if ad.starts_with("vise-") && (ad.ends_with(".asi") || ad.ends_with(".asi.kapali")) {
+                v.push(e.path());
+            }
+        }
+    }
+    v
+}
+
+/// `xinput1_4.dll` VISE'in kendi yükleyicisi mi: Rampa'nınki değil ve içinde vise_core.dll adı geçiyor (ASCII ya da
+/// UTF-16). Başka bir modun yükleyicisine dokunulmaz.
+fn vise_yukleyicisi_mi(yol: &Path) -> bool {
+    if crate::baslat::bizim_xinput_mi(yol) {
+        return false;
+    }
+    let Ok(b) = fs::read(yol) else { return false };
+    let ascii: &[u8] = b"vise_core";
+    let genis: Vec<u8> = ascii.iter().flat_map(|c| [*c, 0]).collect();
+    let kucuk: Vec<u8> = b.iter().map(|c| c.to_ascii_lowercase()).collect();
+    kucuk.windows(ascii.len()).any(|w| w == ascii) || kucuk.windows(genis.len()).any(|w| w == genis.as_slice())
+}
+
 fn iz_yolu(t: &ModTanim, h: &ModHedef) -> PathBuf {
     hedef_kok(t, h).join(format!(".rampa-mod-{}.json", t.id))
 }
@@ -915,6 +959,19 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
             };
         }
     }
+    if t.id == "vise" {
+        let elle = vise_elle_dosyalari(&h.bin_dir);
+        if !elle.is_empty() {
+            return ModDurum {
+                kurulu: true,
+                pasif: !elle.iter().any(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("dll") || x.eq_ignore_ascii_case("asi"))),
+                surum: elle_surum(),
+                cakisma: String::new(),
+                ayar_dosyasi: ayar_dosyasi(t, h),
+                paketin: false,
+            };
+        }
+    }
     let mut cakisma = String::new();
     if let Some(e) = mfg_engeli(t, h) {
         cakisma = e;
@@ -1004,6 +1061,24 @@ fn delusionfix_pasif_dir(bin: &Path) -> PathBuf {
 /// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`, DelusionFix'te `larp.exe` yedek/pasif takası).
 pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     let iz_p = iz_yolu(t, h);
+    if t.id == "vise" && !iz_p.is_file() {
+        // elle kurulmuş VISE: çekirdeği, kendi yükleyicisi ve menü eklentileri birlikte .kapali olur / geri açılır
+        for y in vise_elle_dosyalari(&h.bin_dir) {
+            let kapali_mi = y.extension().is_some_and(|x| x.eq_ignore_ascii_case("kapali"));
+            let hedef = if acik && kapali_mi {
+                y.with_extension("")
+            } else if !acik && !kapali_mi {
+                pasif_yol(&y)
+            } else {
+                continue;
+            };
+            if hedef.exists() {
+                continue;
+            }
+            fs::rename(&y, &hedef).map_err(|e| t!("Değiştirilemedi (oyun açık olabilir): {e}", "Could not change it (game may be running): {e}"))?;
+        }
+        return Ok(());
+    }
     if t.id == crate::spotify::ID {
         // yalnız eklenti DLL'i: yardımcı exe'leri o başlatır; kurucunun dosyalarına ve oyun kaynaklarına dokunulmaz
         let kok = crate::spotify::larp_koku(&h.bin_dir).ok_or_else(|| t!("larp klasörü bulunamadı.", "larp folder not found."))?;
@@ -1252,6 +1327,11 @@ fn eksikleri_kopyala(kaynak: &Path, hedef: &Path) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// Rampa dışında kurulmuş modun sürüm yazısı (sürümü bilinmez; kendiliğinden güncellenmez).
+fn elle_surum() -> String {
+    t!("elle kurulmuş", "installed manually")
+}
+
 /// Bir mod arka planda kendiliğinden güncellenebilir mi:
 /// kurulu + aktif (pasif değil) + çakışmasız + gerçekten daha yeni sürüm var + `delusionfix` değil
 /// (`delusionfix` larp.exe değiştirip shader yeniden derlettiği için kullanıcı isteğiyle güncellenir).
@@ -1260,7 +1340,7 @@ pub fn oto_guncellenir_mi(t: &ModTanim, d: &ModDurum, son_tag: &str) -> bool {
         return false;
     }
     // Spotify Radio'nun güncellemesi kurucuda kullanıcının tıklamasını ister: kendiliğinden açılmaz
-    if t.id == "delusionfix" || t.id == crate::spotify::ID {
+    if t.id == "delusionfix" || t.id == crate::spotify::ID || d.surum == elle_surum() {
         return false;
     }
     crate::indir::yeni_mi(son_tag, &d.surum)
@@ -2367,10 +2447,20 @@ fn spotify_durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     ModDurum { cakisma, ..ModDurum::default() }
 }
 
+/// Kurucunun yazacağı iki klasör (larp kökü, oyun klasörü) Windows'ça engelli mi: kurucu açılmadan söylenir.
+fn spotify_yazma_denetle(kok: &Path, h: &ModHedef) -> Result<(), String> {
+    crate::spotify::yazilabilir(kok)?;
+    if let Some(o) = h.oyun_dir.as_ref().filter(|o| o.is_dir()) {
+        crate::spotify::yazilabilir(o)?;
+    }
+    Ok(())
+}
+
 fn spotify_kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
     let kok = crate::spotify::larp_koku(&h.bin_dir).ok_or_else(|| t!("larp klasörü bulunamadı.", "larp folder not found."))?;
     let (kurucu, beklenen) = crate::spotify::hazirla(arsiv_yol, surum)?;
     // güncellemede kurucu eski DLL'in özetini doğrular: kapalıysa önce aç
+    spotify_yazma_denetle(&kok, h)?;
     crate::spotify::dll_ac(&crate::spotify::mods_dir(&kok))?;
     crate::spotify::kurucuyu_ac(&kurucu, &kok)?;
     let mods = crate::spotify::mods_dir(&kok);
@@ -2387,8 +2477,8 @@ fn spotify_kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Res
         ))
     } else {
         Err(t!(
-            "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Hata verirse kurucunun yazdığı nedeni Discord'a at.",
-            "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord."
+            "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Kurucu \"EPERM: operation not permitted\" yazdıysa Windows oyun klasörüne yazmayı engelliyor: oyunu Masaüstü/Belgeler/OneDrive dışına (ör. C:\\Games) taşı ya da Windows Güvenliği > Fidye yazılımı koruması'ndan SpotifyRadioSetup'a izin ver. Başka bir hata verirse kurucunun yazdığını Discord'a at.",
+            "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If the setup says \"EPERM: operation not permitted\", Windows is blocking writes to the game folder: move the game out of Desktop/Documents/OneDrive (e.g. C:\\Games) or allow SpotifyRadioSetup under Windows Security > Ransomware protection. For any other error, post the setup's message on Discord."
         ))
     }
 }
@@ -2407,6 +2497,7 @@ fn spotify_kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
             "Spotify Radio wasn't installed by Rampa. Open its own SpotifyRadioSetup-experimental.exe and press Uninstall."
         )
     })?;
+    spotify_yazma_denetle(&kok, h)?;
     crate::spotify::dll_ac(&mods)?;
     crate::spotify::kurucuyu_ac(&kurucu, &kok)?;
     if crate::spotify::kurulu_dll(&mods).is_some() {
@@ -2533,6 +2624,13 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
         return Ok(());
     }
     eski_dosyalari_sil(t, h, false)?;
+    if t.id == "vise" {
+        // Rampa'nın izinde olmayan VISE dosyaları (elle kurulum, VISE'in kendi xinput1_4.dll yükleyicisi): kalırsa oyun
+        // VISE'i her açılışta yüklemeye devam eder
+        for y in vise_elle_dosyalari(&h.bin_dir) {
+            fs::remove_file(&y).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (the game may be running): {e}"))?;
+        }
+    }
     // Kaldırılınca boş kalan mods klasörüne dokunmayız; yalnız modun log dosyaları temizlenir
     if t.id == "protagonist_swap" {
         let _ = fs::remove_file(h.mods_dir.join("protagonist-swap.log"));
@@ -2554,6 +2652,39 @@ mod test {
             w.write_all(veri).unwrap();
         }
         w.finish().unwrap();
+    }
+
+    #[test]
+    fn elle_kurulan_vise_taninir_kapanir_ve_kaldirilir() {
+        let d = std::env::temp_dir().join(format!("rampa-vise-elle-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "Gimzzy".into(), rampa_yukleyici: true };
+        fs::create_dir_all(h.bin_dir.join("plugins")).unwrap();
+        // Install-VISE.cmd düzeni: kendi xinput1_4.dll yükleyicisi (UTF-16 "vise_core.dll"), çekirdek, menü
+        let genis: Vec<u8> = "MZ..vise_core.dll".encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+        fs::write(h.bin_dir.join("xinput1_4.dll"), &genis).unwrap();
+        fs::write(h.bin_dir.join("vise_core.dll"), b"MZ_CORE").unwrap();
+        fs::write(h.bin_dir.join("vise.ini"), b"enabled=1").unwrap();
+        fs::write(h.bin_dir.join("plugins").join("vise-menu.asi"), b"MZ_MENU").unwrap();
+        fs::write(h.bin_dir.join("plugins").join("baska.asi"), b"MZ_BASKA").unwrap();
+        let t = bul("vise").unwrap();
+        let md = durum(t, &h);
+        assert!(md.kurulu && !md.pasif && md.surum == elle_surum(), "elle VISE kurulu görünür");
+        assert!(!oto_guncellenir_mi(t, &md, "v9.9.9"), "elle kurulum kendiliğinden güncellenmez");
+        ac_kapa(t, &h, false).unwrap();
+        assert!(h.bin_dir.join("xinput1_4.dll.kapali").is_file() && h.bin_dir.join("vise_core.dll.kapali").is_file());
+        assert!(durum(t, &h).pasif);
+        ac_kapa(t, &h, true).unwrap();
+        assert!(h.bin_dir.join("xinput1_4.dll").is_file() && !durum(t, &h).pasif);
+        kaldir(t, &h).unwrap();
+        assert!(!h.bin_dir.join("xinput1_4.dll").exists() && !h.bin_dir.join("vise_core.dll").exists());
+        assert!(!h.bin_dir.join("plugins").join("vise-menu.asi").exists());
+        assert!(h.bin_dir.join("plugins").join("baska.asi").is_file(), "VISE'in olmayan eklentiye dokunulmaz");
+        assert!(!durum(t, &h).kurulu);
+        // başka bir modun yükleyicisi (vise_core geçmiyor) VISE sayılmaz
+        fs::write(h.bin_dir.join("xinput1_4.dll"), b"MZ_KEROSENE_LOADER").unwrap();
+        assert!(vise_elle_dosyalari(&h.bin_dir).is_empty());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
