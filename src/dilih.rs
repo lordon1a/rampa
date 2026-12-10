@@ -276,6 +276,11 @@ pub struct Ilerleme {
 
 /// `progress 81641/83799 pipelines 34` (Prepare.Progress ile aynı kural: tam 4 parça).
 pub fn ilerleme_ayristir(satir: &str) -> Option<Ilerleme> {
+    // VODKA prepare-shaders: `PROGRESS 812/4096` (yalnız shader çevirisi sayılır)
+    if let Some(k) = satir.trim().strip_prefix("PROGRESS ") {
+        let (y, t) = k.trim().split_once('/')?;
+        return Some(Ilerleme { yapilan: y.parse().ok()?, toplam: t.parse().ok()?, asama: "shaders".into(), kalan_sn: 0 });
+    }
     let p: Vec<&str> = satir.trim().split(' ').collect();
     if p.len() != 4 || p[0] != "progress" {
         return None;
@@ -398,14 +403,23 @@ pub fn on_derleme_baslat(
     let s = crate::baslat::secenekler(&p.dir);
     // oyunla aynı ekran kartı ve aynı LARP_* ortamı: pipeline önbelleği karta, sürücüye ve ayarlara bağlı
     crate::secenek::kart_uygula(a, &p.larp_exe());
-    let ortam = crate::baslat::larp_ortam(p, a, &s);
+    // VODKA: kendi başlatıcısının "Prepare Shaders"ı gibi (`prepare-shaders <oyun> --pipelines`, yalnız temel ortam)
+    let (ortam, args) = if p.vodka() {
+        let anahtar = ["LARP_LOG", "NO_COLOR", "LARP_GAME_DIR", "LARP_CACHE_DIR", "LARP_SHADER_REPLACE"];
+        let o: Vec<(String, String)> =
+            crate::vodka::ortam(&p.dir, Vec::new()).into_iter().filter(|(k, _)| anahtar.contains(&k.as_str())).collect();
+        let g = oyun.parent().map(|d| d.display().to_string()).unwrap_or_default();
+        (o, vec!["prepare-shaders".to_string(), g, "--pipelines".into()])
+    } else {
+        (crate::baslat::larp_ortam(p, a, &s), on_derleme_args(&oyun, tam_kontrol(&p.ayar_dosyasi())))
+    };
     let logs = p.log_dir();
     for d in [p.cache_dir(), p.data_dir(), logs.clone()] {
         let _ = fs::create_dir_all(d);
     }
     let log = fs::File::create(logs.join("precompile.log")).ok().map(|f| Arc::new(Mutex::new(f)));
     let mut c = Command::new(p.larp_exe());
-    c.args(on_derleme_args(&oyun, tam_kontrol(&p.ayar_dosyasi())))
+    c.args(args)
         .current_dir(&p.dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -651,5 +665,16 @@ mod test {
         assert_eq!(changelog_surum("# yok\n## Unreleased\n"), None);
         assert_eq!(larp_version("larp-dilih v1.2.4.2").as_deref(), Some("1.2.4"));
         assert_eq!(larp_version("larp-dilih").as_deref(), None);
+    }
+}
+
+#[cfg(test)]
+mod vodka_ilerleme_test {
+    #[test]
+    fn vodka_progress_satiri() {
+        let i = super::ilerleme_ayristir("PROGRESS 812/4096").unwrap();
+        assert_eq!((i.yapilan, i.toplam, i.asama.as_str()), (812, 4096, "shaders"));
+        assert!(super::ilerleme_ayristir("prepared     0/0 shaders").is_none());
+        assert!(super::ilerleme_ayristir("progress 81641/83799 pipelines 34").is_some());
     }
 }

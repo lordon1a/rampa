@@ -187,6 +187,14 @@ pub fn baslatici_ayarini_onar(dir: &Path) -> bool {
     serde_json::to_vec_pretty(&cfg).is_ok_and(|m| fs::write(&yol, m).is_ok())
 }
 
+/// İlk Oyna'dan önce shader hazırlığı gerekir mi: önbellekte çevrilmiş shader yoksa (yeni kurulum ya da silinmiş
+/// önbellek; `prepare-shaders` buraya yazar). Doluysa VODKA eski pipeline'ları menüde kendisi kuyruğa alır
+/// (`earlier runs are queued`), beklenmez.
+pub fn hazirlik_gerekli(dir: &Path) -> bool {
+    let bos = |p: PathBuf| !fs::read_dir(&p).is_ok_and(|mut d| d.any(|e| e.is_ok()));
+    bos(cache_dir(dir).join("shaders"))
+}
+
 /// Shader önbelleği (LARP_CACHE_DIR).
 pub fn cache_dir(dir: &Path) -> PathBuf {
     yol_al(&ayar(dir), "cacheDir").unwrap_or_else(|| baslatici_kok(dir).join("cache"))

@@ -1006,3 +1006,8 @@ Sırada:
 ## 10.12 23:45 — v0.6.61
 - VODKA v0.5.2 Rampa'da görünmüyordu: GitHub API IP sınırında (403), surumler() eski önbelleği döndürüyordu. Artık hata + eski önbellekte atom akışındaki yeni etiketler SHA256SUMS.txt ile (API'siz, özetli) başa eklenir. Gerçek ağ testi: atom_vodka → v0.5.2 sha256:659a12… (indir::atom_test, ignored).
 - 0.5.2 başlatıcı denkliği: launch.vsync → LARP_VSYNC=1, launch.weatherFix → LARP_WEATHER_FIX=1, rt "off" → hardware, XeSS FG 3x/4x Intel olmayan kartta 2x. Runtimes/get-runtimes değişmedi.
+
+## 11.12 00:15 — v0.6.62
+- eziogg 0.5.2'de kapanmıştı: Menyoo 3.7.0 oto-güncellemesi kapalı Menyoo'yu açıp eziogg'u kapattı. modlar::kur artık kapalı modu güncelleyip kapalı bırakır, yuvadaki açık modu açık tutar (test pasif_guncelleme_test). Yiğit'in 0.5.2 klasöründe eziogg geri açıldı (gercek_eziogg_ac), Menyoo kapalı.
+- VODKA ilk Oyna: önbellekte shaders/ boşsa `vodka.exe prepare-shaders <oyun> --pipelines` (VODKA başlatıcısının Prepare Shaders'ı) dilih hazırlık penceresiyle; doluysa beklemeden açılır. Gerçek deneme: PROGRESS satırları geliyor, ~1 dk sonra ilk ilerleme, 25985 shader (boş önbellekte uzun sürer).
+- Canlı sayaç kodu (nabiz) içeride ama .nabiz yok: kapalı, ayar satırı gizli. Bekleyen: Yiğit SQL'i çalıştırıp .nabiz'e url+anon anahtar yazacak.

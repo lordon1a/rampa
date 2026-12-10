@@ -2358,6 +2358,27 @@ fn dlss5_gecici_kopya(kurucu: &Path) -> std::io::Result<PathBuf> {
 }
 
 pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    let d = durum(t, h);
+    if !(d.kurulu && d.pasif) {
+        return kur_ic(t, arsiv_yol, h, surum);
+    }
+    // Kapalı modun güncellemesi onu açıp yuvadaki açık modu kapatıyordu (10.12: Menyoo 3.7.0 kendiliğinden güncellenince
+    // VODKA'da açık eziogg kapandı). Kapalı mod güncellenir ve kapalı kalır; yuvadaki açık mod açık kalır.
+    let rakip = yuva_rakibi(t, h);
+    if let Some(r) = rakip {
+        ac_kapa(r, h, false)?;
+    }
+    let sonuc = ac_kapa(t, h, true).and_then(|_| kur_ic(t, arsiv_yol, h, surum)).and_then(|_| ac_kapa(t, h, false));
+    if let Some(r) = rakip {
+        let geri = ac_kapa(r, h, true);
+        if sonuc.is_ok() {
+            geri?;
+        }
+    }
+    sonuc
+}
+
+fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
     yuvayi_bosalt(t, h)?;
     if t.id == "eziogg_xemfg" {
         // Gimzzy'de Türkçe yama bin\winmm.dll'dir; eziogg'un MFG Unlocker'ı da bu adı ister. Yama önce bin\mods'a
@@ -3204,7 +3225,7 @@ mod test {
     use super::*;
     use std::io::Write;
 
-    fn sahte_zip(yol: &Path, girdiler: &[(&str, &[u8])]) {
+    pub(super) fn sahte_zip(yol: &Path, girdiler: &[(&str, &[u8])]) {
         let f = fs::File::create(yol).unwrap();
         let mut w = zip::ZipWriter::new(f);
         let opt = zip::write::SimpleFileOptions::default();
@@ -4409,5 +4430,47 @@ mod tasima_test {
         assert_eq!(iz_ayar_tamamla("eziogg_xemfg", &e, &y), 0);
         assert!(fs::read_to_string(y.join("OptiScaler.ini")).unwrap().contains("X=1"));
         let _ = fs::remove_dir_all(&kok);
+    }
+}
+
+#[cfg(test)]
+mod pasif_guncelleme_test {
+    use super::*;
+    /// 10.12 VODKA 0.5.2: eziogg açık, Menyoo kapalıyken Menyoo kendiliğinden güncellendi; Menyoo açıldı, eziogg kapandı.
+    #[test]
+    fn kapali_mod_guncellenince_kapali_kalir_acik_mod_acik_kalir() {
+        let (d, h) = test_bin("pasif-gunc");
+        let (me, ez) = (bul("menyoo").unwrap(), bul("eziogg_xemfg").unwrap());
+        fs::write(d.join("dxgi.dll"), b"MZ menyoo dx12 overlay v1").unwrap();
+        iz_yaz_test(me, &h, &["dxgi.dll"], false);
+        ac_kapa(me, &h, false).unwrap();
+        fs::write(d.join("dxgi.dll"), b"MZ OptiScaler 0.9.5 proxy dll").unwrap();
+        fs::write(d.join("winmm.dll"), b"MZ mfg").unwrap();
+        iz_yaz_test(ez, &h, &["dxgi.dll", "winmm.dll"], false);
+        assert!(durum(me, &h).pasif && !durum(ez, &h).pasif);
+        let zp = d.join("menyoo.zip");
+        super::test::sahte_zip(&zp, &[("dxgi.dll", b"MZ menyoo dx12 overlay v2")]);
+        kur(me, &zp, &h, "v3.7.0").unwrap();
+        assert!(durum(me, &h).kurulu && durum(me, &h).pasif, "Menyoo güncellendi ama kapalı kaldı");
+        assert_eq!(durum(me, &h).surum, "v3.7.0");
+        assert!(durum(ez, &h).kurulu && !durum(ez, &h).pasif, "eziogg açık kaldı");
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll");
+        assert_eq!(fs::read(pasif_yol_mod(&d.join("dxgi.dll"), "menyoo")).unwrap(), b"MZ menyoo dx12 overlay v2");
+        let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod gercek_eziogg {
+    /// Gerçek klasörde eziogg'u açar (Menyoo kendiliğinden kapanır): RAMPA_TEST_BIN=<VODKA klasörü>
+    #[test]
+    #[ignore]
+    fn gercek_eziogg_ac() {
+        let d = std::path::PathBuf::from(std::env::var("RAMPA_TEST_BIN").unwrap());
+        let h = super::ModHedef { bin_dir: d.clone(), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "VODKA".into(), rampa_yukleyici: true };
+        let ez = super::bul("eziogg_xemfg").unwrap();
+        super::ac_kapa(ez, &h, true).unwrap();
+        let me = super::bul("menyoo").unwrap();
+        println!("eziogg pasif={} menyoo pasif={}", super::durum(ez, &h).pasif, super::durum(me, &h).pasif);
     }
 }

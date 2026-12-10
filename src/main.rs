@@ -960,7 +960,8 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             ),
         );
         modlar_yaz(ui, &dd);
-        let rakip = modlar::yuva_rakibi(t, &h).map(|r| r.ad);
+        // kapalı mod güncellenirken yuvadaki açık mod kapanmaz (modlar::kur)
+        let rakip = if modlar::durum(t, &h).pasif { None } else { modlar::yuva_rakibi(t, &h).map(|r| r.ad) };
         (h, dd.mod_son.get(&id).cloned(), rakip)
     };
 
@@ -1135,7 +1136,9 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             let mut sl_ekle = false;
             match sonuc {
                 Ok(()) => {
-                    let msg = if t.id == modlar::SKATE_ID {
+                    let msg = if modlar::durum(t, &hedef).pasif {
+                        t!("{} {} sürümüne güncellendi; kapalıydı, kapalı kaldı.", "{} updated to {}; it was off and stays off.", t.ad, s.tag_name)
+                    } else if t.id == modlar::SKATE_ID {
                         t!(
                             "vise-skate kurulum sihirbazı açıldı ({}): Skate 3 ISO'nu seç, İndirilecekleri al, Install'a bas. İlk sefer 15-25 dk sürer; bitince kart kurulu görünür.",
                             "vise-skate setup wizard opened ({}): pick your Skate 3 ISO, get the downloads, press Install. The first run takes 15-25 min; the card shows installed when done.",
@@ -3323,7 +3326,9 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         // larp-dilih: kendi Play'i gibi önce shader ön derlemesi (oyun kapalıyken, her çekirdekte); oyun o bitince açılır.
         // Atlanmaz (Yiğit): settings.ini prepare_shaders = off olsa da çalışır; tek çıkış oyuncunun iptali.
-        if p.dilih() && dilih::on_derleme_var(&p.larp_exe()) {
+        // VODKA: önbellek boşsa (ilk kurulum) önce shader'lar hazırlanır; doluysa oyun bekletmeden açılır (10.12 Yiğit:
+        // "pipeline derlemeden direkt oyuna giriyor"; VODKA'nın kendi başlatıcısında bu ayrı bir düğme)
+        if (p.dilih() && dilih::on_derleme_var(&p.larp_exe())) || (p.vodka() && vodka::hazirlik_gerekli(&p.dir) && p.oyun_var()) {
             drop(dd);
             dilih_hazirla(ui);
             return;

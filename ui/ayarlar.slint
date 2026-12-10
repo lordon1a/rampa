@@ -118,6 +118,7 @@ export component AyarlarSayfa inherits Rectangle {
             { ad: @tr("Anonim kullanıcı sayımı"), ac: @tr("Yalnız \"Rampa açık\" sinyali; kimlik, IP ya da bilgisayar bilgisi gitmez."), acik: sayim && sayim-var },
         ]: AyarSatir {
             x: 20px; y: 52px + i * 53px; height: 53px; width: parent.width - 40px; sag: 50px;
+            visible: i != 4 || sayim-var;   // sayaç bu derlemede yoksa satır hiç görünmez
             ad: s.ad; aciklama: s.ac;
             Anahtar { acik: s.acik; etkin: i != 4 || sayim-var;
                 degisti(a) => {
