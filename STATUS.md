@@ -929,8 +929,9 @@ Sırada:
 - 09.12 20:52 v0.6.43 YAYINDA (Latest). Port şeridi Gün batımı'nda OYNA satırı genişliğinde, Sade'de yan menüde Oyna'nın üstünde. Tuzak: sürüm notunda düz çift tırnak PS 5.1'de gh argümanını bölüyor ("no matches found") → notlarda “ ” kullan.
 - 09.12 21:05 v0.6.44 yayında: kendi güncelleme kontrolü API sınırında (IP başına 60/saat, CGNAT) eski önbelleğe düşüp güncellemeyi göstermiyordu → github.com/<repo>/releases/latest yönlendirmesinden etiket + imzalı indirme (indir_imza_dogrulanacak). Canlı test: bulur, indirir, imza tutar.
 
-## 10.12 — v0.6.51 hazırlığı (yayınlanmadı)
+## 10.12 — v0.6.51 YAYINDA
 - Tuşlar: TrueKeys kuruluysa sağ kart TrueKeys tuşlarını gösterir (src/truekeys.rs): Yürürken / Araçta / Uçak & helikopter, 40 satır; satıra tıkla, tuşa ya da fare düğmesine bas. Yalnız satırın tuşu değişir, yorum/eylem korunur, ilk yazımda truekeys.ini.rampa-yedek. [native] satırları oyun açıkken kilitli. Uçak sekmesinde "nasıl yükselirim" açıklaması.
 - Kanıt: 192 test geçti; gerçek truekeys.ini ile 40 satırın hepsi okunup değiştirilebildi (yazmadan). Ekran: iki tema, TR/EN, üç sekme.
 - Kanıtlanmadı: tuşa basıp yazdırma akışı elle denenmedi (gerçek dosyaya yazılmadı).
 - Kayıtlar: Gün batımında Port değiştir yanında hap, Sade yan menüde kart, paket kartında pembe düğme. Port hapı Oyna darken sürümü kesmiyor.
+- Yayın: 193 test, release imzalı; canlı güncelleme testi: v0.6.50 kopyası 15 sn içinde v0.6.51 oldu (hash eşleşti). Not: istemciler güncellemeyi 15 dk önbellek yüzünden en geç 15 dk içinde görür.
