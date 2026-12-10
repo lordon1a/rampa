@@ -29,6 +29,8 @@ fn tuslar_dll_hazirla() {
     let hedef_dir = tuslar.join("target");
     let dll = hedef_dir.join("release").join("rampa_tuslar.dll");
 
+    // .cargo/config.toml (gömülü C çalışma kütüphanesi) değişirse DLL de yeniden derlenir
+    println!("cargo:rerun-if-changed={}", kok.join(".cargo").join("config.toml").display());
     for iz in ["Cargo.toml", "build.rs", "xinput1_4.def", "src"] {
         println!("cargo:rerun-if-changed={}", tuslar.join(iz).display());
     }
@@ -58,6 +60,7 @@ fn tuslar_dll_hazirla() {
             tuslar.join("Cargo.toml"),
             tuslar.join("build.rs"),
             tuslar.join("xinput1_4.def"),
+            kok.join(".cargo").join("config.toml"),
         ];
         if let Ok(rd) = std::fs::read_dir(tuslar.join("src")) {
             for e in rd.flatten() {

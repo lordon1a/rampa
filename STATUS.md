@@ -1017,3 +1017,6 @@ Sırada:
 - Bekleyen: Yiğit Discord webhook'unu depo sırrı yapacak (gh secret set BEKCI_WEBHOOK -R lordon1a/rampa); yoksa rapor yalnız Actions çıktısında. İlk Actions çalıştırması henüz görülmedi.
 - Açılış doktoru: modlar::doktor her açılışta (oyun kapalıyken): paylasim_onar + "açık" kayıtlı ama tüm DLL'leri kapalı kopyada olan modun kaydını kapalı yapar; dosya taşımaz. doktor.log + bildirim. Test doktor_test.
 - 11.12 01:00 kanıt: 0.6.62→0.6.63 canlı güncelleme hash 60720f86 ile doğrulandı. Bekçinin ilk Actions turu başarılı (run 48656629853): 40 depo/kol taban alındı, durum önbelleğe kaydedildi; tek hata WorldSmith 404 (yazar depoyu sildi, beklenen). Webhook sırrı henüz yok.
+
+## 11.12 01:15 — v0.6.64: VCRUNTIME140
+- Discord: VC++ Redistributable olmayan bilgisayarda "VCRUNTIME140.dll bulunamadı", Rampa hiç açılmıyor. Sebep: Rust MSVC varsayılanı dinamik CRT. .cargo/config.toml → +crt-static (rampa.exe ve tuslar DLL'i). dumpbin -dependents: yeni exe ve DLL'de VCRUNTIME/api-ms-win-crt yok (0.6.63'te vardı). Gizli açılış ve 201 test tamam.

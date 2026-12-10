@@ -1,0 +1,4 @@
+# Visual C++ çalışma kütüphanesi exe'nin içine gömülür (11.12 Discord: VC++ Redistributable kurulu olmayan
+# bilgisayarda "VCRUNTIME140.dll bulunamadı" ile Rampa hiç açılmıyordu). tuslar/ (rampa_tuslar.dll) da bu dosyayı görür.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
