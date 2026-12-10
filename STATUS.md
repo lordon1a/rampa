@@ -1037,7 +1037,7 @@ Sırada:
 - Oyunda fps ölçülmedi (kendi oyununda shader çevirisi yarım: 10.880/25.985, kalanını ilk Oyna'da Rampa yapar).
 
 ## Park (11.12) — Sirius Çeviri yaması
-- Yiğit istiyor, sonra yapılacak. src/sirius.rs yazıldı (commit'siz, `mod sirius;` main.rs'de; kullanılmıyor). README: C:\CLLL\.calisma\sirius-repo\README.md.
+- Yiğit istiyor, sonra yapılacak. sirius.rs hazır: C:\CLLL\.calisma\sirius-repo\sirius.rs (repo dışında; geri alınca main.rs`e `mod sirius;`). README: C:\CLLL\.calisma\sirius-repo\README.md.
 - Kalan: baslat::vodka bağlama (larp-vodka.exe + nvprofile o exe'yle), süreç adı listeleri, Türkçe sayfası kartı, repo + sürüm, oyunda test.
 - Engel: otomatik onay katmanı public repo ve DLL entegrasyonunu reddetti; Yiğit izin verince devam.
 
