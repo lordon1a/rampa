@@ -939,6 +939,95 @@ fn pasif_yol(yol: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
+/// Bir modun kendi adını taşıyan kapalı kopyası (`dxgi.dll.menyoo.kapali`). Aynı dosyayı paylaşan iki mod (Menyoo,
+/// OptiScaler, eziogg ve DLSS 5 hep `bin\dxgi.dll`) eskiden aynı `dxgi.dll.kapali`'yı kullanıyordu: biri kapanırken
+/// ötekinin kapalı kopyasını silip üstüne yazıyordu (10.12 Yiğit, VODKA: Menyoo açık görünüyor, oyunda OptiScaler yükleniyor).
+fn pasif_yol_mod(yol: &Path, id: &str) -> PathBuf {
+    let mut s = yol.as_os_str().to_os_string();
+    s.push(format!(".{id}.kapali"));
+    PathBuf::from(s)
+}
+
+/// Kökteki yüklenebilir dosyayı başka bir Rampa modunun izi de listeliyor mu (paylaşılan yuva: dxgi, winmm, libxess…).
+fn paylasilan(t: &ModTanim, h: &ModHedef, rel: &str) -> bool {
+    let kok = hedef_kok(t, h);
+    KATALOG.iter().filter(|o| o.id != t.id && hedef_kok(o, h) == kok).any(|o| {
+        fs::read_to_string(iz_yolu(o, h))
+            .ok()
+            .and_then(|m| serde_json::from_str::<Iz>(&m).ok())
+            .is_some_and(|iz| iz.dosyalar.iter().any(|d| d.eq_ignore_ascii_case(rel)))
+    })
+}
+
+/// dxgi.dll içeriği bu karta ait olabilir mi: Menyoo'nunki Menyoo, OptiScaler ailesininki (OptiScaler, eziogg, DLSS 5)
+/// OptiScaler. Başka dosyalar ve tanınmayan içerik için true (karar verilemez, eski davranış).
+fn dxgi_bu_kartin_mi(id: &str, rel: &str, yol: &Path) -> bool {
+    if !rel.eq_ignore_ascii_case("dxgi.dll") || !yol.is_file() {
+        return true;
+    }
+    // yalnız içerik kesin tanınınca karar verilir: OptiScaler ya da Menyoo değilse (bilinmeyen) engel olmaz
+    let opti = optiscaler_dll_mi(yol);
+    let menyoo = !opti && fs::read(yol).is_ok_and(|b| b.windows(6).any(|w| w.eq_ignore_ascii_case(b"menyoo")));
+    match id {
+        "menyoo" => !opti,
+        "optiscaler" | "eziogg_xemfg" | "dlss5" => !menyoo,
+        _ => true,
+    }
+}
+
+/// Modun bu dosyasının kapalı kopyası: önce kendi adlısı, sonra (eski kurulumlar) ortak `.kapali` — o da içerik bu
+/// karta uyuyorsa.
+fn kapali_kopya(t: &ModTanim, rel: &str, aktif: &Path) -> Option<PathBuf> {
+    let kendi = pasif_yol_mod(aktif, t.id);
+    if kendi.is_file() {
+        return Some(kendi);
+    }
+    let ortak = pasif_yol(aktif);
+    (ortak.is_file() && dxgi_bu_kartin_mi(t.id, rel, &ortak)).then_some(ortak)
+}
+
+/// Paylaşılan kök dosyalardan biri kayıp ya da yerinde başka modun dosyası varsa true: kart "kurulu değil" görünür,
+/// tek tıkla yeniden kurulur. Yalnız paylaşılan yuvalara bakılır (isteğe bağlı dosyaları yanlışlıkla bozuk saymasın).
+fn paylasim_bozuk(t: &ModTanim, h: &ModHedef, iz: &Iz) -> bool {
+    let kok = hedef_kok(t, h);
+    iz.dosyalar.iter().filter(|r| !r.contains('/') && !r.contains('\\') && yuklenebilir_mi(r)).filter(|r| paylasilan(t, h, r)).any(|rel| {
+        let aktif = kok.join(rel);
+        if iz.pasif {
+            kapali_kopya(t, rel, &aktif).is_none()
+        } else {
+            !aktif.is_file() || !dxgi_bu_kartin_mi(t.id, rel, &aktif)
+        }
+    })
+}
+
+/// Eski hatanın bıraktığı durumu düzeltir: `bin\dxgi.dll` kapalı görünen bir kartın dosyasıysa (açık kart başka içerik
+/// bekliyor) kendi adlı kapalı kopyasına taşınır; yuva boşalır, açık kart "yeniden kur" der. Döner: düzeltildi mi.
+pub fn paylasim_onar(h: &ModHedef) -> bool {
+    let yol = h.bin_dir.join("dxgi.dll");
+    if !yol.is_file() {
+        return false;
+    }
+    let izler: Vec<(&'static ModTanim, Iz)> = KATALOG
+        .iter()
+        .filter(|t| dxgi_karti(t.id))
+        .filter_map(|t| {
+            let iz = fs::read_to_string(iz_yolu(t, h)).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok())?;
+            iz.dosyalar.iter().any(|d| d.eq_ignore_ascii_case("dxgi.dll")).then_some((t, iz))
+        })
+        .collect();
+    // dosya açık bir karta uyuyorsa sorun yok
+    if izler.iter().any(|(t, iz)| !iz.pasif && dxgi_bu_kartin_mi(t.id, "dxgi.dll", &yol)) {
+        return false;
+    }
+    // uyan, kapalı ve kapalı kopyası olmayan kart: dosya onundur
+    let Some((sahip, _)) = izler.iter().find(|(t, iz)| {
+        iz.pasif && dxgi_bu_kartin_mi(t.id, "dxgi.dll", &yol) && kapali_kopya(t, "dxgi.dll", &yol).is_none()
+    }) else {
+        return false;
+    };
+    fs::rename(&yol, pasif_yol_mod(&yol, sahip.id)).is_ok()
+}
+
 fn yuklenebilir_mi(rel: &str) -> bool {
     let lc = rel.to_ascii_lowercase();
     lc.ends_with(".dll") || lc.ends_with(".asi")
@@ -1078,6 +1167,10 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     let iz = iz_yolu(t, h);
     if let Ok(m) = fs::read_to_string(&iz) {
         if let Ok(k) = serde_json::from_str::<Iz>(&m) {
+            // paylaşılan dosyası kayıp ya da başka modunki: kurulu sayılmaz, tek tıkla yeniden kurulur
+            if paylasim_bozuk(t, h, &k) {
+                return ModDurum::default();
+            }
             // Kurulu kartta uyarı (düğmeyi kilitlemez): XeMFG ile OptiScaler birlikte devredeyse XeMFG çalışmaz
             let cakisma = if let Some(e) = mfg_engeli(t, h) {
                 e
@@ -1336,6 +1429,13 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     if acik && t.id == "eziogg_xemfg" {
         crate::yama::mods_a_tasi(&h.bin_dir);
     }
+    if acik && iz.pasif && paylasim_bozuk(t, h, &iz) {
+        return Err(t!(
+            "{} dosyası kayıp (başka bir mod yerini almış). Kartı kaldırıp yeniden kur.",
+            "{}'s file is missing (another mod took its place). Remove the card and install it again.",
+            t.ad
+        ));
+    }
     if acik && dxgi_karti(t.id) && iz.pasif {
         // Aynı yuvadaki açık Rampa kartı kendiliğinden kapanır; kalan engel Rampa'nın kurmadığı dosya
         yuvayi_bosalt(t, h)?;
@@ -1354,13 +1454,17 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
             continue;
         }
         let aktif_p = kok.join(rel);
-        let kapali_p = pasif_yol(&aktif_p);
+        let ortak = paylasilan(t, h, rel);
         if acik {
-            if kapali_p.is_file() && !aktif_p.exists() {
-                fs::rename(&kapali_p, &aktif_p)
-                    .map_err(|e| t!("Etkinleştirilemedi: {e}", "Could not enable: {e}"))?;
+            if let Some(kapali_p) = kapali_kopya(t, rel, &aktif_p) {
+                if !aktif_p.exists() {
+                    fs::rename(&kapali_p, &aktif_p)
+                        .map_err(|e| t!("Etkinleştirilemedi: {e}", "Could not enable: {e}"))?;
+                }
             }
-        } else if aktif_p.is_file() {
+        } else if aktif_p.is_file() && (!ortak || dxgi_bu_kartin_mi(t.id, rel, &aktif_p)) {
+            // paylaşılan dosyanın kapalı kopyası modun kendi adını taşır: başka modun kopyası asla silinmez
+            let kapali_p = if ortak { pasif_yol_mod(&aktif_p, t.id) } else { pasif_yol(&aktif_p) };
             let _ = fs::remove_file(&kapali_p);
             fs::rename(&aktif_p, &kapali_p)
                 .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
@@ -2585,8 +2689,27 @@ fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result
             continue;
         }
         let yol = hedef_kok.join(rel);
-        let kapali = pasif_yol(&yol);
-        for hedef in [&yol, &kapali] {
+        let ortak = !rel.contains('/') && yuklenebilir_mi(rel) && paylasilan(t, h, rel);
+        let mut silinecek = vec![pasif_yol_mod(&yol, t.id)];
+        if !ortak {
+            silinecek.push(yol.clone());
+            silinecek.push(pasif_yol(&yol));
+        } else {
+            // paylaşılan yuva: yerindeki dosya ve ortak kopya yalnız bu modunsa silinir
+            let baska_acik = KATALOG.iter().filter(|o| o.id != t.id).any(|o| {
+                fs::read_to_string(iz_yolu(o, h)).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok()).is_some_and(|z| {
+                    !z.pasif && z.dosyalar.iter().any(|d| d.eq_ignore_ascii_case(rel)) && dxgi_bu_kartin_mi(o.id, rel, &yol)
+                })
+            });
+            if !baska_acik && dxgi_bu_kartin_mi(t.id, rel, &yol) {
+                silinecek.push(yol.clone());
+            }
+            let ortak_kopya = pasif_yol(&yol);
+            if dxgi_bu_kartin_mi(t.id, rel, &ortak_kopya) && rel.eq_ignore_ascii_case("dxgi.dll") {
+                silinecek.push(ortak_kopya);
+            }
+        }
+        for hedef in &silinecek {
             if let Err(e) = fs::remove_file(hedef) {
                 if e.kind() != std::io::ErrorKind::NotFound {
                     return Err(t!(
@@ -3980,6 +4103,8 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(kullanici_ayari_mi("LarpFPV/mods/larp_fpv.toml") && kullanici_ayari_mi("quicksilver.ini"));
         assert!(vise_eklentisi("vicemon") && !vise_eklentisi("achievements"));
         assert!(vise_eklentisi("vise_skate") && vise_eklentisi("vi_stance"));
+        paylasilan_dxgi_kopyalari_karismaz();
+        eski_hatanin_biraktigi_dxgi_onarilir();
         // VI-Stance: vise.ini anahtarları açılır, kullanıcının diğer ayarları ve başka bölüm korunur
         let ini = "[vise]\r\ntick_hz = 60\r\nenable_luau_watch = false\r\n\r\n[other]\r\nx = 1\r\n";
         let y = vise_ini_ac(ini, &["enable_overlay", "enable_luau_watch"]);
@@ -4083,4 +4208,68 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert!(c.contains("ReShade") && c.contains("dxgi.dll"), "{c}");
         let _ = fs::remove_dir_all(&kok);
     }
+}
+
+#[cfg(test)]
+fn test_bin(ad: &str) -> (PathBuf, ModHedef) {
+    let d = std::env::temp_dir().join(format!("rampa-paylasim-{ad}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(d.join("mods")).unwrap();
+    let h = ModHedef { bin_dir: d.clone(), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "VODKA".into(), rampa_yukleyici: true };
+    (d, h)
+}
+
+#[cfg(test)]
+fn iz_yaz_test(t: &ModTanim, h: &ModHedef, dosyalar: &[&str], pasif: bool) {
+    let iz = Iz { surum: "v1".into(), dosyalar: dosyalar.iter().map(|s| s.to_string()).collect(), pasif };
+    fs::write(iz_yolu(t, h), serde_json::to_string(&iz).unwrap()).unwrap();
+}
+
+/// 10.12 VODKA: Menyoo kurulu, sonra eziogg (OptiScaler dxgi) kuruldu, sonra Menyoo yeniden açıldı. Eskiden ikinci
+/// kapatma Menyoo'nun `dxgi.dll.kapali`'sını silip yerine OptiScaler'ı koyuyordu; Menyoo "açık" görünüp OptiScaler yükleniyordu.
+#[cfg(test)]
+fn paylasilan_dxgi_kopyalari_karismaz() {
+    let (d, h) = test_bin("sira");
+    let (me, ez) = (bul("menyoo").unwrap(), bul("eziogg_xemfg").unwrap());
+    fs::write(d.join("dxgi.dll"), b"MZ menyoo dx12 overlay").unwrap();
+    iz_yaz_test(me, &h, &["dxgi.dll"], false);
+    // eziogg kurulurken yuva boşaltılır (eziogg'un izi henüz yok)
+    ac_kapa(me, &h, false).unwrap();
+    fs::write(d.join("dxgi.dll"), b"MZ OptiScaler 0.9.5 proxy dll").unwrap();
+    fs::write(d.join("winmm.dll"), b"MZ mfg").unwrap();
+    iz_yaz_test(ez, &h, &["dxgi.dll", "winmm.dll"], false);
+    assert!(durum(ez, &h).kurulu && durum(me, &h).pasif);
+    // Menyoo'yu aç: eziogg kapanır, Menyoo'nun kendi dosyası geri gelir
+    ac_kapa(me, &h, true).unwrap();
+    assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ menyoo dx12 overlay");
+    assert_eq!(fs::read(pasif_yol_mod(&d.join("dxgi.dll"), "eziogg_xemfg")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll");
+    assert!(durum(me, &h).kurulu && !durum(me, &h).pasif && durum(ez, &h).pasif);
+    // geri: eziogg'u aç, Menyoo kendi adlı kopyaya geçer, OptiScaler geri gelir
+    ac_kapa(ez, &h, true).unwrap();
+    assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll");
+    assert_eq!(fs::read(pasif_yol_mod(&d.join("dxgi.dll"), "menyoo")).unwrap(), b"MZ menyoo dx12 overlay");
+    // Menyoo'yu kaldırmak eziogg'un dosyasına dokunmaz
+    kaldir(me, &h).unwrap();
+    assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll");
+    assert!(!pasif_yol_mod(&d.join("dxgi.dll"), "menyoo").exists());
+    let _ = fs::remove_dir_all(&d);
+}
+
+/// Yiğit'in bilgisayarındaki durum: Menyoo izi açık ama dxgi.dll OptiScaler, eziogg kapalı ve kopyası yok.
+#[cfg(test)]
+fn eski_hatanin_biraktigi_dxgi_onarilir() {
+    let (d, h) = test_bin("onar");
+    let (me, ez) = (bul("menyoo").unwrap(), bul("eziogg_xemfg").unwrap());
+    fs::write(d.join("dxgi.dll"), b"MZ OptiScaler 0.9.5 proxy dll x").unwrap();
+    iz_yaz_test(me, &h, &["dxgi.dll"], false);
+    iz_yaz_test(ez, &h, &["dxgi.dll", "winmm.dll"], true);
+    // Menyoo "kurulu" görünmez: dosyası başkasınınki
+    assert!(!durum(me, &h).kurulu);
+    assert!(paylasim_onar(&h));
+    assert!(!d.join("dxgi.dll").exists());
+    assert!(pasif_yol_mod(&d.join("dxgi.dll"), "eziogg_xemfg").is_file());
+    assert!(!durum(me, &h).kurulu, "Menyoo yeniden kurulmalı");
+    assert!(durum(ez, &h).kurulu && durum(ez, &h).pasif, "eziogg kapalı ve sağlam");
+    assert!(!paylasim_onar(&h), "ikinci kez bir şey yapmaz");
+    let _ = fs::remove_dir_all(&d);
 }

@@ -5,7 +5,8 @@
 param([string]$Cikti = 'target\gizli.png', [double]$Bekle = 10, [string]$Exe = '')
 $ErrorActionPreference = 'Stop'
 $kok = Split-Path -Parent $PSScriptRoot
-if (-not $Exe) { $Exe = Join-Path $kok 'target\release\rampa.exe' }
+# en yeni derleme: günlük denemede hızlı profil (target\hizli), yayında release
+if (-not $Exe) { $Exe = @('target\hizli\rampa.exe', 'target\release\rampa.exe') | ForEach-Object { Join-Path $kok $_ } | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1 }
 if (-not [IO.Path]::IsPathRooted($Cikti)) { $Cikti = Join-Path $kok $Cikti }
 Add-Type -AssemblyName System.Drawing
 Add-Type @'

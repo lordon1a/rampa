@@ -499,6 +499,12 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             .into(),
     );
 
+    // paylaşılan dxgi.dll yuvasında eski hatanın bıraktığı karışıklığı (kapalı kartın dosyası yerinde) düzelt; oyun açıkken dokunma
+    if let Some(h) = hedef.as_ref() {
+        if !larp_acik() {
+            let _ = modlar::paylasim_onar(h);
+        }
+    }
     let ing = dil::en();
     let mut liste: Vec<ToplulukMod> = Vec::new();
     let mut kurulu_toplam = 0i32;
