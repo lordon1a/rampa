@@ -1912,3 +1912,27 @@ msgstr "last game, the game's own frame rate"
 
 msgid "son {} oyun · koyu: en kötü %5"
 msgstr "last {} games · dark: worst 5%"
+
+msgid "TrueKeys tuşları"
+msgstr "TrueKeys keys"
+
+msgid "oyunda anında geçer"
+msgstr "applies in game instantly"
+
+msgid "Yürürken"
+msgstr "On foot"
+
+msgid "Araçta"
+msgstr "In a vehicle"
+
+msgid "Uçak & helikopter"
+msgstr "Plane & helicopter"
+
+msgid "TrueKeys varsayılanına dön"
+msgstr "Back to TrueKeys defaults"
+
+msgid "Dosyayı aç"
+msgstr "Open file"
+
+msgid "Satıra tıkla, tuşa ya da fare düğmesine bas (Esc vazgeçer). Kilitli satırlar oyun kapalıyken değişir."
+msgstr "Click a row, press a key or mouse button (Esc cancels). Locked rows change with the game closed."

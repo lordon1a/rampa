@@ -4,6 +4,9 @@
 import { T, Kart, Tus, SayfaBaslik, Secici, AyarSatir, Anahtar, Kutu } from "ortak.slint";
 
 export struct TusSatir { ad: string, tus: string, cakisma: bool }
+// TrueKeys satırı: sekme 0 yürürken, 1 araçta, 2 uçak; sut/sira sekme içindeki yeri; native: oyunun kendi tuşu
+// (oyun açıkken değişmez); eksik: truekeys.ini'de o satır yok
+export struct TkSatir { ad: string, tus: string, cakisma: bool, native: bool, eksik: bool, sekme: int, sut: int, sira: int }
 
 export component TuslarSayfa inherits Rectangle {
     in property <bool> gorun;
@@ -31,6 +34,20 @@ export component TuslarSayfa inherits Rectangle {
     callback tus-sec(int);
     callback sifirla();
     callback cakisma-duzelt();
+    // TrueKeys (oyun klasöründe kuruluysa sağ kart onun tuşlarını gösterir)
+    in property <bool> tk-var;
+    in property <[TkSatir]> tk-satirlar;
+    in property <int> tk-sekme;
+    in property <int> tk-dinle: -1;
+    in property <string> tk-bilgi;
+    in property <string> tk-mesaj;
+    in property <bool> tk-mesaj-hata;
+    callback tk-sekme-sec(int);
+    callback tk-sec(int);
+    callback tk-fare(string);
+    callback tk-iptal();
+    callback tk-sifirla();
+    callback tk-dosya-ac();
 
     // Gün batımı: sol 48..588, sağ 612..1240. Sade: iki eşit sütun
     property <length> sol-w: T.sade ? (self.width - 2 * T.kenar - 20px) / 2 : 540px;
@@ -103,7 +120,7 @@ export component TuslarSayfa inherits Rectangle {
     }
 
     // ---------- sağ: tuş atamaları ----------
-    Kart {
+    if !tk-var: Kart {
         x: sag-x; yer-y: T.sade ? 58px : 70px; width: sag-w; height: T.sade ? 700px : 690px;
         gorun: gorun; gecikme: 150ms;
         baslik: @tr("Tuş atamaları");
@@ -148,6 +165,89 @@ export component TuslarSayfa inherits Rectangle {
             color: T.sonuk; font-size: 10.5px; overflow: elide; }
     }
 
+
+    // ---------- sağ: TrueKeys tuşları (truekeys.ini) ----------
+    if tk-var: Kart {
+        x: sag-x; yer-y: T.sade ? 58px : 70px; width: sag-w; height: T.sade ? 700px : 690px;
+        gorun: gorun; gecikme: 150ms;
+        baslik: @tr("TrueKeys tuşları");
+        rozet: tk-dinle >= 0 ? @tr("bir tuşa bas…") : @tr("oyunda anında geçer");
+        rozet-renk: tk-dinle >= 0 ? T.amber : T.yesil;
+        // sekmeler
+        sekme-kutu := Rectangle {
+            x: 20px; y: 52px; width: parent.width - 40px; height: 34px;
+            border-radius: T.sade ? 7px : 11px; background: T.oyuk; border-width: 1px; border-color: T.cizgi;
+            property <length> yw: (self.width - 8px) / 3;
+            Rectangle {
+                x: 4px + tk-sekme * parent.yw; y: 3px; width: parent.yw; height: 28px; border-radius: T.sade ? 5px : 8px;
+                background: @linear-gradient(180deg, #ffffff1c 0%, #ffffff0c 100%); border-width: 1px; border-color: T.sade ? #ffffff30 : #ff8ab455;
+                animate x { duration: 320ms; easing: T.yay; }
+            }
+            for ad[i] in [@tr("Yürürken"), @tr("Araçta"), @tr("Uçak & helikopter")]: Rectangle {
+                x: 4px + i * parent.yw; y: 3px; width: parent.yw; height: 28px;
+                Text { width: parent.width - 12px; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                    text: ad; font-size: 12.5px; font-weight: 700; color: i == tk-sekme ? white : sta.has-hover ? T.metin2 : T.metin3; }
+                sta := TouchArea { mouse-cursor: pointer; clicked => { if i != tk-sekme { tk-sekme-sec(i); } } }
+            }
+        }
+        property <length> k1: sekme-kutu.y + sekme-kutu.height + 10px;
+        tk-bilgi-kutu := Kutu { visible: tk-bilgi != ""; x: 20px; y: parent.k1; width: parent.width - 40px; tur: 0; metin: tk-bilgi; }
+        property <length> k2: tk-bilgi != "" ? k1 + tk-bilgi-kutu.height + 8px : k1;
+        tk-mesaj-kutu := Kutu { visible: tk-mesaj != ""; x: 20px; y: parent.k2; width: parent.width - 40px; tur: tk-mesaj-hata ? 1 : 0; metin: tk-mesaj; }
+        property <length> bas: tk-mesaj != "" ? k2 + tk-mesaj-kutu.height + 10px : k2 + 2px;
+        property <length> sw: (self.width - 40px - 16px) / 2;
+        for t[i] in tk-satirlar: Rectangle {
+            property <bool> bekliyor: tk-dinle == i;
+            property <bool> kilitli: t.eksik || (t.native && oyun-acik);
+            visible: t.sekme == tk-sekme;
+            x: 20px + t.sut * (parent.sw + 16px); y: parent.bas + t.sira * 34px; width: parent.sw; height: 30px;
+            border-radius: T.sade ? 6px : 8px;
+            background: bekliyor ? #ffb84d1f : tka.has-hover && !kilitli ? #ffffff0a : transparent;
+            animate background { duration: 150ms; }
+            Text { x: 10px; width: parent.width - tkc.width - (kilitli ? 40px : 26px); text: t.ad; vertical-alignment: center; overflow: elide;
+                color: t.cakisma ? #ff9aa4 : kilitli ? T.sonuk : T.metin2; font-size: 12.5px; }
+            // kilit: oyunun kendi tuşu, oyun açıkken değişmez
+            if kilitli && !t.eksik: Path {
+                x: tkc.x - 20px; y: 8px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M6 11 L18 11 L18 20 L6 20 Z M8.5 11 L8.5 8 A3.5 3.5 0 0 1 15.5 8 L15.5 11";
+                stroke: T.sonuk; stroke-width: 2px; stroke-line-cap: round; fill: transparent; }
+            tkc := Rectangle {
+                property <length> w: min(parent.width * 0.5, max(36px, tkt.preferred-width + 18px));
+                x: parent.width - self.width - 8px; y: 3px; width: w; height: 24px;
+                border-radius: 7px;
+                background: bekliyor ? #ffb84d33 : @linear-gradient(180deg, #ffffff1f 0%, #ffffff0a 100%);
+                border-width: 1px; border-color: bekliyor ? T.amber : t.cakisma ? T.kirmizi : #ffffff2a;
+                drop-shadow-offset-y: 2px; drop-shadow-color: #00000080; drop-shadow-blur: 0;
+                opacity: t.eksik ? 0.5 : 1;
+                tkt := Text { text: bekliyor ? "…" : t.tus; color: bekliyor ? T.amber : white; font-size: 11.5px; font-weight: 700; }
+            }
+            tka := TouchArea { mouse-cursor: kilitli ? default : pointer; clicked => { tk-sec(i); } }
+        }
+        // tuş beklenirken: fare düğmesi ve tekerlek de atanabilir (kartın dışına tıklamak vazgeçer)
+        if tk-dinle >= 0: TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    if e.button == PointerEventButton.left { tk-fare("Mouse1"); }
+                    else if e.button == PointerEventButton.right { tk-fare("Mouse2"); }
+                    else if e.button == PointerEventButton.middle { tk-fare("Mouse3"); }
+                    else if e.button == PointerEventButton.back { tk-fare("Mouse4"); }
+                    else if e.button == PointerEventButton.forward { tk-fare("Mouse5"); }
+                }
+            }
+            scroll-event(e) => {
+                if e.delta-y > 0 { tk-fare("WheelUp"); return accept; }
+                if e.delta-y < 0 { tk-fare("WheelDown"); return accept; }
+                reject
+            }
+        }
+        HorizontalLayout { x: 20px; y: parent.height - 76px; height: 30px; spacing: 10px; alignment: start;
+            Tus { metin: @tr("TrueKeys varsayılanına dön"); simge: "M4 12 A8 8 0 1 0 7 6 M4 4 L4 9 L9 9"; tik => { tk-sifirla(); } }
+            Tus { metin: @tr("Dosyayı aç"); simge: "M6 3 L14 3 L19 8 L19 21 L6 21 Z M14 3 L14 8 L19 8"; tik => { tk-dosya-ac(); } }
+        }
+        Text { x: 20px; y: parent.height - 36px; width: parent.width - 40px; height: 30px; vertical-alignment: center;
+            text: @tr("Satıra tıkla, tuşa ya da fare düğmesine bas (Esc vazgeçer). Kilitli satırlar oyun kapalıyken değişir.");
+            color: T.sonuk; font-size: 10.5px; wrap: word-wrap; }
+    }
     if yalniz-larp: Rectangle {
         background: T.ortu;
         TouchArea {}

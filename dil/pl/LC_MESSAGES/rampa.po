@@ -54,6 +54,11 @@ msgstr " Your card can't do DLSS frame generation: set the generator to FSR."
 msgid " NVIDIA shader belleği de ayarlı değil: Sistem sayfasından ayarla, çökmelerin çoğunu bu keser."
 msgstr " NVIDIA shader memory isn't set either: set it on the System page, it stops most crashes."
 
+#. EN:  Numpad keys need NumLock on; no numpad? Assign other keys here.
+#. ceviri: yok
+msgid " Numpad tuşları NumLock açıkken çalışır; numpad'in yoksa burada başka tuşa ata."
+msgstr " Numpad keys need NumLock on; no numpad? Assign other keys here."
+
 #. EN:  s
 #. ceviri: yok
 msgid " sn"
@@ -98,6 +103,11 @@ msgstr "{}%"
 #. ceviri: yok
 msgid "+18 · Yetişkin içerik"
 msgstr "+18 · Adult content"
+
+#. EN: 1 freeze
+#. ceviri: yok
+msgid "1 donma"
+msgstr "1 freeze"
 
 #. EN: 1 s
 #. ceviri: yok
@@ -258,6 +268,11 @@ msgstr "Searching…"
 #. ceviri: yok
 msgid "Arayüz boyutu"
 msgstr "Interface size"
+
+#. EN: In a vehicle
+#. ceviri: yok
+msgid "Araçta"
+msgstr "In a vehicle"
 
 #. EN: In a vehicle, W accelerates and S brakes and reverses. When off, you drive with a controller.
 #. ceviri: yok
@@ -584,6 +599,11 @@ msgstr "A mod DLL failed to initialize (0xC0000142: OptiScaler / dxgi.dll / winm
 msgid "Bir tuşa bas (Esc: vazgeç)."
 msgstr "Press a key (Esc: cancel)."
 
+#. EN: Press a key or mouse button (Esc: cancel).
+#. ceviri: yok
+msgid "Bir tuşa ya da fare düğmesine bas (Esc: vazgeç)."
+msgstr "Press a key or mouse button (Esc: cancel)."
+
 #. EN: One thing left: {} ({}). You can play without fixing it.
 #. ceviri: yok
 msgid "Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin."
@@ -764,6 +784,11 @@ msgstr "Save in this package: {}"
 msgid "Bu port 32 GB RAM'de rahat çalışıyor; 16 GB'ta ara ara 1-2 sn donma olur. Oyundan önce tarayıcı ve Discord gibi programları kapat, Patates ya da Performans ayarını kullan."
 msgstr "This port runs comfortably with 32 GB; with 16 GB expect occasional 1-2 s freezes. Close browsers and Discord before playing and use the Potato or Performance preset."
 
+#. EN: This line isn't in your truekeys.ini (edited by hand or an old version). Reinstalling TrueKeys on the Mods page brings it back.
+#. ceviri: yok
+msgid "Bu satır senin truekeys.ini dosyanda yok (elle değiştirilmiş ya da eski sürüm). TrueKeys'i Modlar'dan yeniden kurunca gelir."
+msgstr "This line isn't in your truekeys.ini (edited by hand or an old version). Reinstalling TrueKeys on the Mods page brings it back."
+
 #. EN: This page is for larp only
 #. ceviri: yok
 msgid "Bu sayfa yalnız larp için"
@@ -789,10 +814,20 @@ msgstr "This version rebuilds the shaders once: the first start takes long (10-3
 msgid "Bu sürümün dosyası GitHub'da artık yok (yazar değiştirmiş olabilir). Sürüm bilgisi yenilendi; tekrar Kur'a bas."
 msgstr "This release's file is no longer on GitHub (the author may have replaced it). The release info was refreshed; press Install again."
 
+#. EN: That key can't be used, pick another (F8 and F11 are TrueKeys' own keys).
+#. ceviri: yok
+msgid "Bu tuş kullanılamaz, başka birini seç (F8 ve F11 TrueKeys'in kendi tuşları)."
+msgstr "That key can't be used, pick another (F8 and F11 are TrueKeys' own keys)."
+
 #. EN: That key can't be used, pick another.
 #. ceviri: yok
 msgid "Bu tuş kullanılamaz, başka birini seç."
 msgstr "That key can't be used, pick another."
+
+#. EN: This key is in the game's own list: change it with the game closed.
+#. ceviri: yok
+msgid "Bu tuş oyunun kendi listesinde: oyunu kapatınca değiştir."
+msgstr "This key is in the game's own list: change it with the game closed."
 
 #. EN: No releases found for this type.
 #. ceviri: yok
@@ -1078,6 +1113,11 @@ msgstr "Could not write file (the game may be running): {e}"
 #. ceviri: yok
 msgid "Dosya yazılamadı: {e}"
 msgstr "Could not write the file: {e}"
+
+#. EN: Open file
+#. ceviri: yok
+msgid "Dosyayı aç"
+msgstr "Open file"
 
 #. EN: Verified, unpacking…
 #. ceviri: yok
@@ -1368,6 +1408,11 @@ msgstr "Game Bar background recording off (frees GPU time)"
 #. ceviri: yok
 msgid "Game Bar arka plan kaydı kapatıldı."
 msgstr "Game Bar background recording turned off."
+
+#. EN: The throttle follows the pressure meter: if the car crawls, tap {} and move the mouse up. Q opens the radio menu.
+#. ceviri: yok
+msgid "Gaz, basınç göstergesine göre basar: araç sürünürse {} tuşuna dokun, fareyi yukarı it. Q radyo menüsünü açar."
+msgstr "The throttle follows the pressure meter: if the car crawls, tap {} and move the mouse up. Q opens the radio menu."
 
 #. EN: A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS/FSR). Repair it from the System page checks.
 #. ceviri: yok
@@ -2133,6 +2178,16 @@ msgstr "Fits your GPU"
 #. ceviri: yok
 msgid "Kaydedildi. OYNA'ya basınca bu exe açılır."
 msgstr "Saved. Pressing PLAY starts this exe."
+
+#. EN: Saved: \"{}\" is now {}.
+#. ceviri: yok
+msgid "Kaydedildi: \"{}\" artık {}."
+msgstr "Saved: \"{}\" is now {}."
+
+#. EN: Saved: \"{}\" is now {}. It applies in game within a second.
+#. ceviri: yok
+msgid "Kaydedildi: \"{}\" artık {}. Oyunda bir saniye içinde geçer."
+msgstr "Saved: \"{}\" is now {}. It applies in game within a second."
 
 #. EN: Where should I save the save?
 #. ceviri: yok
@@ -3809,6 +3864,11 @@ msgstr "Page file"
 msgid "Satıra tıkla, tuşa bas (Esc vazgeçer). Fare: sol ateş, sağ nişan · Sağ çubuk (R): I/J/K/L (larp'ta Alt+fare)."
 msgstr "Click a row, press a key (Esc cancels). Mouse: LMB shoot, RMB aim · Right stick (R): I/J/K/L (Alt+mouse in larp)."
 
+#. EN: Click a row, press a key or mouse button (Esc cancels). Locked rows change with the game closed.
+#. ceviri: yok
+msgid "Satıra tıkla, tuşa ya da fare düğmesine bas (Esc vazgeçer). Kilitli satırlar oyun kapalıyken değişir."
+msgstr "Click a row, press a key or mouse button (Esc cancels). Locked rows change with the game closed."
+
 #. EN: Pages
 #. ceviri: yok
 msgid "Sayfalar"
@@ -4294,6 +4354,11 @@ msgstr "The community's open-source patch: 572,462 lines — menus, missions, su
 msgid "Topluluğun paylaştığı ilerlemiş kayıtlar: hikâyenin bir yerinden ya da bir bölümün başından devam et. Seçtiğin kayıt bu paketin kaydı olur; mevcut kaydın önce yedeklenir, ses ve kontrol ayarların aynen kalır."
 msgstr "Progressed saves shared by the community: continue from a point in the story or the start of a chapter. The one you pick becomes this package's save; your current save is backed up first and your sound and control settings stay as they are."
 
+#. EN: With TrueKeys on, this file decides the keyboard and mouse in game (not the larp keys on the left).
+#. ceviri: yok
+msgid "TrueKeys açıkken oyundaki klavye ve fareyi bu dosya belirler (soldaki larp tuşları değil)."
+msgstr "With TrueKeys on, this file decides the keyboard and mouse in game (not the larp keys on the left)."
+
 #. EN: TrueKeys installer did not create the expected DLL files.
 #. ceviri: yok
 msgid "TrueKeys kurucusu beklenen DLL dosyalarını oluşturmadı."
@@ -4319,6 +4384,16 @@ msgstr "TrueKeys installation failed: {neden}"
 msgid "TrueKeys pasif kopyası bulunamadı; kaldırıp yeniden kur."
 msgstr "Disabled TrueKeys copy missing; remove and reinstall."
 
+#. EN: TrueKeys keys
+#. ceviri: yok
+msgid "TrueKeys tuşları"
+msgstr "TrueKeys keys"
+
+#. EN: Back to TrueKeys defaults
+#. ceviri: yok
+msgid "TrueKeys varsayılanına dön"
+msgstr "Back to TrueKeys defaults"
+
 #. EN: Could not open TrueKeys zip: {e}
 #. ceviri: yok
 msgid "TrueKeys zip'i açılamadı: {e}"
@@ -4338,6 +4413,11 @@ msgstr "Could not read TrueKeys zip: {e}"
 #. ceviri: yok
 msgid "TrueKeys zip'inde kurucu (.exe) bulunamadı."
 msgstr "Installer (.exe) not found inside the TrueKeys zip."
+
+#. EN: Back to TrueKeys' default keys.
+#. ceviri: yok
+msgid "TrueKeys'in varsayılan tuşlarına dönüldü."
+msgstr "Back to TrueKeys' default keys."
 
 #. EN: Key bindings
 #. ceviri: yok
@@ -4439,6 +4519,11 @@ msgstr "Go to Turkish"
 msgid "UYGULANIYOR…"
 msgstr "APPLYING…"
 
+#. EN: Plane & helicopter
+#. ceviri: yok
+msgid "Uçak & helikopter"
+msgstr "Plane & helicopter"
+
 #. EN: VISE and its plugins
 #. ceviri: yok
 msgid "VISE ve eklentileri"
@@ -4503,6 +4588,11 @@ msgstr "VRAM warning: these settings need about {} GB on your {:.0} GB card (ove
 #. ceviri: yok
 msgid "Varsayılan"
 msgstr "Default"
+
+#. EN: Back to defaults; {} keys in the game's own list can change once the game is closed (press again).
+#. ceviri: yok
+msgid "Varsayılana dönüldü; oyunun kendi listesindeki {} tuş oyun kapanınca değişebilir (tekrar bas)."
+msgstr "Back to defaults; {} keys in the game's own list can change once the game is closed (press again)."
 
 #. EN: Cancel
 #. ceviri: yok
@@ -4764,10 +4854,20 @@ msgstr "Adult content"
 msgid "Yeşil çerçeve: önerilen. Ayrıntılar Grafik'te."
 msgstr "Green frame: recommended. Details in Graphics."
 
+#. EN: Climb: build speed with {}, raise the nose with {}. Descend: lower the nose with {}, ease off with {}.
+#. ceviri: yok
+msgid "Yükselmek: {} ile hız al, {} ile burnu kaldır. Alçalmak: {} ile burnu indir, {} ile gazı azalt."
+msgstr "Climb: build speed with {}, raise the nose with {}. Descend: lower the nose with {}, ease off with {}."
+
 #. EN: Raise
 #. ceviri: yok
 msgid "Yükselt"
 msgstr "Raise"
+
+#. EN: On foot
+#. ceviri: yok
+msgid "Yürürken"
+msgstr "On foot"
 
 #. EN: Winter
 #. ceviri: yok
@@ -5539,6 +5639,11 @@ msgstr "game version mismatch"
 msgid "oyuncuların ortalaması"
 msgstr "players' average"
 
+#. EN: applies in game instantly
+#. ceviri: yok
+msgid "oyunda anında geçer"
+msgstr "applies in game instantly"
+
 #. EN: applies on next game start
 #. ceviri: yok
 msgid "oyunu yeniden açınca geçerli"
@@ -5673,6 +5778,11 @@ msgstr "community save"
 #. ceviri: yok
 msgid "tr_yama silinemedi: {e}"
 msgstr "Could not delete tr_yama: {e}"
+
+#. EN: This line isn't in truekeys.ini (the file was edited by hand or is old): {}
+#. ceviri: yok
+msgid "truekeys.ini'de bu satır yok (dosya elle değiştirilmiş ya da eski): {}"
+msgstr "This line isn't in truekeys.ini (the file was edited by hand or is old): {}"
 
 #. EN: controls
 #. ceviri: yok

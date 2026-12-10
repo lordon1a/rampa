@@ -928,3 +928,9 @@ Sırada:
 - 09.12 akşam: port penceresi baştan (iki bölme: sol portlar, sağ ayrıntı + bu PC'deki sürümler + indir); Port değiştir Gün batımı'nda OYNA altında, Sade'de başlık sağında; üst çip, paket kartı ve Sade yan kutusu kalktı. Konsol: S/X eşleşmesi kodda ve play.log'da doğru (series-s); yanlış olan etiketti (Series S altında kartın kendi belleği yazıyordu) → sabit 8–10 GB / 12 GB+ ve ✓ önerilen (≥11,5 GB → X).
 - 09.12 20:52 v0.6.43 YAYINDA (Latest). Port şeridi Gün batımı'nda OYNA satırı genişliğinde, Sade'de yan menüde Oyna'nın üstünde. Tuzak: sürüm notunda düz çift tırnak PS 5.1'de gh argümanını bölüyor ("no matches found") → notlarda “ ” kullan.
 - 09.12 21:05 v0.6.44 yayında: kendi güncelleme kontrolü API sınırında (IP başına 60/saat, CGNAT) eski önbelleğe düşüp güncellemeyi göstermiyordu → github.com/<repo>/releases/latest yönlendirmesinden etiket + imzalı indirme (indir_imza_dogrulanacak). Canlı test: bulur, indirir, imza tutar.
+
+## 10.12 — v0.6.51 hazırlığı (yayınlanmadı)
+- Tuşlar: TrueKeys kuruluysa sağ kart TrueKeys tuşlarını gösterir (src/truekeys.rs): Yürürken / Araçta / Uçak & helikopter, 40 satır; satıra tıkla, tuşa ya da fare düğmesine bas. Yalnız satırın tuşu değişir, yorum/eylem korunur, ilk yazımda truekeys.ini.rampa-yedek. [native] satırları oyun açıkken kilitli. Uçak sekmesinde "nasıl yükselirim" açıklaması.
+- Kanıt: 192 test geçti; gerçek truekeys.ini ile 40 satırın hepsi okunup değiştirilebildi (yazmadan). Ekran: iki tema, TR/EN, üç sekme.
+- Kanıtlanmadı: tuşa basıp yazdırma akışı elle denenmedi (gerçek dosyaya yazılmadı).
+- Kayıtlar: Gün batımında Port değiştir yanında hap, Sade yan menüde kart, paket kartında pembe düğme. Port hapı Oyna darken sürümü kesmiyor.

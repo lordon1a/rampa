@@ -35,6 +35,7 @@ mod tablo;
 mod tahmin;
 mod takilma;
 mod tus;
+mod truekeys;
 mod vodka;
 mod yama;
 mod yenilik;
@@ -2015,6 +2016,129 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_tus_cakisma(cak.is_some());
     ui.set_tus_varsayilan(varsayilan_mi(d));
     tus_ozet_yaz(ui, d);
+    tk_yaz(ui, d);
+}
+
+/// TrueKeys kuruluysa oyun klasörü (truekeys.ini orada).
+fn tk_oyun_dir(d: &Durum) -> Option<PathBuf> {
+    let o = d.paket.as_ref()?.oyun_dir()?;
+    (modlar::truekeys_aktif(&o) && truekeys::yol(&o).is_file()).then_some(o)
+}
+
+fn tk_yaz(ui: &AppWindow, d: &Durum) {
+    let Some(o) = tk_oyun_dir(d) else {
+        ui.set_tk_var(false);
+        return;
+    };
+    let metin = std::fs::read_to_string(truekeys::yol(&o)).unwrap_or_default();
+    let tuslar = truekeys::oku(&metin);
+    let cak = truekeys::cakismalar(&tuslar);
+    let en = dil::en();
+    let mut sayac = [0i32; 3];
+    let toplam: Vec<i32> = (0..3).map(|k| truekeys::BAGLAR.iter().filter(|b| b.sekme == k).count() as i32).collect();
+    let satirlar: Vec<TkSatir> = truekeys::BAGLAR
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let k = b.sekme as usize;
+            let n = sayac[k];
+            sayac[k] += 1;
+            let yari = (toplam[k] + 1) / 2;
+            TkSatir {
+                ad: if en { b.en } else { b.tr }.into(),
+                tus: tuslar[i].as_deref().map_or("—".into(), truekeys::gorunen).into(),
+                cakisma: cak[i],
+                native: b.native(),
+                eksik: tuslar[i].is_none(),
+                sekme: b.sekme,
+                sut: if n < yari { 0 } else { 1 },
+                sira: if n < yari { n } else { n - yari },
+            }
+        })
+        .collect();
+    let tus = |isaret: &str| {
+        truekeys::BAGLAR
+            .iter()
+            .position(|b| b.isaret == isaret)
+            .and_then(|i| tuslar[i].as_deref())
+            .map_or("—".to_string(), truekeys::gorunen)
+    };
+    let numpad = ["@PITCH_UP", "@PITCH_DOWN"].iter().any(|a| tus(a).starts_with("Num"));
+    let bilgi = match ui.get_tk_sekme() {
+        0 => t!(
+            "TrueKeys açıkken oyundaki klavye ve fareyi bu dosya belirler (soldaki larp tuşları değil).",
+            "With TrueKeys on, this file decides the keyboard and mouse in game (not the larp keys on the left)."
+        ),
+        1 => t!(
+            "Gaz, basınç göstergesine göre basar: araç sürünürse {} tuşuna dokun, fareyi yukarı it. Q radyo menüsünü açar.",
+            "The throttle follows the pressure meter: if the car crawls, tap {} and move the mouse up. Q opens the radio menu.",
+            "Alt"
+        ),
+        _ => {
+            let temel = t!(
+                "Yükselmek: {} ile hız al, {} ile burnu kaldır. Alçalmak: {} ile burnu indir, {} ile gazı azalt.",
+                "Climb: build speed with {}, raise the nose with {}. Descend: lower the nose with {}, ease off with {}.",
+                tus("VEH_FLY_THROTTLE_UP"),
+                tus("@PITCH_UP"),
+                tus("@PITCH_DOWN"),
+                tus("VEH_BRAKE")
+            );
+            if numpad {
+                temel
+                    + &t!(
+                        " Numpad tuşları NumLock açıkken çalışır; numpad'in yoksa burada başka tuşa ata.",
+                        " Numpad keys need NumLock on; no numpad? Assign other keys here."
+                    )
+            } else {
+                temel
+            }
+        }
+    };
+    ui.set_tk_bilgi(bilgi.into());
+    ui.set_tk_satirlar(model(satirlar));
+    ui.set_tk_var(true);
+}
+
+/// `i`. TrueKeys satırına `ad` tuşunu yazar ve mesajı gösterir.
+fn tk_uygula(ui: &AppWindow, d: &Durum, i: usize, ad: &str) {
+    let Some(o) = tk_oyun_dir(d) else { return };
+    let b = &truekeys::BAGLAR[i];
+    if b.native() && larp_acik() {
+        ui.set_tk_mesaj(t!("Bu tuş oyunun kendi listesinde: oyunu kapatınca değiştir.", "This key is in the game's own list: change it with the game closed.").into());
+        ui.set_tk_mesaj_hata(true);
+        return;
+    }
+    let sonuc = std::fs::read_to_string(truekeys::yol(&o))
+        .map_err(|e| e.to_string())
+        .and_then(|m| truekeys::degistir(&m, i, ad))
+        .and_then(|y| truekeys::yaz(&o, &y).map_err(|e| e.to_string()));
+    match sonuc {
+        Err(e) => {
+            ui.set_tk_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
+            ui.set_tk_mesaj_hata(true);
+        }
+        Ok(()) => {
+            let metin = std::fs::read_to_string(truekeys::yol(&o)).unwrap_or_default();
+            let tuslar = truekeys::oku(&metin);
+            let cak = truekeys::cakismalar(&tuslar);
+            let ad_ = |x: usize| if dil::en() { truekeys::BAGLAR[x].en } else { truekeys::BAGLAR[x].tr };
+            if let Some(j) = (0..cak.len()).find(|&j| j != i && cak[j] && tuslar[j] == tuslar[i]) {
+                ui.set_tk_mesaj(t!("Dikkat: \"{}\" ile \"{}\" aynı tuşta.", "Note: \"{}\" and \"{}\" share a key.", ad_(i), ad_(j)).into());
+                ui.set_tk_mesaj_hata(true);
+            } else {
+                ui.set_tk_mesaj(
+                    if larp_acik() {
+                        t!("Kaydedildi: \"{}\" artık {}. Oyunda bir saniye içinde geçer.", "Saved: \"{}\" is now {}. It applies in game within a second.", ad_(i), truekeys::gorunen(ad))
+                    } else {
+                        t!("Kaydedildi: \"{}\" artık {}.", "Saved: \"{}\" is now {}.", ad_(i), truekeys::gorunen(ad))
+                    }
+                    .into(),
+                );
+                ui.set_tk_mesaj_hata(false);
+            }
+        }
+    }
+    tk_yaz(ui, d);
 }
 
 fn rapor_yaz(ui: &AppWindow, d: &Durum) {
@@ -5974,6 +6098,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = Command::new("explorer").arg(url).spawn();
     });
     bagla!(on_sayfa_acildi, |ui, n| {
+        // tuş beklenirken sayfa değişirse bekleme biter (başka sayfada basılan tuş atanmasın)
+        if n != 3 {
+            ui.set_tus_dinle(-1);
+            ui.set_tk_dinle(-1);
+        }
         let d = durum();
         let dd = d.borrow();
         match n {
@@ -6116,6 +6245,100 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_tus_mesaj("".into());
         tus_kaydet(&ui, &mut dd);
         tus_yaz(&ui, &dd);
+    });
+    bagla!(on_tk_sekme_sec, |ui, n| {
+        ui.set_tk_sekme(n);
+        ui.set_tk_dinle(-1);
+        ui.set_tk_mesaj("".into());
+        tk_yaz(&ui, &durum().borrow());
+    });
+    bagla!(on_tk_sec, |ui, i| {
+        let d = durum();
+        let dd = d.borrow();
+        let Some(b) = truekeys::BAGLAR.get(i as usize) else { return };
+        if truekeys::oku(&tk_oyun_dir(&dd).and_then(|o| std::fs::read_to_string(truekeys::yol(&o)).ok()).unwrap_or_default())[i as usize].is_none() {
+            ui.set_tk_mesaj(t!(
+                "Bu satır senin truekeys.ini dosyanda yok (elle değiştirilmiş ya da eski sürüm). TrueKeys'i Modlar'dan yeniden kurunca gelir.",
+                "This line isn't in your truekeys.ini (edited by hand or an old version). Reinstalling TrueKeys on the Mods page brings it back."
+            ).into());
+            ui.set_tk_mesaj_hata(true);
+            return;
+        }
+        if b.native() && larp_acik() {
+            ui.set_tk_mesaj(t!("Bu tuş oyunun kendi listesinde: oyunu kapatınca değiştir.", "This key is in the game's own list: change it with the game closed.").into());
+            ui.set_tk_mesaj_hata(true);
+            return;
+        }
+        ui.set_tk_dinle(i);
+        ui.set_tk_mesaj(t!("Bir tuşa ya da fare düğmesine bas (Esc: vazgeç).", "Press a key or mouse button (Esc: cancel).").into());
+        ui.set_tk_mesaj_hata(false);
+    });
+    bagla!(on_tk_iptal, |ui| {
+        ui.set_tk_mesaj("".into());
+        ui.set_tk_mesaj_hata(false);
+    });
+    bagla!(on_tk_yakala, |ui, metin| {
+        let i = ui.get_tk_dinle();
+        ui.set_tk_dinle(-1);
+        if i < 0 {
+            return;
+        }
+        let Some(ad) = truekeys::tus_adi(metin.as_str()) else {
+            ui.set_tk_mesaj(t!("Bu tuş kullanılamaz, başka birini seç (F8 ve F11 TrueKeys'in kendi tuşları).", "That key can't be used, pick another (F8 and F11 are TrueKeys' own keys).").into());
+            ui.set_tk_mesaj_hata(true);
+            return;
+        };
+        tk_uygula(&ui, &durum().borrow(), i as usize, &ad);
+    });
+    bagla!(on_tk_fare, |ui, ad| {
+        let i = ui.get_tk_dinle();
+        ui.set_tk_dinle(-1);
+        if i >= 0 {
+            tk_uygula(&ui, &durum().borrow(), i as usize, ad.as_str());
+        }
+    });
+    bagla!(on_tk_sifirla, |ui| {
+        let d = durum();
+        let dd = d.borrow();
+        let Some(o) = tk_oyun_dir(&dd) else { return };
+        let acik = larp_acik();
+        let Ok(mut metin) = std::fs::read_to_string(truekeys::yol(&o)) else { return };
+        let mut atlanan = 0;
+        for (i, b) in truekeys::BAGLAR.iter().enumerate() {
+            if b.native() && acik {
+                atlanan += 1;
+                continue;
+            }
+            if let Ok(y) = truekeys::degistir(&metin, i, b.varsayilan) {
+                metin = y;
+            }
+        }
+        ui.set_tk_dinle(-1);
+        match truekeys::yaz(&o, &metin) {
+            Err(e) => {
+                ui.set_tk_mesaj(t!("Yazılamadı: {e}", "Could not write: {e}").into());
+                ui.set_tk_mesaj_hata(true);
+            }
+            Ok(()) if atlanan > 0 => {
+                ui.set_tk_mesaj(t!(
+                    "Varsayılana dönüldü; oyunun kendi listesindeki {} tuş oyun kapanınca değişebilir (tekrar bas).",
+                    "Back to defaults; {} keys in the game's own list can change once the game is closed (press again).",
+                    atlanan
+                ).into());
+                ui.set_tk_mesaj_hata(true);
+            }
+            Ok(()) => {
+                ui.set_tk_mesaj(t!("TrueKeys'in varsayılan tuşlarına dönüldü.", "Back to TrueKeys' default keys.").into());
+                ui.set_tk_mesaj_hata(false);
+            }
+        }
+        tk_yaz(&ui, &dd);
+    });
+    bagla!(on_tk_dosya_ac, |ui| {
+        let _ = &ui;
+        if let Some(o) = tk_oyun_dir(&durum().borrow()) {
+            let _ = Command::new("notepad").arg(truekeys::yol(&o)).spawn();
+        }
     });
     bagla!(on_tus_sec, |ui, i| {
         ui.set_tus_dinle(i);
@@ -6753,6 +6976,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 ram_yaz(&ui);
                 eklenti_kurtar(&ui);
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
+                if let Some(n) = std::env::var("RAMPA_TEST_TK_SEKME").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    ui.set_tk_sekme(n);
+                }
                 if let Some(n) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(n);
                     ui.invoke_sayfa_acildi(n);

@@ -48,7 +48,7 @@ export component PaketKart inherits Kart {
         { a: @tr("Oyun"), b: oyun-klasoru, t: @tr("Aç"), tur: 0 },
         { a: "larp", b: larp-klasoru, t: @tr("Aç"), tur: 0 },
         { a: @tr("Önbellek"), b: onbellek != "" ? @tr("{} · derlenmiş shader'lar", onbellek) : @tr("hesaplanıyor…"), t: @tr("Temizle"), tur: 2 },
-        { a: @tr("Kayıtlar"), b: kayit-ozet, t: @tr("Aç"), tur: 0 },
+        { a: @tr("Kayıtlar"), b: kayit-ozet, t: @tr("Aç"), tur: 1 },
     ]: Rectangle {
         x: 18px; y: root.bas + i * root.satir; width: root.width - 36px; height: root.satir;
         Text { x: 0; width: root.etiket-w; height: parent.height; text: r.a; color: T.sonuk; font-size: 12px; vertical-alignment: center; overflow: elide; }
