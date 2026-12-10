@@ -695,7 +695,8 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     // verdiği mfg\MFGUnlocker.dll ikinci kopya olurdu (dilih'te çökme sebebi, paket README'si: tek unlocker). Aynı
     // dosya verilir, oyun içi kare üretimi kapalı tutulur.
     if crate::modlar::eziogg_aktif(&p.bin()) {
-        ortam.retain(|(k, _)| k != "LARP_MFG_UNLOCKER");
+        // VODKA'nın yerleşik XeSS kare üretimi de verilmez: kare üretimini eziogg'un OptiScaler + XeSS'i yapar
+        ortam.retain(|(k, _)| k != "LARP_MFG_UNLOCKER" && k != "LARP_XESS_FG");
         ortam.push(("LARP_MFG_UNLOCKER".into(), p.bin().join("winmm.dll").display().to_string()));
     }
     eziogg_kare_uretimi(&p.ayar_dosyasi(), &p.bin());

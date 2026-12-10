@@ -175,19 +175,74 @@ fn sayfa_dosyasi() -> Option<SayfaDosyasi> {
 
 /// Sayfa dosyasını sistem yönetimli yapar (VODKA PC Setup ile aynı değer: `<SystemDrive>\pagefile.sys 0 0`).
 /// Yönetici ister: UAC'yi kullanıcı onaylar; reddedilirse false. Etkisi Windows yeniden başlayınca.
+/// PowerShell yok: Windows'un kendi reg.exe'si UAC ile ("runas") açılır (10.12: gizli yönetici PowerShell'i Defender'ın
+/// makine öğrenmesi sezgisine benziyordu).
+#[cfg(windows)]
 pub fn sayfa_dosyasi_yonetimli_yap() -> bool {
     let surucu = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-    let ic = format!(
-        "Set-ItemProperty -Path ''HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management'' -Name PagingFiles -Type MultiString -Value ''{surucu}\\pagefile.sys 0 0''"
+    let arg = format!(
+        r#"add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v PagingFiles /t REG_MULTI_SZ /d "{surucu}\pagefile.sys 0 0" /f"#
     );
-    let dis = format!(
-        "$p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-Command','{ic}'; exit $p.ExitCode"
-    );
-    let mut c = Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &dis]);
-    #[cfg(windows)]
-    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
-    c.status().is_ok_and(|s| s.success()) && matches!(sayfa_dosyasi(), Some(SayfaDosyasi::Yonetimli))
+    yonetici_calistir("reg.exe", &arg) && matches!(sayfa_dosyasi(), Some(SayfaDosyasi::Yonetimli))
+}
+
+#[cfg(not(windows))]
+pub fn sayfa_dosyasi_yonetimli_yap() -> bool {
+    false
+}
+
+/// Programı UAC onayıyla (ShellExecuteEx "runas") çalıştırıp bitmesini bekler; onaylanmaz ya da hata dönerse false.
+#[cfg(windows)]
+fn yonetici_calistir(program: &str, arg: &str) -> bool {
+    #[repr(C)]
+    struct Sei {
+        size: u32,
+        mask: u32,
+        hwnd: isize,
+        verb: *const u16,
+        file: *const u16,
+        params: *const u16,
+        dir: *const u16,
+        show: i32,
+        inst: isize,
+        idlist: *mut std::ffi::c_void,
+        class: *const u16,
+        hkey: isize,
+        hotkey: u32,
+        icon: isize,
+        process: isize,
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteExW(p: *mut Sei) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn WaitForSingleObject(h: isize, ms: u32) -> u32;
+        fn GetExitCodeProcess(h: isize, kod: *mut u32) -> i32;
+        fn CloseHandle(h: isize) -> i32;
+    }
+    let g = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (verb, file, params) = (g("runas"), g(program), g(arg));
+    const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
+    // SAFETY: belgelenmiş ShellExecuteExW; yapı boyutu bildirilir, dizgiler çağrı boyunca yaşar, tutamaç kapatılır.
+    unsafe {
+        let mut s: Sei = std::mem::zeroed();
+        s.size = std::mem::size_of::<Sei>() as u32;
+        s.mask = SEE_MASK_NOCLOSEPROCESS;
+        s.verb = verb.as_ptr();
+        s.file = file.as_ptr();
+        s.params = params.as_ptr();
+        s.show = 0;
+        if ShellExecuteExW(&mut s) == 0 || s.process == 0 {
+            return false;
+        }
+        WaitForSingleObject(s.process, 60_000);
+        let mut kod = 1u32;
+        GetExitCodeProcess(s.process, &mut kod);
+        CloseHandle(s.process);
+        kod == 0
+    }
 }
 
 /// VODKA'nın kuralı (0.5.0, os error 1455 çökmeleri): RAM + sayfa dosyası en az 36 GB, sayfa dosyası en az 16 GB.

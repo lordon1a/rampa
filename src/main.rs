@@ -1879,8 +1879,10 @@ fn eski_surum_kur(ui: &AppWindow, i: usize) {
     }
     ui.set_eski_surum_pencere(false);
     match ui.get_eski_surum_port() {
-        4 => return dilih_paket_indir(ui, Some((tag, v))),
-        5 => return vodka_paket_indir(ui, Some((tag, v))),
+        // en yeni değilse sabitlenir: otomatik port güncellemesi seçilen eski sürümü hemen ezmesin (10.12 Discord:
+        // "VODKA 5.0'ı seçiyorum ama 5.1 indiriyor")
+        4 => return dilih_paket_indir(ui, Some((tag, v, i != 0))),
+        5 => return vodka_paket_indir(ui, Some((tag, v, i != 0))),
         _ => {}
     }
     // en yeni seçildiyse sabitlenmez: Rampa onu güncellemeye devam eder
@@ -2887,6 +2889,22 @@ fn larp_ata(ui: &AppWindow, dir: &std::path::Path) {
                 .filter(|e| !e.gimzzy_tabani() && !e.sas_cnf() && !e.dilih() && !e.vodka())
                 .is_some_and(|e| indir::yeni_mi(&e.surum(), &y_sv));
             if en_yeniden_eski || eskisinden_eski {
+                dd.ayar.larp_sabit = Some(y_sv);
+                dd.oto_larp = false;
+                dd.ayar.yaz();
+            } else if dd.ayar.larp_sabit.as_deref().is_some_and(|s| !larp_indir::ayni_surum(&y_sv, s)) {
+                dd.ayar.larp_sabit = None;
+                dd.ayar.yaz();
+            }
+        } else {
+            // VODKA / dilih / SAS / Gimzzy (10.12, otomatik port güncellemesi artık hepsinde): aynı türden daha yeni bir
+            // paket (önceki seçili ya da bilgisayarda kurulu) varken eskisine geçildiyse sabitlenir, güncelleme ezmez
+            let tur = |p: &Paket| (p.vodka(), p.dilih(), p.sas_cnf(), p.gimzzy_tabani());
+            let y_sv = y.surum();
+            let daha_yeni = |p: &Paket| tur(p) == tur(y) && p.dir != y.dir && indir::yeni_mi(&p.surum(), &y_sv);
+            let yenisi_var = eski.as_ref().is_some_and(&daha_yeni)
+                || dd.adaylar.iter().filter(|a| !a.zip).filter_map(|a| Paket::ac(&a.yol)).any(|p| daha_yeni(&p));
+            if yenisi_var {
                 dd.ayar.larp_sabit = Some(y_sv);
                 dd.oto_larp = false;
                 dd.ayar.yaz();
@@ -4640,7 +4658,9 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
 
 /// VODKA (`skuza-oss/vodka`) paketini tek tıkla indirir (GitHub SHA-256 özetiyle doğrular), açar, VODKA'nın kendi
 /// runtime indiricisini çalıştırır (D3D12/DLSS/Streamline/MFG/FSR/SDL3, SHA + imza doğrulamalı) ve bağlar.
-fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
+fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik, bool)>) {
+    let sabit = secim.as_ref().filter(|s| s.2).map(|s| s.0.clone());
+    let secim = secim.map(|(t, v, _)| (t, v));
     if durum().borrow().indiriyor {
         ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
         return;
@@ -4761,7 +4781,7 @@ fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
-                    dd.ayar.larp_sabit = None;
+                    dd.ayar.larp_sabit = sabit.clone();
                     dd.ayar.yaz();
                     dd.paket = yeni_p;
                     dd.tus = tus::oku(&dir);
@@ -4787,7 +4807,9 @@ fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
 }
 
 /// larp-dilih (`RicerBoy/DropItLikeItsHot`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
-fn dilih_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
+fn dilih_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik, bool)>) {
+    let sabit = secim.as_ref().filter(|s| s.2).map(|s| s.0.clone());
+    let secim = secim.map(|(t, v, _)| (t, v));
     if durum().borrow().indiriyor {
         ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
         return;
@@ -4891,7 +4913,7 @@ fn dilih_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
-                    dd.ayar.larp_sabit = None;
+                    dd.ayar.larp_sabit = sabit.clone();
                     dd.ayar.yaz();
                     dd.paket = yeni_p;
                     dd.tus = tus::oku(&dir);
@@ -7299,9 +7321,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 ram_yaz(&ui);
                 eklenti_kurtar(&ui);
                 ayni_port_devral(&ui);
-                if !larp_acik() && std::env::var_os("RAMPA_TEST_SAYFA").is_none() {
-                    vodka_runtime_tamamla(&ui, false);
-                }
+                // eksik VODKA runtime'ları açılışta kendiliğinden indirilmez (10.12: güncelleme sonrası açılan yeni exe'nin
+                // gizli PowerShell + indirme yapması Defender'da Trojan:Win32/Bearfoos.B!ml sezgisine düştü); Sistem'deki
+                // "Eksikleri kur" ve VODKA kurulumu kullanıcı basınca yapar
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
                 if let Some(n) = std::env::var("RAMPA_TEST_TK_SEKME").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_tk_sekme(n);

@@ -992,3 +992,8 @@ Sırada:
 - Kanıtlı: Downloads'ta başıboş game_scarlett_master.exe (06.12, gerçeğiyle aynı hash) var. VODKA başlatıcısı ilk açılışta gameDir'i Downloads sandı → "appdata0.rpf missing" çökmesi; launcher-config.json'ı (21:50) dataDir=AppData\app.skuza.vodka\data (boş) ile yazdı. Rampa bunu okuyup 21:53'te oyunu boş kayıt klasörüyle açtı. Gerçek kayıt/ayar gta\cikti\gta\data'da sağlam.
 - Düzeltme: data_dir başlatıcının gameDir'i geçersizse ya da onun kayıt klasörü boşken oyunda kayıt varsa oyunun data\'sını kullanır; Oyna'da başlatıcı kapalıysa launcher-config.json'daki gameDir/dataDir onarılır (yedek .json.rampa-yedek, öteki alanlar aynen). Gerçek kurulumda data=gta\data doğrulandı (salt okunur).
 - Pipeline: 0.5.1 önbelleği geçersiz kılmıyor; log "earlier runs are queued listed=83598" → derleme ekranı olmadan girmesi normal.
+
+## 10.12 22:35 — v0.6.59
+- Eski VODKA/dilih sürümü seçilince sabitlenir (0.6.55'te oto güncelleme tüm portlara açılınca seçilen eski sürüm hemen eziliyordu; Discord "5.0 seçiyorum 5.1 indiriyor"). Kurulu eski VODKA/dilih/SAS/Gimzzy klasörüne geçiş de sabitler (aynı türden daha yeni paket varsa).
+- Defender Trojan:Win32/Bearfoos.B!ml (davranış, ML): 0.6.55-0.6.57 exe'leri MpCmdRun'da temiz. Şüpheli: 0.6.57'nin güncelleme sonrası açılışta gizli PowerShell (-ExecutionPolicy Bypass) ile runtime indirmesi → kaldırıldı (yalnız "Eksikleri kur" ve VODKA kurulumunda). "Sistem yönetimli yap" gizli yönetici PowerShell yerine ShellExecuteEx runas reg.exe. Kanıtlanmamış: tetikleyicinin bu olduğu (yeniden üretilemedi).
+- eziogg VODKA'da doğrudan: "VODKA kendi MFG'sini getiriyor" uyarısı kaldırıldı (Yiğit: "bahsini geçirme"); eziogg açıkken LARP_MFG_UNLOCKER = paketin winmm.dll'i, LARP_XESS_FG verilmez.

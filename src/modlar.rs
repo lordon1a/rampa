@@ -1180,18 +1180,6 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
                 && ((t.id == "xemfg" && optiscaler_aktif(&h.bin_dir)) || (t.id == "optiscaler" && xemfg_aktif(&h.bin_dir)))
             {
                 xemfg_optiscaler_uyarisi()
-            } else if !k.pasif
-                && matches!(t.id, "xemfg" | "eziogg_xemfg")
-                && h.port_ad == "VODKA"
-                && h.bin_dir.join("mfg").join("MFGUnlocker.dll").is_file()
-                && !k.dosyalar.iter().any(|d| d.eq_ignore_ascii_case("mfg/MFGUnlocker.dll"))
-            {
-                // VODKA kendi MFG Unlocker'ını (mfg\MFGUnlocker.dll, 1.7.3) ve XeSS'ini getiriyor: ikisi birden yüklenir
-                t!(
-                    "{} zaten kendi MFG Unlocker'ını ve XeSS kare üretimini getiriyor (başlatıcısında Runtimes). Bu kart açıkken ikisi birden yüklenir; sorun görürsen bu kartı kapat, portunkini kullan.",
-                    "{} already ships its own MFG Unlocker and XeSS frame generation (Runtimes in its launcher). With this card on, both load; if you see issues, turn this card off and use the port's.",
-                    h.port_ad
-                )
             } else {
                 String::new()
             };
