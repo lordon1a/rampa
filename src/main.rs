@@ -3685,6 +3685,53 @@ fn binlik(n: u64) -> String {
 
 // ---------------------------------------------------------------- eylemler
 
+/// VODKA'nın eksik runtime'larını arka planda kurar (başlatıcının "Install All Missing"ı: bu kartta işe yarayanlar).
+/// `elle`: Sistem'deki düğmeyle (her durumda bildirim); değilse açılışta sessiz, yalnız sonuç bildirilir.
+fn vodka_runtime_tamamla(ui: &AppWindow, elle: bool) {
+    let Some(dir) = durum().borrow().paket.as_ref().filter(|p| p.vodka()).map(|p| p.dir.clone()) else { return };
+    static SURUYOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if SURUYOR.swap(true, Ordering::SeqCst) {
+        if elle {
+            ui.set_bildirim(t!("VODKA runtime'ları zaten kuruluyor.", "VODKA runtimes are already being installed.").into());
+        }
+        return;
+    }
+    if elle {
+        ui.set_bildirim(t!("VODKA'nın eksik runtime'ları indiriliyor…", "Downloading VODKA's missing runtimes…").into());
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let (kart, nvidia) = sistem::kart_bilgisi();
+        let once: Vec<&str> = vodka::eksik_runtimeler_kart(&dir, nvidia, &kart).into_iter().map(|(_, a)| a).collect();
+        let ek: Vec<&str> = ["DLSSRR", "DLSSINT8"].into_iter().filter(|b| vodka::gerekli_mi(b, nvidia, &kart)).collect();
+        let z2 = z.clone();
+        let r = if once.is_empty() {
+            Ok(())
+        } else {
+            vodka::runtime_kur_ilerleme(&dir, None, &ek, move |ad| {
+                let ad = ad.to_string();
+                ana(&z2, move |ui| ui.set_bildirim(t!("VODKA runtime'ı indiriliyor: {ad}", "Downloading VODKA runtime: {ad}").into()));
+            }, larp_acik)
+        };
+        let sonra: Vec<&str> = vodka::eksik_runtimeler_kart(&dir, nvidia, &kart).into_iter().map(|(_, a)| a).collect();
+        SURUYOR.store(false, Ordering::SeqCst);
+        let kurulan: Vec<&str> = once.iter().filter(|a| !sonra.contains(a)).copied().collect();
+        ana(&z, move |ui| {
+            let m = match (&r, kurulan.is_empty(), sonra.is_empty()) {
+                (Err(e), _, _) => e.clone(),
+                (Ok(()), _, true) if !kurulan.is_empty() => t!("VODKA runtime'ları tamam: {} kuruldu.", "VODKA runtimes complete: installed {}.", kurulan.join(", ")),
+                (Ok(()), true, true) => t!("VODKA runtime'larının hepsi zaten kurulu.", "All VODKA runtimes are already installed."),
+                (Ok(()), _, false) => t!("Şunlar inmedi: {}. İnternetini kontrol edip Sistem'den tekrar dene.", "These didn't download: {}. Check your connection and retry from System.", sonra.join(", ")),
+                _ => String::new(),
+            };
+            if elle || !kurulan.is_empty() || r.is_err() {
+                ui.set_bildirim(m.into());
+            }
+            kontrol_baslat(&ui);
+        });
+    });
+}
+
 fn heap_ayarla() {
     let d = durum();
     let dd = d.borrow();
@@ -4672,7 +4719,9 @@ fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
             let rt_bas = Instant::now();
             let eski_vodka = eski_dir.clone().filter(|e| vodka::klasoru(e));
             let z3 = z2.clone();
-            vodka::runtime_kur_ilerleme(&hedef, eski_vodka.as_deref(), move |ad| {
+            let (kart, nvidia) = sistem::kart_bilgisi();
+            let ek: Vec<&str> = ["DLSSRR", "DLSSINT8"].into_iter().filter(|b| vodka::gerekli_mi(b, nvidia, &kart)).collect();
+            vodka::runtime_kur_ilerleme(&hedef, eski_vodka.as_deref(), &ek, move |ad| {
                 let ad = ad.to_string();
                 let sn = rt_bas.elapsed().as_secs();
                 ana(&z3, move |ui| {
@@ -6146,6 +6195,24 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             ui.set_bildirim(t!("AMD kartın için larp-amd indiriliyor (ayarların ve kayıtların korunur).", "Downloading larp-amd for your AMD GPU (settings and saves are kept).").into());
             return;
+        } else if id == "vodka_rt" {
+            vodka_runtime_tamamla(&ui, true);
+            return;
+        } else if id == "sanal_yonet" {
+            // VODKA PC Setup'ın "Set to System Managed"ı ile aynı kayıt (yönetici ister; UAC'yi kullanıcı onaylar)
+            let z = ui.as_weak();
+            std::thread::spawn(move || {
+                let tamam = sistem::sayfa_dosyasi_yonetimli_yap();
+                ana(&z, move |ui| {
+                    ui.set_bildirim(if tamam {
+                        t!("Sanal bellek sistem yönetimli yapıldı. Etkili olması için Windows'u yeniden başlat.", "Page file set to system managed. Restart Windows to apply it.")
+                    } else {
+                        t!("Sanal bellek değiştirilmedi (yönetici izni verilmedi).", "Page file not changed (administrator approval was not given).")
+                    }.into());
+                    kontrol_baslat(&ui);
+                });
+            });
+            return;
         } else if id == "larp_onar" {
             ui.set_sayfa(1);
             ui.invoke_sayfa_acildi(1);
@@ -7232,6 +7299,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 ram_yaz(&ui);
                 eklenti_kurtar(&ui);
                 ayni_port_devral(&ui);
+                if !larp_acik() && std::env::var_os("RAMPA_TEST_SAYFA").is_none() {
+                    vodka_runtime_tamamla(&ui, false);
+                }
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
                 if let Some(n) = std::env::var("RAMPA_TEST_TK_SEKME").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_tk_sekme(n);

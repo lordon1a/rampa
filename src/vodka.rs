@@ -155,28 +155,50 @@ pub fn d3d12_var(dir: &Path) -> bool {
     dir.join("D3D12").join("D3D12Core.dll").is_file()
 }
 
-/// Eksik runtime'ların adları (D3D12 zorunlu, ötekiler özellik için).
+/// VODKA başlatıcısının Runtimes sayfasındaki 9 paket (`runtimes.rs` PACKAGES, v0.5.1): betikteki bileşen adı,
+/// görünen ad, klasör, işaret dosyası. DLSSRR ve DLSSINT8 betiğin varsayılanında yok, ayrıca istenir.
+pub const RUNTIMELER: &[(&str, &str, &str, &str)] = &[
+    ("D3D12", "Direct3D 12 Agility SDK", "D3D12", "D3D12Core.dll"),
+    ("SDL3", "SDL3", "", "SDL3.dll"),
+    ("DLSS", "NVIDIA DLSS", "dlss", "nvngx_dlss.dll"),
+    ("DLSSRR", "DLSS Ray Reconstruction", "dlss", "nvngx_dlssd.dll"),
+    ("DLSSINT8", "DLSS INT8 Accelerator", "dlss-int8", "dlssg_sm86.dll"),
+    ("FSR", "AMD FidelityFX", "fsr", "amd_fidelityfx_loader_dx12.dll"),
+    ("XeSS", "Intel XeSS", "xess", "libxess.dll"),
+    ("Streamline", "NVIDIA Streamline", "streamline", "sl.interposer.dll"),
+    ("MFG", "MFG-Unlocker", "mfg", "MFGUnlocker.dll"),
+];
+
+/// Bu bilgisayarda işe yarayan runtime'lar: DLSS RR yalnız NVIDIA'da, INT8 hızlandırıcı yalnız RTX 20/30'da
+/// (sm86 tensör çekirdeği yolu; 40/50'de gereksiz). Ötekiler herkese (VODKA'nın varsayılan bileşenleri).
+pub fn gerekli_mi(bilesen: &str, nvidia: bool, kart: &str) -> bool {
+    let k = kart.to_ascii_uppercase();
+    match bilesen {
+        "DLSSRR" => nvidia,
+        "DLSSINT8" => nvidia && (k.contains("RTX 20") || k.contains("RTX 30")),
+        _ => true,
+    }
+}
+
+/// Eksik runtime'lar (betikteki bileşen adı, görünen ad); bu bilgisayarda gerekmeyenler sayılmaz.
+pub fn eksik_runtimeler_kart(dir: &Path, nvidia: bool, kart: &str) -> Vec<(&'static str, &'static str)> {
+    RUNTIMELER
+        .iter()
+        .filter(|(b, ..)| gerekli_mi(b, nvidia, kart))
+        .filter(|(_, _, klasor, isaret)| !dir.join(klasor).join(isaret).is_file())
+        .map(|(b, ad, ..)| (*b, *ad))
+        .collect()
+}
+
+/// Eksik runtime'ların adları (karttan bağımsız: varsayılan bileşenler).
 pub fn eksik_runtimeler(dir: &Path) -> Vec<&'static str> {
-    let mut v = Vec::new();
-    if !d3d12_var(dir) {
-        v.push("D3D12");
-    }
-    for (ad, alt, isaret) in [("DLSS", "dlss", "nvngx_dlss.dll"), ("Streamline", "streamline", "sl.interposer.dll"),
-                              ("MFG", "mfg", "MFGUnlocker.dll"), ("FSR", "fsr", "amd_fidelityfx_loader_dx12.dll")] {
-        if !dir.join(alt).join(isaret).is_file() {
-            v.push(ad);
-        }
-    }
-    if !dir.join("SDL3.dll").is_file() {
-        v.push("SDL3");
-    }
-    v
+    eksik_runtimeler_kart(dir, false, "").into_iter().map(|(b, _)| b).collect()
 }
 
 /// VODKA'nın kendi runtime indiricisi (`scripts\get-runtimes.ps1`): yalnız sabitlenmiş resmi adreslerden indirir,
 /// her dosyayı SHA-256 ve imzayla doğrular. Başlatıcının "Install runtimes"ı ile aynı dosyalar, aynı yerlere.
 pub fn runtime_kur(dir: &Path) -> Result<(), String> {
-    runtime_kur_ilerleme(dir, None, |_| {}, || false)
+    runtime_kur_ilerleme(dir, None, &[], |_| {}, || false)
 }
 
 /// Önceki VODKA klasöründeki runtime'lar (D3D12, dlss, streamline, mfg, fsr, xess, SDL3) yenisinde yoksa kopyalanır.
@@ -225,12 +247,31 @@ const RUNTIME_SURE_SINIRI: std::time::Duration = std::time::Duration::from_secs(
 pub fn runtime_kur_ilerleme(
     dir: &Path,
     eski: Option<&Path>,
+    ek: &[&str],
     adim: impl Fn(&str),
     iptal: impl Fn() -> bool,
 ) -> Result<(), String> {
     if let Some(e) = eski {
         runtime_devral(e, dir);
     }
+    // varsayılan bileşenler eksikse betik bir kez; isteğe bağlılar (DLSS RR, INT8) tek tek, hataları kurulumu durdurmaz
+    if !eksik_runtimeler(dir).is_empty() || !d3d12_var(dir) {
+        betik(dir, None, &adim, &iptal)?;
+    }
+    for b in ek {
+        if iptal() {
+            break;
+        }
+        let eksik = RUNTIMELER.iter().any(|(ad, _, klasor, isaret)| ad == b && !dir.join(klasor).join(isaret).is_file());
+        if eksik {
+            let _ = betik(dir, Some(b), &adim, &iptal);
+        }
+    }
+    Ok(())
+}
+
+/// get-runtimes.ps1'i bir kez çalıştırır (`bilesen` verilirse yalnız o; `-File` ile tek değer ValidateSet'ten geçer).
+fn betik(dir: &Path, bilesen: Option<&str>, adim: &impl Fn(&str), iptal: &impl Fn() -> bool) -> Result<(), String> {
     let ps1 = dir.join("scripts").join("get-runtimes.ps1");
     if !ps1.is_file() {
         return Err(t!(
@@ -243,6 +284,7 @@ pub fn runtime_kur_ilerleme(
         .arg(&ps1)
         .arg("-Destination")
         .arg(dir)
+        .args(bilesen.map(|b| vec!["-Components".to_string(), b.to_string()]).unwrap_or_default())
         // -Components verilmez: `-File` ile virgüllü liste tek değer gider, betiğin ValidateSet'i reddeder (09.12 denendi).
         // Betiğin varsayılanı zaten BILESENLER'in aynısı.
         .current_dir(dir)
@@ -561,7 +603,7 @@ mod test {
         assert!(runtime_devral(&d, &y) >= 6 || !klasoru(&d));
         let adimlar = std::sync::Mutex::new(Vec::<String>::new());
         let bas = std::time::Instant::now();
-        runtime_kur_ilerleme(&y, None, |a| adimlar.lock().unwrap().push(a.to_string()), || false).unwrap();
+        runtime_kur_ilerleme(&y, None, &["DLSSRR"], |a: &str| adimlar.lock().unwrap().push(a.to_string()), || false).unwrap();
         println!("devral sonrası {} sn, inen: {:?}", bas.elapsed().as_secs(), adimlar.lock().unwrap());
         let _ = fs::remove_dir_all(&y);
         assert!(eksik_runtimeler(&d).is_empty(), "{:?}", eksik_runtimeler(&d));

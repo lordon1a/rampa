@@ -129,6 +129,72 @@ pub fn gb(b: u64) -> String {
     format!("{:.1} GB", b as f64 / 1_073_741_824.0).replace('.', if crate::dil::en() { "." } else { "," })
 }
 
+/// (kart adı, NVIDIA mı): ilk sorguda okunur, sonra önbellekten (nvidia-smi/PowerShell her seferinde yavaş).
+pub fn kart_bilgisi() -> (String, bool) {
+    static K: std::sync::OnceLock<(String, bool)> = std::sync::OnceLock::new();
+    K.get_or_init(|| {
+        let (_, ad, _, nvidia, _) = ekran_karti();
+        (ad, nvidia)
+    })
+    .clone()
+}
+
+/// Windows sayfa dosyası ayarı (kayıt defteri `PagingFiles`, VODKA PC Setup'ın `parse_pagefile`'ı ile aynı okuma).
+#[derive(Debug, PartialEq)]
+pub enum SayfaDosyasi {
+    /// Sistem yönetimli: gerektikçe büyür
+    Yonetimli,
+    /// Elle: en büyük üst sınır (MB)
+    Ozel(u64),
+    /// Kapalı
+    Yok,
+}
+
+pub fn sayfa_dosyasi_ayristir(veri: &str) -> SayfaDosyasi {
+    let girdiler: Vec<&str> = veri.split("\\0").flat_map(|p| p.split('\0')).map(str::trim).filter(|e| !e.is_empty()).collect();
+    if girdiler.is_empty() {
+        return SayfaDosyasi::Yok;
+    }
+    let mut en_buyuk = 0;
+    for g in girdiler {
+        let boyut: Vec<u64> = g.split_whitespace().skip(1).filter_map(|p| p.parse().ok()).collect();
+        if g.starts_with('?') || boyut.is_empty() || boyut.iter().all(|&s| s == 0) {
+            return SayfaDosyasi::Yonetimli;
+        }
+        en_buyuk = en_buyuk.max(*boyut.last().unwrap_or(&0));
+    }
+    SayfaDosyasi::Ozel(en_buyuk)
+}
+
+fn sayfa_dosyasi() -> Option<SayfaDosyasi> {
+    let s = calistir("reg", &["query", r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "/v", "PagingFiles"])?;
+    let l = s.lines().find(|l| l.contains("PagingFiles"))?;
+    let veri = l.split("REG_MULTI_SZ").nth(1).unwrap_or("").trim();
+    Some(sayfa_dosyasi_ayristir(veri))
+}
+
+/// Sayfa dosyasını sistem yönetimli yapar (VODKA PC Setup ile aynı değer: `<SystemDrive>\pagefile.sys 0 0`).
+/// Yönetici ister: UAC'yi kullanıcı onaylar; reddedilirse false. Etkisi Windows yeniden başlayınca.
+pub fn sayfa_dosyasi_yonetimli_yap() -> bool {
+    let surucu = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let ic = format!(
+        "Set-ItemProperty -Path ''HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management'' -Name PagingFiles -Type MultiString -Value ''{surucu}\\pagefile.sys 0 0''"
+    );
+    let dis = format!(
+        "$p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-Command','{ic}'; exit $p.ExitCode"
+    );
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &dis]);
+    #[cfg(windows)]
+    c.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    c.status().is_ok_and(|s| s.success()) && matches!(sayfa_dosyasi(), Some(SayfaDosyasi::Yonetimli))
+}
+
+/// VODKA'nın kuralı (0.5.0, os error 1455 çökmeleri): RAM + sayfa dosyası en az 36 GB, sayfa dosyası en az 16 GB.
+pub fn sayfa_dosyasi_istenen_mb(ram_mb: u64) -> u64 {
+    (36 * 1024u64).saturating_sub(ram_mb).max(16 * 1024)
+}
+
 /// Ekran kartı: (madde, ad, VRAM bayt, NVIDIA mı, sürücü sürümü).
 fn ekran_karti() -> (Madde, String, Option<u64>, bool, String) {
     if let Some(s) = calistir("nvidia-smi", &["--query-gpu=display_active,name,memory.total,driver_version", "--format=csv,noheader,nounits"]) {
@@ -583,7 +649,45 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     }
     let (islemci, is_parcacigi, ram_toplam) = islemci();
     let sanal_gb = sanal_bellek_gb();
-    if let Some(sg) = sanal_gb {
+    let ram_mb = ram_toplam / (1024 * 1024);
+    let sistem_bos = std::env::var("SystemDrive").ok().and_then(|d| disk_bos(Path::new(&format!("{d}\\"))));
+    let duzelt = || Some((t!("Sistem yönetimli yap", "Make system managed").into(), "sanal_yonet".into()));
+    let sd = sayfa_dosyasi();
+    match &sd {
+        Some(SayfaDosyasi::Yonetimli) => match sistem_bos {
+            Some(b) if b < 20 << 30 => v.push(m(
+                Durum::Uyari,
+                t!("Sanal bellek", "Page file"),
+                t!("sistem yönetimli ama C: sürücüsünde {} boş · büyüyebilmesi için ~20 GB lazım (yoksa 1455 çökmesi)",
+                   "system managed, but {} free on C: · needs ~20 GB to grow (else error 1455 crashes)", gb(b)),
+            )),
+            _ => v.push(m(Durum::Tamam, t!("Sanal bellek", "Page file"), t!("sistem yönetimli", "system managed"))),
+        },
+        Some(SayfaDosyasi::Ozel(mb)) if *mb >= sayfa_dosyasi_istenen_mb(ram_mb) => {
+            v.push(m(Durum::Tamam, t!("Sanal bellek", "Page file"), t!("elle · en çok {} GB", "custom · up to {} GB", mb / 1024)))
+        }
+        Some(SayfaDosyasi::Ozel(mb)) => v.push(Madde {
+            durum: Durum::Uyari,
+            ad: t!("Sanal bellek", "Page file").into(),
+            deger: t!("elle ve küçük · en çok {} GB, {} GB lazım (1455 / 0xC0000409 çökmesi)",
+                      "custom and small · up to {} GB, needs {} GB (error 1455 / 0xC0000409 crashes)",
+                      mb / 1024, sayfa_dosyasi_istenen_mb(ram_mb) / 1024),
+            eylem: duzelt(),
+        }),
+        Some(SayfaDosyasi::Yok) => v.push(Madde {
+            durum: Durum::Hata,
+            ad: t!("Sanal bellek", "Page file").into(),
+            deger: t!("kapalı · oyun 1455 hatasıyla çöker", "off · the game crashes with error 1455").into(),
+            eylem: duzelt(),
+        }),
+        None => {}
+    }
+    if ram_toplam > 0 && ram_toplam < 15 << 30 {
+        v.push(m(Durum::Uyari, "RAM", t!("{} · en az 16 GB gerekir; sanal belleği sistem yönetimli tut, öteki uygulamaları kapat",
+                                         "{} · 16 GB or more is needed; keep the page file system managed and close other apps", gb(ram_toplam))));
+    }
+    // kayıt defteri okunamadıysa eski ölçü: o anki sayfa dosyası boyutu
+    if let (Some(sg), None) = (sanal_gb, &sd) {
         let ram_g = ram_toplam as f32 / 1_073_741_824.0;
         let sg_txt = format!("{sg:.1} GB").replace('.', if crate::dil::en() { "." } else { "," });
         if sg < 8.0 && ram_g <= 34.0 {
@@ -603,10 +707,16 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
     }
     let onbellek = p.map(|p| klasor_boyutu(&p.cache_dir()).0).unwrap_or(0);
     let bos = p.and_then(|p| disk_bos(&p.dir));
-    if let Some(b) = bos {
-        // ilk açılışta shader önbelleği 5 GB'ı geçiyor (ölçüm: 5,4 GB)
-        if b < 8 * 1024 * 1024 * 1024 {
-            v.push(m(Durum::Uyari, t!("Diskte yer az", "Low disk space"), t!("{} boş · 8 GB lazım", "{} free · needs 8 GB", gb(b))));
+    // shader önbelleğinin sürücüsü: VODKA 20 GB boş ister (önbellek 9+ GB'a çıkıyor); öteki portlarda 8 GB yeter
+    let onb_bos = p.and_then(|p| {
+        let d = p.cache_dir();
+        disk_bos(d.ancestors().find(|a| a.exists()).unwrap_or(&d))
+    });
+    let esik: u64 = if p.is_some_and(|p| p.vodka()) { 20 } else { 8 };
+    if let Some(b) = onb_bos.or(bos) {
+        if b < esik << 30 {
+            v.push(m(Durum::Uyari, t!("Diskte yer az", "Low disk space"),
+                     t!("shader önbelleği sürücüsünde {} boş · {} GB lazım", "{} free on the shader cache drive · needs {} GB", gb(b), esik)));
         }
     }
     let ssd = p.and_then(|p| p.oyun_dir().or_else(|| Some(p.dir.clone()))).and_then(|d| ssd_mi(&d));
@@ -775,12 +885,15 @@ pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
     }
     let k = kart.to_ascii_uppercase();
     if nvidia {
-        let ana = s.split('.').next().and_then(|x| x.parse::<u32>().ok())?;
-        if ana > 0 && ana < 560 {
+        let mut parca = s.split('.');
+        let ana = parca.next().and_then(|x| x.parse::<u32>().ok())?;
+        let alt = parca.next().and_then(|x| x.parse::<u32>().ok()).unwrap_or(0);
+        // VODKA PC Setup'ın MIN_NVIDIA_DRIVER'ı (572.16): DLSS 4 / kare üretimi ve daha az sürücü sıfırlanması
+        if ana > 0 && (ana, alt) < (572, 16) {
             return Some(Madde {
                 durum: Durum::Uyari,
                 ad: t!("NVIDIA sürücüsü", "NVIDIA driver").into(),
-                deger: t!("{s} · eski (560+ önerilir)", "{s} · outdated (560+ recommended)"),
+                deger: t!("{s} · eski (572.16+ önerilir)", "{s} · outdated (572.16+ recommended)"),
                 eylem: Some((t!("İndir", "Download").into(), "surucu:nvidia".into())),
             });
         }
@@ -808,6 +921,23 @@ pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
 /// Paketteki kritik çalışma zamanı dosyalarını denetler: D3D12Core.dll, Visual C++, DLSS/FSR.
 pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
     let mut v = Vec::new();
+    if p.vodka() {
+        let (kart, _) = kart_bilgisi();
+        let toplam = crate::vodka::RUNTIMELER.iter().filter(|(b, ..)| crate::vodka::gerekli_mi(b, nvidia, &kart)).count();
+        let eksik = crate::vodka::eksik_runtimeler_kart(&p.dir, nvidia, &kart);
+        if eksik.is_empty() {
+            v.push(m(Durum::Tamam, t!("VODKA runtime'ları", "VODKA runtimes"), t!("{toplam}/{toplam} hazır", "{toplam}/{toplam} ready")));
+        } else {
+            let adlar: Vec<&str> = eksik.iter().map(|(_, a)| *a).collect();
+            v.push(Madde {
+                durum: if eksik.iter().any(|(b, _)| *b == "D3D12") { Durum::Hata } else { Durum::Uyari },
+                ad: t!("VODKA runtime'ları", "VODKA runtimes").into(),
+                deger: t!("{}/{toplam} · eksik: {}", "{}/{toplam} · missing: {}", toplam - eksik.len(), adlar.join(", ")),
+                eylem: Some((t!("Eksikleri kur", "Install missing").into(), "vodka_rt".into())),
+            });
+        }
+        return v;
+    }
     let bin = p.bin();
     if !bin.join("D3D12").join("D3D12Core.dll").is_file() {
         v.push(Madde {
@@ -923,3 +1053,24 @@ mod surucu_ve_runtime_test {
 }
 
 
+
+#[cfg(test)]
+mod sayfa_test {
+    use super::*;
+    #[test]
+    fn sayfa_dosyasi_okunur_ve_esik() {
+        assert_eq!(sayfa_dosyasi_ayristir(r"?:\pagefile.sys"), SayfaDosyasi::Yonetimli);
+        assert_eq!(sayfa_dosyasi_ayristir(r"C:\pagefile.sys 0 0"), SayfaDosyasi::Yonetimli);
+        assert_eq!(sayfa_dosyasi_ayristir(r"C:\pagefile.sys"), SayfaDosyasi::Yonetimli);
+        assert_eq!(sayfa_dosyasi_ayristir(r"C:\pagefile.sys 16384 40960"), SayfaDosyasi::Ozel(40960));
+        assert_eq!(sayfa_dosyasi_ayristir(r"C:\pagefile.sys 1024 4096\0D:\pagefile.sys 2048 8192"), SayfaDosyasi::Ozel(8192));
+        assert_eq!(sayfa_dosyasi_ayristir(""), SayfaDosyasi::Yok);
+        // 16 GB RAM: 20 GB sayfa dosyası; 32 GB RAM: en az 16 GB
+        assert_eq!(sayfa_dosyasi_istenen_mb(16 * 1024), 20 * 1024);
+        assert_eq!(sayfa_dosyasi_istenen_mb(32 * 1024), 16 * 1024);
+        assert!(crate::vodka::gerekli_mi("DLSSINT8", true, "NVIDIA GeForce RTX 3070 Ti Laptop GPU"));
+        assert!(!crate::vodka::gerekli_mi("DLSSINT8", true, "NVIDIA GeForce RTX 4070"));
+        assert!(!crate::vodka::gerekli_mi("DLSSRR", false, "AMD Radeon RX 7800 XT"));
+        assert!(crate::vodka::gerekli_mi("XeSS", false, "AMD Radeon RX 7800 XT"));
+    }
+}

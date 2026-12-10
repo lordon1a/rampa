@@ -1046,10 +1046,10 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     let neden = if son.contains("paging file is too small") || son.contains("os error 1455") || son.contains("0xc000012d")
         || u32_kod == Some(0xC000_012D)
         || son.contains("os error 1450") || son.contains("insufficient system resources") || son.contains("yeterli sistem kaynağı yok")
-        || son.contains("commit headroom fell below")
+        || son.contains("commit headroom fell below") || son.contains("llvm error: out of memory")
     {
-        t!("Windows'un sanal belleği (page file) doldu. Sistem sayfasındaki Sanal bellek satırından büyüt (en az 32 GB), sonra tekrar dene.",
-           "Windows ran out of page file. Enlarge it from the Page file row on the System page (at least 32 GB), then try again.")
+        t!("Windows'un sanal belleği (page file) doldu (os error 1455). Sistem sayfasında Sanal bellek → \"Sistem yönetimli yap\", C: sürücüsünde 20 GB boş yer bırak, Windows'u yeniden başlat.",
+           "Windows ran out of page file (os error 1455). On the System page, Page file → \"Make system managed\", keep 20 GB free on C:, and restart Windows.")
     } else if son.contains("not enough space on the disk") || son.contains("os error 112") {
         t!("Diskte yer kalmadı. Shader önbelleği ve kayıtlar için oyunun olduğu diskte en az 15 GB boş yer aç.",
            "The disk is full. Free at least 15 GB on the game's drive for the shader cache and saves.")
@@ -1079,6 +1079,13 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     } else if u32_kod == Some(0x8000_0003) {
         t!("Oyun iç kontrolde durdu (0x80000003). Çoğunlukla eksik DLSS/FSR DLL'i, eski ekran kartı sürücüsü veya 8 GB VRAM aşımı yüzünden olur; Series S ve 1080p altı dene.",
            "Hit an internal breakpoint (0x80000003). Usually missing DLSS/FSR DLLs, outdated GPU driver, or 8 GB VRAM overflow; try Series S at 1080p or lower.")
+    } else if son.contains("+0x2215c35") || son.contains("+0x23cf683") {
+        // VODKA 0.5.0 diagnose_exit_code: oyunun 30 sn donma bekçisi
+        t!("30 saniyelik donma bekçisi (0xC0000005): bir kare ya da shader derlemesi 30 sn'den uzun takıldı. Tekrar Oyna'ya bas, derlenen shader'lar kayıtlı. Oyun içinde oluyorsa arka plandaki ağır programları kapat.",
+           "30-second hang watchdog (0xC0000005): a frame or shader compile stalled for over 30 s. Press Play again, compiled shaders are kept. If it happens mid-game, close heavy background apps.")
+    } else if son.contains("d3d12 xdxr error") || son.contains("887e0003") {
+        t!("Direct3D 12 başlatılamadı. Sistem'den VODKA runtime'larını kontrol et, Windows Grafik Ayarları'nda vodka.exe'yi Yüksek performans (NVIDIA) yap, RivaTuner/MSI Afterburner'ı kapat.",
+           "Direct3D 12 failed to start. Check VODKA runtimes on the System page, set vodka.exe to High performance (NVIDIA) in Windows Graphics Settings, and close RivaTuner/MSI Afterburner.")
     } else if u32_kod == Some(0xC000_0005) {
         t!("Bellek erişim hatası (0xC0000005). VRAM/RAM taşması, uyumsuz mod (dxgi.dll/winmm.dll) veya yanlış paket/sürücüden olur (AMD'de larp-amd gerekir, NVIDIA'da shader belleği).",
            "Memory access violation (0xC0000005). Caused by VRAM/RAM exhaustion, a clashing mod (dxgi.dll/winmm.dll), or wrong build/driver (AMD needs larp-amd; NVIDIA needs shader heap).")

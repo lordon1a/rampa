@@ -984,3 +984,6 @@ Sırada:
 ## 10.12 21:20 — v0.6.57 (VODKA 0.5.1 kontrolü)
 - Kanıtlı: 0.5.1 zip'inde yalnız vodka.exe, vodka-launcher.exe, CHANGELOG değişti; get-runtimes.ps1 ve shader-replace aynı. Exe değişkenlerinden Rampa'nın kullandığı hiçbiri kalkmadı.
 - Kanıtlı: Rampa'nın VODKA ortamında eksikler vardı (process.rs v0.5.1 ile karşılaştırma): LARP_XESS_PATH, LARP_XESS_FG (oyun içi frame_generator=xess + 2x-4x → MFG yerine), LARP_NO_TEARING, LARP_ULTRAWIDE, LARP_DS_* (0.4.14'ten beri), subrender 5-8 sıkıştırma. Eklendi, testli.
+- VODKA başlatıcısı (Runtimes + PC Setup, v0.5.1 kaynağı) ile denklik: 9 runtime tablosu (DLSS RR NVIDIA'da, INT8 RTX 20/30'da), Sistem'de "VODKA runtime'ları x/y · Eksikleri kur", açılışta eksikleri sessiz tamamlama, VODKA kurulumunda isteğe bağlılar. Sanal bellek kayıt defterinden (yönetimli/elle/kapalı, 36 GB commit kuralı, C: 20 GB) + tek tık "Sistem yönetimli yap" (UAC). RAM <15 GB uyarısı, önbellek diski VODKA'da 20 GB, NVIDIA sürücü eşiği 572.16, 0.5 çökme açıklamaları (1455/llvm OOM, 30 sn bekçi, D3D12 XDXR).
+- Kanıtlı: gerçek indirme sandbox'ta (devral 2 sn, DLSSRR tek bileşen 72 sn); Sistem sayfası gizli ekranda 7/9 + Eksikleri kur.
+- Kanıtlanmamış: "Sistem yönetimli yap" UAC akışı elle denenmedi (sistem ayarını değiştirir).
