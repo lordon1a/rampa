@@ -1,5 +1,13 @@
 # Rampa — STATUS
 
+## 10.12 20:25 — v0.6.55 YAYINDA (canlı güncelleme 0.6.54 -> 0.6.55 görünmez masaüstünde geldi, yayından ~2 dk sonra)
+- Paylaşılan mod dosyası hatası (Yiğit, VODKA: Menyoo açık görünüyor, dxgi.dll OptiScaler): iki mod aynı `.kapali` adını
+  kullanıyor, ikinci kapatma birincinin kopyasını siliyordu. Artık paylaşılan dosya `<dosya>.<mod id>.kapali`'ya kapanır,
+  kaldırma başka modun dosyasına/kopyasına dokunmaz, dosyası kayıp/başkasınınki olan kart "kurulu değil" görünür,
+  `paylasim_onar` (Modlar listelenirken, oyun kapalıyken) kapalı kartın yerinde kalan dxgi'sini kendi kopyasına taşır.
+  Testler: paylasilan_dxgi_kopyalari_karismaz, eski_hatanin_biraktigi_dxgi_onarilir.
+- Derleme: denemeler `--profile hizli`, release yalnız yayinla.ps1'de (yayın 21 dk sürdü: test + release).
+
 ## 10.12 19:20 — v0.6.55 hazırlığı
 - vise-skate (xdyujx): Rampa zip'i %LOCALAPPDATA%\Rampa veri\vise-skate\surum-* klasörüne açar, modun setup-gui.ps1 sihirbazını
   VISE_SKATE_LarpBin=<seçili portun bin>, GameDir, GeneratedDir/SkateDataDir (sürümler/portlar arası ortak) ile başlatır.
