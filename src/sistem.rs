@@ -973,9 +973,32 @@ pub fn surucu_sorunu(kart: &str, surucu: &str, nvidia: bool) -> Option<Madde> {
     None
 }
 
+/// Portların exe'lerinin istediği Visual C++ 2015-2022 x64 dosyaları (vodka.exe ve larp.exe üçünü de yükler; 11.12
+/// Discord: Redistributable'ı olmayan bilgisayar). Önce paketin kendi klasörü, sonra System32. Döner: eksikler.
+pub fn vc_eksik(paket_dizinleri: &[&std::path::Path]) -> Vec<&'static str> {
+    let sys = std::env::var_os("SystemRoot").map(|r| std::path::PathBuf::from(r).join("System32"));
+    ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
+        .into_iter()
+        .filter(|ad| !paket_dizinleri.iter().any(|d| d.join(ad).is_file()) && !sys.as_ref().is_some_and(|s| s.join(ad).is_file()))
+        .collect()
+}
+
+fn vc_madde(eksik: &[&str]) -> Madde {
+    Madde {
+        durum: Durum::Hata,
+        ad: "Visual C++ Runtime".into(),
+        deger: t!("eksik: {} (oyun açılmaz)", "missing: {} (the game won't start)", eksik.join(", ")),
+        eylem: Some((t!("İndir", "Download").into(), "vcredist".into())),
+    }
+}
+
 /// Paketteki kritik çalışma zamanı dosyalarını denetler: D3D12Core.dll, Visual C++, DLSS/FSR.
 pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
     let mut v = Vec::new();
+    let vc = vc_eksik(&[&p.bin(), &p.dir]);
+    if !vc.is_empty() {
+        v.push(vc_madde(&vc));
+    }
     if p.vodka() {
         let (kart, _) = kart_bilgisi();
         let toplam = crate::vodka::RUNTIMELER.iter().filter(|(b, ..)| crate::vodka::gerekli_mi(b, nvidia, &kart)).count();
@@ -1000,17 +1023,6 @@ pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
             ad: "D3D12 Agility SDK".into(),
             deger: t!("D3D12Core.dll eksik", "D3D12Core.dll missing").into(),
             eylem: Some((t!("Onar", "Repair").into(), "larp_onar".into())),
-        });
-    }
-    let sys_vc = std::env::var_os("SystemRoot")
-        .map(|r| std::path::PathBuf::from(r).join("System32").join("vcruntime140.dll"))
-        .map_or(false, |y| y.is_file());
-    if !bin.join("vcruntime140.dll").is_file() && !sys_vc {
-        v.push(Madde {
-            durum: Durum::Hata,
-            ad: "Visual C++ Runtime".into(),
-            deger: t!("vcruntime140.dll eksik", "vcruntime140.dll missing").into(),
-            eylem: Some((t!("İndir", "Download").into(), "vcredist".into())),
         });
     }
     let dlss_var = bin.join("dlss").join("nvngx_dlss.dll").is_file();
@@ -1127,5 +1139,22 @@ mod sayfa_test {
         assert!(!crate::vodka::gerekli_mi("DLSSINT8", true, "NVIDIA GeForce RTX 4070"));
         assert!(!crate::vodka::gerekli_mi("DLSSRR", false, "AMD Radeon RX 7800 XT"));
         assert!(crate::vodka::gerekli_mi("XeSS", false, "AMD Radeon RX 7800 XT"));
+    }
+}
+
+#[cfg(test)]
+mod vc_test {
+    #[test]
+    fn vc_paket_klasorunden_ya_da_system32den() {
+        let d = std::env::temp_dir().join(format!("rampa-test-vc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for ad in ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"] {
+            std::fs::write(d.join(ad), b"mz").unwrap();
+        }
+        assert!(super::vc_eksik(&[&d]).is_empty(), "pakette varsa eksik yok");
+        // bu makinede System32'de kurulu: boş klasörle de eksik çıkmaz
+        assert!(super::vc_eksik(&[&d.join("yok")]).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

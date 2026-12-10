@@ -1020,3 +1020,9 @@ Sırada:
 
 ## 11.12 01:15 — v0.6.64: VCRUNTIME140
 - Discord: VC++ Redistributable olmayan bilgisayarda "VCRUNTIME140.dll bulunamadı", Rampa hiç açılmıyor. Sebep: Rust MSVC varsayılanı dinamik CRT. .cargo/config.toml → +crt-static (rampa.exe ve tuslar DLL'i). dumpbin -dependents: yeni exe ve DLL'de VCRUNTIME/api-ms-win-crt yok (0.6.63'te vardı). Gizli açılış ve 201 test tamam.
+- 0.6.64 kanıt: yayındaki rampa.exe dumpbin'de VCRUNTIME/api-ms-win-crt yok; 0.6.63→0.6.64 canlı güncelleme hash 90d2085b.
+
+## 11.12 01:40 — v0.6.65
+- Visual C++ kontrolü VODKA dahil her portta, 3 dosya (vcruntime140, vcruntime140_1, msvcp140; vodka.exe ve larp.exe üçünü de yükler). Oyna'dan önce eksikse açık mesaj (Sistem → İndir: aka.ms vc_redist).
+- Türkçe yama harfleri: ilk kurulumda safe_font=0; eski kurulumlarda bir kez 0 (tr-harf işareti, oyuncunun sonraki seçimine dokunulmaz). Yamacının issue #3 cevabı: safe_font=0 ile menü/altyazı/HUD ğşıİ gösterir, yalnız büyük başlık fontunda yok. Oyunda görülmedi.
+- Sirius Çeviri yaması (Discord zip): kapalı kaynak, şifreli .bin, anti-debug, süreç listesi "victory.exe,…,darner.exe,larp*" — vodka.exe yok, VODKA'da bu yüzden çalışmıyor. Ağ API'si yok; ffmpeg yalnız isteğe bağlı radyo. Rampa'ya alınmadı; Sirius'tan vodka.exe eklemesi istenmeli.

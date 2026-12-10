@@ -147,7 +147,7 @@ export component TurkceSayfa inherits Rectangle {
         rozet-renk: T.soluk;
         for s[i] in [
             { ad: @tr("Yama açık"), alt: @tr("Kapalıyken oyun İngilizce açılır; dosyalar yerinde kalır.") },
-            { ad: @tr("Türkçe harf güvenliği"), alt: @tr("Oyun fontunda ğ ş ı İ kutu çıkarsa açık tut (g s i I yazar; ç ö ü kalır).") }
+            { ad: @tr("Türkçe harf güvenliği"), alt: @tr("Kapalı önerilir: menü, altyazı ve HUD ğ ş ı İ gösterir. Açıkken g s i I yazar (büyük ekran başlıkları için).") }
         ]: Rectangle {
             x: 22px; y: 60px + i * 64px; width: parent.width - 44px; height: 56px;
             Text { x: 0; y: 6px; text: s.ad; color: kurulu ? T.metin : T.sonuk; font-size: 14px; font-weight: 600; }

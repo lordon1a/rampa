@@ -20,6 +20,20 @@ fn mods_yolu(bin: &Path) -> (PathBuf, PathBuf) {
     (m.join(MOD_DLL), m.join("tr_yama"))
 }
 
+/// Eski kurulumlarda bir kez: yamanın varsayılanı olan harf güvenliğini (ğ ş ı İ → g s i I) kapatır. `isaret` dosyası
+/// yazılınca bir daha bakılmaz; oyuncu sonradan açarsa dokunulmaz. Döner: değiştirildi mi.
+pub fn turkce_harf_gecisi(bin: &Path, isaret: &Path) -> bool {
+    if isaret.exists() {
+        return false;
+    }
+    let d = durum(bin);
+    if !d.kurulu {
+        return false;
+    }
+    let _ = fs::write(isaret, b"1");
+    d.guvenli_harf && ini_yaz(&aktif_tr_yama_dir(bin).join("tr_yama.ini"), "safe_font", "0").is_ok()
+}
+
 /// Türkçe yamanın etkin `tr_yama` klasörü: `bin\mods\gta6-tr-yama.dll` kuruluysa `bin\mods\tr_yama`, değilse `bin\tr_yama`.
 pub fn aktif_tr_yama_dir(bin: &Path) -> PathBuf {
     let (mdll, mdir) = mods_yolu(bin);
@@ -299,6 +313,10 @@ pub fn kur_yer(bin: &Path, zip_yol: &Path, surum: &str, mods_klasorune: bool) ->
     if let Some((acik, guvenli_harf)) = korunan {
         let _ = ini_yaz(&ini, "enabled", if acik { "1" } else { "0" });
         let _ = ini_yaz(&ini, "safe_font", if guvenli_harf { "1" } else { "0" });
+    } else {
+        // ilk kurulum: gerçek Türkçe harfler (11.12 Discord: "türkçe karakter kullanmıyor, asagida yazıyor"). Yamacı:
+        // safe_font = 0 ile menü, altyazı ve HUD ğ ş ı İ'yi sorunsuz gösteriyor; yalnız büyük ekran başlıklarında yok
+        let _ = ini_yaz(&ini, "safe_font", "0");
     }
     // Rampa'nın kurduğunu işaretle (kaldırırken yalnız kendi kurduğumuzu sileriz)
     fs::write(dir.join(ISARET), format!("{surum}\r\n{}\r\n", crate::indir::sha256_dosya(&dll_hedef).unwrap_or_default()))
@@ -444,8 +462,16 @@ mod test {
         assert!(bin.join("tr_yama").join("01.tsv").is_file());
         assert!(!k.join("kacak.txt").exists(), "zip-slip girdisi yazılmamalı");
         let d = durum(&bin);
-        assert!(d.kurulu && d.acik && d.guvenli_harf && !d.yabanci_winmm);
+        assert!(d.kurulu && d.acik && !d.guvenli_harf && !d.yabanci_winmm, "ilk kurulumda Türkçe harfler açık");
         assert_eq!(d.surum.as_deref(), Some("v1.0.1"));
+        // eski kurulum (harf güvenliği açık): bir kez kapanır, sonra oyuncunun seçimine dokunulmaz
+        let isaret = k.join("harf-isaret");
+        ini_yaz(&bin.join("tr_yama").join("tr_yama.ini"), "safe_font", "1").unwrap();
+        assert!(turkce_harf_gecisi(&bin, &isaret));
+        assert!(!durum(&bin).guvenli_harf);
+        ini_yaz(&bin.join("tr_yama").join("tr_yama.ini"), "safe_font", "1").unwrap();
+        assert!(!turkce_harf_gecisi(&bin, &isaret), "ikinci kez dokunmaz");
+        assert!(durum(&bin).guvenli_harf);
 
         // kullanıcı kapattı, güncelleme ayarı ezmemeli
         ini_yaz(&bin.join("tr_yama").join("tr_yama.ini"), "enabled", "0").unwrap();

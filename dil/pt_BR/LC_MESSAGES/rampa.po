@@ -2089,6 +2089,11 @@ msgstr "Off"
 msgid "Kapalı · {}"
 msgstr "Off · {}"
 
+#. EN: Off is recommended: menus, subtitles and HUD show ğ ş ı İ. On writes g s i I instead (for the big full-screen titles).
+#. ceviri: yok
+msgid "Kapalı önerilir: menü, altyazı ve HUD ğ ş ı İ gösterir. Açıkken g s i I yazar (büyük ekran başlıkları için)."
+msgstr "Off is recommended: menus, subtitles and HUD show ğ ş ı İ. On writes g s i I instead (for the big full-screen titles)."
+
 #. EN: When off, the game starts in English; the files stay in place.
 #. ceviri: yok
 msgid "Kapalıyken oyun İngilizce açılır; dosyalar yerinde kalır."
@@ -3194,6 +3199,11 @@ msgstr "Cannot import cache while the game is running."
 msgid "Oyun açıkken önbellek silinmez."
 msgstr "The cache can't be cleared while the game runs."
 
+#. EN: The game can't start: the Microsoft Visual C++ runtime is missing ({}). Press Download on the \"Visual C++ Runtime\" row on the System page, install it, then Play.
+#. ceviri: yok
+msgid "Oyun açılamaz: Microsoft Visual C++ çalışma kütüphanesi eksik ({}). Sistem sayfasında \"Visual C++ Runtime\" satırındaki İndir'e bas, kur, sonra Oyna."
+msgstr "The game can't start: the Microsoft Visual C++ runtime is missing ({}). Press Download on the \"Visual C++ Runtime\" row on the System page, install it, then Play."
+
 #. EN: Preparing shaders before the game starts. The game opens by itself when this is done.
 #. ceviri: yok
 msgid "Oyun açılmadan önce shader'lar hazırlanıyor. Bitince oyun kendiliğinden açılır."
@@ -3253,11 +3263,6 @@ msgstr "Contains no game files · larp comes from its official GitHub release"
 #. ceviri: yok
 msgid "Oyun dxgi.dll içinde çöktü. Bu dosya bir moda ait (OptiScaler, eziogg, DLSS 5 ya da Menyoo): Modlar'dan o modu kapatıp tekrar dene."
 msgstr "The game crashed inside dxgi.dll. That file belongs to a mod (OptiScaler, eziogg, DLSS 5 or Menyoo): turn it off in Mods and try again."
-
-#. EN: Keep on if ğ ş ı İ show as boxes in the game font (writes g s i I; ç ö ü stay).
-#. ceviri: yok
-msgid "Oyun fontunda ğ ş ı İ kutu çıkarsa açık tut (g s i I yazar; ç ö ü kalır)."
-msgstr "Keep on if ğ ş ı İ show as boxes in the game font (writes g s i I; ç ö ü stay)."
 
 #. EN: Hit an internal breakpoint (0x80000003). Usually missing DLSS/FSR DLLs, outdated GPU driver, or 8 GB VRAM overflow; try Series S at 1080p or lower.
 #. ceviri: yok
@@ -3728,6 +3733,11 @@ msgstr "Updating Rampa, it reopens in a moment…"
 #. ceviri: yok
 msgid "Rampa indiriliyor · %{:.0}"
 msgstr "Downloading Rampa · {:.0}%"
+
+#. EN: Rampa checked itself: {}.
+#. ceviri: yok
+msgid "Rampa kendini denetledi: {}."
+msgstr "Rampa checked itself: {}."
 
 #. EN: Rampa downloads and verifies the mod and puts it into Gimzzy's mfg folder.
 #. ceviri: yok
@@ -4599,6 +4609,11 @@ msgstr "Install the patch with one button on the Turkish page. After you start t
 msgid "Türkçe yama"
 msgstr "Turkish patch"
 
+#. EN: the Turkish patch now shows ğ ş ı İ (if big titles show boxes, turn on \"Türkçe harf güvenliği\" on the Türkçe page)
+#. ceviri: yok
+msgid "Türkçe yama artık ğ ş ı İ harflerini gösteriyor (büyük başlıklarda kutu çıkarsa Türkçe sayfasından \"Türkçe harf güvenliği\"ni aç)"
+msgstr "the Turkish patch now shows ğ ş ı İ (if big titles show boxes, turn on \"Türkçe harf güvenliği\" on the Türkçe page)"
+
 #. EN: Turkish patch on
 #. ceviri: yok
 msgid "Türkçe yama açık"
@@ -5304,6 +5319,11 @@ msgstr "On dilih, {} makes black squares on the ground (dilih #180). Fix: sets t
 msgid "donma > 1 sn"
 msgstr "freezes > 1 s"
 
+#. EN: fixed the dxgi.dll slot (a disabled mod's file was still in place)
+#. ceviri: yok
+msgid "dxgi.dll yuvası düzeltildi (kapalı modun dosyası yerinde kalmıştı)"
+msgstr "fixed the dxgi.dll slot (a disabled mod's file was still in place)"
+
 #. EN: low fps (worst 5% of moments)
 #. ceviri: yok
 msgid "düşük fps (en kötü %5'lik anlar)"
@@ -5313,6 +5333,11 @@ msgstr "low fps (worst 5% of moments)"
 #. ceviri: yok
 msgid "düşük fps henüz ölçülmedi"
 msgstr "low fps not measured yet"
+
+#. EN: missing: {} (the game won't start)
+#. ceviri: yok
+msgid "eksik: {} (oyun açılmaz)"
+msgstr "missing: {} (the game won't start)"
 
 #. EN: manual
 #. ceviri: yok
@@ -6004,11 +6029,6 @@ msgstr "english"
 msgid "uyumsuz ayar bulundu"
 msgstr "mismatch found"
 
-#. EN: vcruntime140.dll missing
-#. ceviri: yok
-msgid "vcruntime140.dll eksik"
-msgstr "vcruntime140.dll missing"
-
 #. EN: vise-skate setup wizard opened ({}): pick your Skate 3 ISO, get the downloads, press Install. The first run takes 15-25 min; the card shows installed when done.
 #. ceviri: yok
 msgid "vise-skate kurulum sihirbazı açıldı ({}): Skate 3 ISO'nu seç, İndirilecekleri al, Install'a bas. İlk sefer 15-25 dk sürer; bitince kart kurulu görünür."
@@ -6329,6 +6349,11 @@ msgstr "{} removed."
 msgid "{} kaldırıldı; oyun dosyalarının aslı geri kondu."
 msgstr "{} removed; the original game files are back."
 
+#. EN: {} was off but showed as on: fixed its record
+#. ceviri: yok
+msgid "{} kapalıydı ama açık görünüyordu: kaydı düzeltildi"
+msgstr "{} was off but showed as on: fixed its record"
+
 #. EN: Asked {} to close.
 #. ceviri: yok
 msgid "{} kapatılması istendi."
@@ -6473,6 +6498,11 @@ msgstr "{} {} installed. Keep Spotify desktop open (device: This computer), get 
 #. ceviri: yok
 msgid "{} {} oyun klasörüne kuruldu. Oyunda {} ile aç/kapa; çift tuş simgesi koruması otomatik açık."
 msgstr "{} {} installed into the game folder. Toggle in game with {}; double-prompt guard is active automatically."
+
+#. EN: {} updated to {}; it was off and stays off.
+#. ceviri: yok
+msgid "{} {} sürümüne güncellendi; kapalıydı, kapalı kaldı."
+msgstr "{} updated to {}; it was off and stays off."
 
 #. EN: {} · no effect on this console
 #. ceviri: yok

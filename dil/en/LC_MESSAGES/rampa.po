@@ -1951,3 +1951,6 @@ msgstr "Anonymous user count"
 
 msgid "Yalnız \"Rampa açık\" sinyali; kimlik, IP ya da bilgisayar bilgisi gitmez."
 msgstr "Only a \"Rampa is open\" signal; no identity, IP or computer info is sent."
+
+msgid "Kapalı önerilir: menü, altyazı ve HUD ğ ş ı İ gösterir. Açıkken g s i I yazar (büyük ekran başlıkları için)."
+msgstr "Off is recommended: menus, subtitles and HUD show ğ ş ı İ. On writes g s i I instead (for the big full-screen titles)."

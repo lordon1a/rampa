@@ -1668,7 +1668,17 @@ fn acilis_doktoru(ui: &AppWindow) {
         modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar)
     };
     let Some(h) = h else { return };
-    let duzeltilen = modlar::doktor(&h);
+    let mut duzeltilen = modlar::doktor(&h);
+    // Türkçe yama: bir kez gerçek Türkçe harflere geç (paket klasörü başına bir işaret)
+    if let Some(veri) = ayar::veri_dir() {
+        let ad: String = h.bin_dir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let isaret = veri.join("tr-harf").join(ad);
+        let _ = std::fs::create_dir_all(veri.join("tr-harf"));
+        if yama::turkce_harf_gecisi(&h.bin_dir, &isaret) {
+            duzeltilen.push(t!("Türkçe yama artık ğ ş ı İ harflerini gösteriyor (büyük başlıklarda kutu çıkarsa Türkçe sayfasından \"Türkçe harf güvenliği\"ni aç)",
+                               "the Turkish patch now shows ğ ş ı İ (if big titles show boxes, turn on \"Türkçe harf güvenliği\" on the Türkçe page)"));
+        }
+    }
     if duzeltilen.is_empty() {
         return;
     }

@@ -727,6 +727,15 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
 pub fn larp(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     // oyuncu profili: klasörü yoksa açılır, varsayılanın grafik ayarı (settings.ini) bir kez taşınır
     crate::profil::hazirla(p);
+    // Visual C++ yoksa oyun Windows'un "VCRUNTIME140.dll bulunamadı" kutusuyla açılmaz: önceden açıkça söylenir
+    let vc = crate::sistem::vc_eksik(&[&p.bin(), &p.dir]);
+    if !vc.is_empty() {
+        return Err(t!(
+            "Oyun açılamaz: Microsoft Visual C++ çalışma kütüphanesi eksik ({}). Sistem sayfasında \"Visual C++ Runtime\" satırındaki İndir'e bas, kur, sonra Oyna.",
+            "The game can't start: the Microsoft Visual C++ runtime is missing ({}). Press Download on the \"Visual C++ Runtime\" row on the System page, install it, then Play.",
+            vc.join(", ")
+        ));
+    }
     if p.vodka() {
         return vodka(p, a);
     }
