@@ -657,31 +657,10 @@ impl Oyun {
 
 /// VODKA'yı kendi başlatıcısı gibi açar (bkz. vodka.rs). Direct3D 12 runtime'ı yoksa önce VODKA'nın kendi
 /// indiricisi çalışır (başlatıcının "Install runtimes"ı ile aynı dosyalar).
-fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
-    let Some(oyun) = p.oyun_dir() else {
-        return Err(t!("Oyun klasörü seçilmemiş.", "The game folder isn't set."));
-    };
-    if !p.oyun_var() {
-        return Err(t!("Oyun klasöründe game_scarlett_master.exe yok.", "There's no game_scarlett_master.exe in the game folder."));
-    }
-    if !crate::vodka::d3d12_var(&p.dir) {
-        crate::vodka::runtime_kur(&p.dir)?;
-    }
-    // VODKA'nın kendi başlatıcısının ayarı yanlış oyun/kayıt klasörü gösteriyorsa düzelt (iki başlatıcı aynı yeri görsün)
-    crate::vodka::baslatici_ayarini_onar(&p.dir);
-    if crate::modlar::truekeys_aktif(&oyun) {
-        crate::modlar::truekeys_ini_hazirla(&oyun);
-    }
-    crate::secenek::kart_uygula(a, &p.larp_exe());
-    let cfg = crate::vodka::ayar(&p.dir);
-    let mut args = crate::vodka::argumanlar(&oyun, &cfg, a.series_x, a.intro);
-    // Rampa'da seçilen akış bütçesi (Grafik → stream_budget, paketin options.ini'si) VODKA'da da geçerli: önceden yalnız
-    // VODKA başlatıcısının `streamBudget`'ı verilirdi, Rampa'daki seçim her açılışta yok sayılırdı (09.12 Discord:
-    // "VRAM olayı çözülmüştü, çık gir yaptım gene aynı")
-    let butce = secenekler(&p.dir).akis_butcesi;
-    if butce != "default" {
-        vodka_butce_uygula(&mut args, &butce);
-    }
+/// VODKA'ya verilen LARP_* ortamı. Oyun da shader hazırlığı da bunu alır: VODKA başlatıcısında ikisi aynı
+/// `prepare_command`'dan geçer (pipeline önbelleği bu ayarlara bağlı; hazırlık farklı ortamla yapılırsa oyun
+/// pipeline'ları yine oynarken derler).
+pub fn vodka_ortam(p: &Paket, a: &Ayar) -> Vec<(String, String)> {
     let mut rampa = crate::secenek::ortam(a);
     // Rampa'nın otomatik derleyici sayısı yalnız açıkça seçildiyse (VODKA başlatıcısı vermez)
     if a.ek.get("ek_derleyici").map_or(true, |x| x == "default") {
@@ -699,6 +678,42 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
         ortam.retain(|(k, _)| k != "LARP_MFG_UNLOCKER" && k != "LARP_XESS_FG");
         ortam.push(("LARP_MFG_UNLOCKER".into(), p.bin().join("winmm.dll").display().to_string()));
     }
+    ortam
+}
+
+fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
+    let Some(oyun) = p.oyun_dir() else {
+        return Err(t!("Oyun klasörü seçilmemiş.", "The game folder isn't set."));
+    };
+    if !p.oyun_var() {
+        return Err(t!("Oyun klasöründe game_scarlett_master.exe yok.", "There's no game_scarlett_master.exe in the game folder."));
+    }
+    if !crate::vodka::d3d12_var(&p.dir) {
+        crate::vodka::runtime_kur(&p.dir)?;
+    }
+    // VODKA'nın kendi başlatıcısının ayarı yanlış oyun/kayıt klasörü gösteriyorsa düzelt (iki başlatıcı aynı yeri görsün)
+    crate::vodka::baslatici_ayarini_onar(&p.dir);
+    if crate::modlar::truekeys_aktif(&oyun) {
+        crate::modlar::truekeys_ini_hazirla(&oyun);
+    }
+    crate::secenek::kart_uygula(a, &p.larp_exe());
+    // VODKA başlatıcısı gibi (process.rs ensure_nvprofile): her Oyna'dan önce NVIDIA sürücüsünün shader heap profili.
+    // Profil vodka.exe'nin tam yoluna bağlı: her yeni VODKA klasöründe yoktur. Rampa bunu yapmıyordu; oyun yalnız
+    // Rampa'dan açılınca heap sürücü varsayılanında kalıyordu (11.12 Discord: "Rampa'dan 15 fps, VODKA
+    // başlatıcısında 80-90"). Bakmak ~1 sn; ayarsızsa (kod 2) bir kez yönetici izni sorulur, reddedilirse oyun yine açılır.
+    if p.shader_heap().is_none() {
+        p.shader_heap_ayarla();
+    }
+    let cfg = crate::vodka::ayar(&p.dir);
+    let mut args = crate::vodka::argumanlar(&oyun, &cfg, a.series_x, a.intro);
+    // Rampa'da seçilen akış bütçesi (Grafik → stream_budget, paketin options.ini'si) VODKA'da da geçerli: önceden yalnız
+    // VODKA başlatıcısının `streamBudget`'ı verilirdi, Rampa'daki seçim her açılışta yok sayılırdı (09.12 Discord:
+    // "VRAM olayı çözülmüştü, çık gir yaptım gene aynı")
+    let butce = secenekler(&p.dir).akis_butcesi;
+    if butce != "default" {
+        vodka_butce_uygula(&mut args, &butce);
+    }
+    let ortam = vodka_ortam(p, a);
     eziogg_kare_uretimi(&p.ayar_dosyasi(), &p.bin());
     let tus_etkin = tus_simgesi_dll_hazirla(p, &ortam);
     let logs = p.log_dir();

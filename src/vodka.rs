@@ -192,7 +192,28 @@ pub fn baslatici_ayarini_onar(dir: &Path) -> bool {
 /// (`earlier runs are queued`), beklenmez.
 pub fn hazirlik_gerekli(dir: &Path) -> bool {
     let bos = |p: PathBuf| !fs::read_dir(&p).is_ok_and(|mut d| d.any(|e| e.is_ok()));
-    bos(cache_dir(dir).join("shaders"))
+    bos(cache_dir(dir).join("shaders")) || hazirlik_isareti(dir).is_some_and(|i| !i.is_file())
+}
+
+/// Bu vodka.exe için hazırlık bitti işareti (Rampa'nın klasöründe; VODKA'nın önbelleğine dokunulmaz). Önbellek
+/// içerik anahtarlı ve her VODKA sürümü shader'ları yeniden çevirir (11.12 ölçüm: 0.5.1'le dolu 2,1 GB önbellekte
+/// 0.5.2 26 bin shader'ı baştan çevirdi). Yalnız "önbellek boş mu"ya bakınca güncellemeden sonra hazırlık atlanıyor,
+/// oyun shader'ları oynarken derliyordu (11.12 Discord: Rampa'dan 15 fps). Anahtar: klasör + exe boyu + tarihi.
+pub fn hazirlik_isareti(dir: &Path) -> Option<PathBuf> {
+    let m = fs::metadata(dir.join(EXE)).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let ad: String = dir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    crate::ayar::veri_dir().map(|d| d.join("vodka").join(format!("hazir-{}-{}-{t}", ad.trim_matches('_'), m.len())))
+}
+
+/// Hazırlık bitti (ya da son birkaç pipeline'a kadar geldi): bu sürüm için bir daha beklenmez.
+pub fn hazirlik_bitti_isaretle(dir: &Path) {
+    if let Some(i) = hazirlik_isareti(dir) {
+        if let Some(d) = i.parent() {
+            let _ = fs::create_dir_all(d);
+        }
+        let _ = fs::write(i, b"1");
+    }
 }
 
 /// Shader önbelleği (LARP_CACHE_DIR).

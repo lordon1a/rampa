@@ -1027,3 +1027,11 @@ Sırada:
 - Türkçe yama harfleri: ilk kurulumda safe_font=0; eski kurulumlarda bir kez 0 (tr-harf işareti, oyuncunun sonraki seçimine dokunulmaz). Yamacının issue #3 cevabı: safe_font=0 ile menü/altyazı/HUD ğşıİ gösterir, yalnız büyük başlık fontunda yok. Oyunda görülmedi.
 - Sirius Çeviri yaması (Discord zip): kapalı kaynak, şifreli .bin, anti-debug, süreç listesi "victory.exe,…,darner.exe,larp*" — vodka.exe yok, VODKA'da bu yüzden çalışmıyor. Ağ API'si yok; ffmpeg yalnız isteğe bağlı radyo. Rampa'ya alınmadı; Sirius'tan vodka.exe eklemesi istenmeli.
 - 0.6.65 kanıt: 0.6.64→0.6.65 canlı güncelleme hash b8738c8a.
+
+## 11.12 02:20 — v0.6.66 (VODKA birebir: Discord "Rampa'dan 15 fps, VODKA başlatıcısında 80-90")
+- Kaynak: skuza-oss/vodka launcher/src-tauri/src/process.rs okundu. Play = ensure_nvprofile + settings save + run; shader hazırlığı ayrı "Prepare Shaders" (prepare_command, oyunla AYNI tam ortam + `prepare-shaders <oyun> --pipelines`).
+- Fark 1: nvprofile Oyna'dan önce yoktu. Ölçüm: profil vodka.exe TAM YOLUNA bağlı ("set for ...\VODKA-v0.5.2\vodka.exe"), her yeni klasörde yok. Artık her VODKA Oyna'sında bakılır (~0,8 sn), ayarsızsa UAC.
+- Fark 2: Rampa hazırlığa yalnız 5 temel değişken veriyordu; artık oyunla aynı ortam (baslat::vodka_ortam).
+- Fark 3: hazırlık yalnız önbellek BOŞKEN yapılıyordu. Ölçüm: 0.5.1'le dolu 2,1 GB önbellekte 0.5.2 26 bin shader'ı baştan çeviriyor (10 dk'da 10.880). Artık her vodka.exe sürümünde bir kez (veri_dir/vodka/hazir-* işareti).
+- dilih/larp: son ≤8 (binde 2) pipeline 45 sn kıpırdamazsa beklenmez; sayı tamamken 90 sn.
+- Oyunda fps ölçülmedi (kendi oyununda shader çevirisi yarım: 10.880/25.985, kalanını ilk Oyna'da Rampa yapar).

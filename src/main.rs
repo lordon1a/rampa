@@ -3472,6 +3472,12 @@ fn dilih_ilerleme(ui: &AppWindow, i: &dilih::Ilerleme) {
 /// Ön derleme bitti ya da oyuncu iptal etti: dilih'teki gibi her durumda oyun açılır.
 fn dilih_hazirlik_bitti(ui: &AppWindow, kod: Option<i32>, iptal: bool, takildi: bool) {
     durum().borrow_mut().on_derleme = None;
+    // VODKA: bu sürüm hazırlandı (takılıp durdurulduysa da: her Oyna'da beş dakika beklenmesin)
+    if !iptal {
+        if let Some(p) = durum().borrow().paket.as_ref().filter(|p| p.vodka()) {
+            vodka::hazirlik_bitti_isaretle(&p.dir);
+        }
+    }
     hazirlik_kapat();
     ui.set_shader_hazirlaniyor(false);
     ui.set_derleme_oran(-1.0);

@@ -324,6 +324,8 @@ pub struct OnDerleme {
     cocuk: Arc<Mutex<Option<Child>>>,
     iptal: Arc<AtomicBool>,
     takildi: Arc<AtomicBool>,
+    /// son birkaç pipeline'da durduruldu: hazırlık bitmiş sayılır
+    kuyruk: Arc<AtomicBool>,
 }
 
 /// larp.exe precompile ~0,5 sn'de bir `progress` satırı basar (Yiğit'in logu: 70 sn'de 121 shaders, ~25 dk'da 3019
@@ -337,6 +339,22 @@ pub const DURGUN_SN: u64 = 300;
 /// Bekçi kararı: son satırdan ve son ilerlemeden bu yana geçen saniye.
 pub fn takildi_mi(satirdan_sn: u64, ilerlemeden_sn: u64) -> bool {
     satirdan_sn >= SESSIZ_SN || ilerlemeden_sn >= DURGUN_SN
+}
+
+/// Son pipeline'lar: sürücü birkaç ağır pipeline'da dakikalarca kalabiliyor (11.12 Discord: "4 pipe kaldı inmiyor",
+/// önceki açılış 8-9 dk). Kalan çok azsa (en çok 8 ya da binde 2) ve 45 sn ilerleme yoksa beklenmez: oyun açılır, o
+/// birkaç pipeline'ı oyun kendisi yapar (fark edilmez). Sayı tamamken (yazma/kapanış) 90 sn.
+pub const KUYRUK_SN: u64 = 45;
+pub const TAM_SN: u64 = 90;
+
+pub fn kuyrukta_kaldi(asama: &str, yapilan: u64, toplam: u64, ilerlemeden_sn: u64) -> bool {
+    if toplam == 0 || asama == "list" {
+        return false;
+    }
+    if yapilan >= toplam {
+        return ilerlemeden_sn >= TAM_SN;
+    }
+    asama == "pipelines" && toplam - yapilan <= (toplam / 500).max(8) && ilerlemeden_sn >= KUYRUK_SN
 }
 
 impl OnDerleme {
@@ -355,6 +373,13 @@ impl OnDerleme {
     /// Bekçi durdurdu (ilerleme kesildi)
     pub fn takildi(&self) -> bool {
         self.takildi.load(Ordering::Relaxed)
+    }
+    /// Bitiş bilgisi: kuyrukta durdurulduysa başarılı (kod 0) sayılır.
+    fn sonuc(&self, kod: Option<i32>) -> (Option<i32>, bool, bool) {
+        if self.kuyruk.load(Ordering::Relaxed) && !self.iptal_edildi() {
+            return (Some(0), false, false);
+        }
+        (kod, self.iptal_edildi(), self.takildi())
     }
     fn durdur(&self) {
         if let Ok(mut c) = self.cocuk.lock() {
@@ -387,7 +412,8 @@ fn yedek_bitis(k: &OnDerleme, slot: &BittiSlot) {
         *c = None;
         kod
     });
-    bitir(slot, kod, k.iptal_edildi(), k.takildi());
+    let (kod, iptal, takildi) = k.sonuc(kod);
+    bitir(slot, kod, iptal, takildi);
 }
 
 /// Ön derlemeyi başlatır. `ilerleme` her `progress` satırında, `bitti(çıkış kodu, iptal mi)` süreç bitince bir
@@ -403,13 +429,12 @@ pub fn on_derleme_baslat(
     let s = crate::baslat::secenekler(&p.dir);
     // oyunla aynı ekran kartı ve aynı LARP_* ortamı: pipeline önbelleği karta, sürücüye ve ayarlara bağlı
     crate::secenek::kart_uygula(a, &p.larp_exe());
-    // VODKA: kendi başlatıcısının "Prepare Shaders"ı gibi (`prepare-shaders <oyun> --pipelines`, yalnız temel ortam)
+    // VODKA: kendi başlatıcısının "Prepare Shaders"ı birebir (process.rs: `prepare_command` + `prepare-shaders
+    // <oyun> --pipelines`): oyunla aynı tam ortam. Önceden yalnız 5 temel değişken veriliyordu; pipeline'lar oyunun
+    // ayarlarından farklı hazırlanınca oyun onları oynarken yeniden derliyordu
     let (ortam, args) = if p.vodka() {
-        let anahtar = ["LARP_LOG", "NO_COLOR", "LARP_GAME_DIR", "LARP_CACHE_DIR", "LARP_SHADER_REPLACE"];
-        let o: Vec<(String, String)> =
-            crate::vodka::ortam(&p.dir, Vec::new()).into_iter().filter(|(k, _)| anahtar.contains(&k.as_str())).collect();
         let g = oyun.parent().map(|d| d.display().to_string()).unwrap_or_default();
-        (o, vec!["prepare-shaders".to_string(), g, "--pipelines".into()])
+        (crate::baslat::vodka_ortam(p, a), vec!["prepare-shaders".to_string(), g, "--pipelines".into()])
     } else {
         (crate::baslat::larp_ortam(p, a, &s), on_derleme_args(&oyun, tam_kontrol(&p.ayar_dosyasi())))
     };
@@ -441,11 +466,12 @@ pub fn on_derleme_baslat(
         cocuk: Arc::new(Mutex::new(Some(cocuk))),
         iptal: Arc::new(AtomicBool::new(false)),
         takildi: Arc::new(AtomicBool::new(false)),
+        kuyruk: Arc::new(AtomicBool::new(false)),
     };
     let simdi = std::time::Instant::now();
     // (son satır, son ilerleme, son (aşama, yapılan))
-    let nabiz: Arc<Mutex<(std::time::Instant, std::time::Instant, (String, u64))>> =
-        Arc::new(Mutex::new((simdi, simdi, (String::new(), 0))));
+    let nabiz: Arc<Mutex<(std::time::Instant, std::time::Instant, (String, u64, u64))>> =
+        Arc::new(Mutex::new((simdi, simdi, (String::new(), 0, 0))));
     // stderr her durumda okunur: okunmazsa boru dolar ve larp.exe yazarken kilitlenir (log açılamasa bile)
     if let Some(h) = hata {
         let (log, nabiz) = (log.clone(), nabiz.clone());
@@ -478,16 +504,22 @@ pub fn on_derleme_baslat(
                 yedek_bitis(&k, &bitti);
                 break;
             }
-            let (satir, ilerleme) = match nabiz.lock() {
-                Ok(n) => (n.0.elapsed().as_secs(), n.1.elapsed().as_secs()),
+            let (satir, ilerleme, son) = match nabiz.lock() {
+                Ok(n) => (n.0.elapsed().as_secs(), n.1.elapsed().as_secs(), n.2.clone()),
                 Err(_) => break,
             };
-            if takildi_mi(satir, ilerleme) {
+            let kuyruk = kuyrukta_kaldi(&son.0, son.1, son.2, ilerleme);
+            if kuyruk || takildi_mi(satir, ilerleme) {
                 if let Some(log) = &log {
                     if let Ok(mut f) = log.lock() {
-                        let _ = writeln!(f, "rampa: precompile {satir} sn'dir satır yazmadı / {ilerleme} sn'dir ilerlemedi: durduruldu, oyun açılıyor");
+                        let _ = if kuyruk {
+                            writeln!(f, "rampa: {}/{} {} - son {} tane {ilerleme} sn'dir bitmiyor: beklenmeden oyun açılıyor (onları oyun yapar)", son.1, son.2, son.0, son.2.saturating_sub(son.1))
+                        } else {
+                            writeln!(f, "rampa: precompile {satir} sn'dir satır yazmadı / {ilerleme} sn'dir ilerlemedi: durduruldu, oyun açılıyor")
+                        };
                     }
                 }
+                k.kuyruk.store(kuyruk, Ordering::Relaxed);
                 k.takildi.store(true, Ordering::Relaxed);
                 k.durdur();
                 yedek_bitis(&k, &bitti);
@@ -514,8 +546,8 @@ pub fn on_derleme_baslat(
                         if let Some(i) = &i {
                             if n.2 .0 != i.asama || n.2 .1 != i.yapilan {
                                 n.1 = an;
-                                n.2 = (i.asama.clone(), i.yapilan);
                             }
+                            n.2 = (i.asama.clone(), i.yapilan, i.toplam);
                         }
                     }
                     if let Some(i) = i {
@@ -541,7 +573,8 @@ pub fn on_derleme_baslat(
             if let Ok(mut c) = k2.cocuk.lock() {
                 *c = None;
             }
-            bitir(&bitti, kod, k2.iptal_edildi(), k2.takildi());
+            let (kod, iptal, takildi) = k2.sonuc(kod);
+            bitir(&bitti, kod, iptal, takildi);
         })
         .map_err(|e| e.to_string())?;
     Ok(kol)
@@ -586,6 +619,12 @@ mod test {
         assert!(!takildi_mi(1, 120), "satır geliyor, iki dakikadır aynı sayı: sürsün");
         assert!(takildi_mi(1, DURGUN_SN), "beş dakikadır sayı değişmiyor");
         assert!(takildi_mi(SESSIZ_SN, 10), "üç dakikadır hiç satır yok");
+        assert!(kuyrukta_kaldi("pipelines", 88669, 88673, KUYRUK_SN), "4 pipeline kaldı, 45 sn kıpırdamıyor");
+        assert!(!kuyrukta_kaldi("pipelines", 88669, 88673, 20), "20 sn: bekle");
+        assert!(!kuyrukta_kaldi("pipelines", 80000, 88673, 200), "çok kaldı: normal takılma kuralı");
+        assert!(!kuyrukta_kaldi("shaders", 25981, 25985, 60), "shader aşamasında pipeline'lar daha gelecek");
+        assert!(kuyrukta_kaldi("shaders", 25985, 25985, TAM_SN), "tamamken kapanmıyor");
+        assert!(!kuyrukta_kaldi("list", 5, 5, 999));
     }
     #[test]
     fn on_derleme_argumanlari_dilih_baslaticisiyla_ayni() {
