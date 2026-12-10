@@ -121,13 +121,64 @@ pub fn oyun_yaz(dir: &Path, oyun: &Path) -> std::io::Result<()> {
 /// Kayıt ve ayar klasörü (LARP_DATA_DIR): başlatıcının seçtiği, yoksa `Config::initial`: oyun klasöründe data\ varsa o,
 /// değilse başlatıcı klasöründeki data\.
 pub fn data_dir(dir: &Path) -> PathBuf {
-    if let Some(d) = yol_al(&ayar(dir), "dataDir") {
-        return d;
+    let cfg = ayar(dir);
+    let oyun_data = oyun_dir(dir).map(|o| o.join("data")).filter(|d| d.is_absolute() && d.is_dir());
+    if let Some(d) = yol_al(&cfg, "dataDir") {
+        // 10.12: VODKA başlatıcısı ilk açılışta oyun klasörünü yanlış bulunca (Downloads'taki başıboş
+        // game_scarlett_master.exe) dataDir'i boş AppData\data yaptı; Rampa onu okuyup oyunu kayıtsız açtı. Başlatıcının
+        // oyun klasörü geçersizse ya da onun kayıt klasörü boşken oyunun data\'sında kayıt varsa oyunun data\'sı kalır.
+        let gecersiz = !baslatici_oyunu_gecerli(&cfg);
+        let bos_ama_oyunda_var = oyun_data.as_deref().is_some_and(|o| o != d && !kayit_var(&d) && kayit_var(o));
+        match (&oyun_data, gecersiz || bos_ama_oyunda_var) {
+            (Some(o), true) => return o.clone(),
+            _ => return d,
+        }
     }
-    if let Some(d) = oyun_dir(dir).map(|o| o.join("data")).filter(|d| d.is_absolute() && d.is_dir()) {
+    if let Some(d) = oyun_data {
         return d;
     }
     baslatici_kok(dir).join("data")
+}
+
+/// Başlatıcının ayarındaki oyun klasörü gerçek oyun mu (appdata0.rpf yanında).
+fn baslatici_oyunu_gecerli(cfg: &serde_json::Value) -> bool {
+    yol_al(cfg, "gameDir").is_some_and(|g| g.join("appdata0.rpf").is_file())
+}
+
+/// Klasörde hikâye kaydı var mı (`7952987A\saves\<profil>\<başlık>\SARC*`).
+pub fn kayit_var(data: &Path) -> bool {
+    let saves = data.join("7952987A").join("saves");
+    let alt = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    alt(&saves).iter().flat_map(|p| alt(p)).flat_map(|p| alt(&p)).any(|f| {
+        f.file_name().is_some_and(|n| n.to_string_lossy().starts_with("SARC"))
+    })
+}
+
+/// VODKA başlatıcısının ayarında oyun klasörü geçersizse (ya da kayıt klasörü kayıtsızken oyunda kayıt varsa) onu
+/// Rampa'nın oyun ve kayıt klasörüyle düzeltir; öteki her alan aynen kalır. Böylece VODKA'nın kendi başlatıcısı da
+/// aynı oyunu ve kayıtları açar ("appdata0.rpf eksik" hatası vermez). Başlatıcı açıkken dokunulmaz (kendi
+/// kaydıyla ezer). Döner: düzeltildi mi.
+pub fn baslatici_ayarini_onar(dir: &Path) -> bool {
+    if crate::sistem::surec_var("vodka-launcher.exe") {
+        return false;
+    }
+    let yol = baslatici_kok(dir).join("launcher-config.json");
+    let Ok(b) = fs::read(&yol) else { return false };
+    let Ok(mut cfg) = serde_json::from_slice::<serde_json::Value>(&b) else { return false };
+    let Some(oyun) = oyun_dir(dir).filter(|o| o.join("appdata0.rpf").is_file()) else { return false };
+    let veri = data_dir(dir);
+    let simdiki_veri = yol_al(&cfg, "dataDir");
+    if baslatici_oyunu_gecerli(&cfg) && simdiki_veri.as_deref() == Some(veri.as_path()) {
+        return false;
+    }
+    let Some(paths) = cfg.get_mut("paths").and_then(|p| p.as_object_mut()) else { return false };
+    let gecerli = paths.get("gameDir").and_then(|g| g.as_str()).is_some_and(|g| Path::new(g).join("appdata0.rpf").is_file());
+    if !gecerli {
+        paths.insert("gameDir".into(), serde_json::Value::String(oyun.display().to_string()));
+    }
+    paths.insert("dataDir".into(), serde_json::Value::String(veri.display().to_string()));
+    let _ = fs::copy(&yol, yol.with_extension("json.rampa-yedek"));
+    serde_json::to_vec_pretty(&cfg).is_ok_and(|m| fs::write(&yol, m).is_ok())
 }
 
 /// Shader önbelleği (LARP_CACHE_DIR).
@@ -694,6 +745,32 @@ mod test {
         assert_eq!(bul2("LARP_DS_TRIGGER_STRENGTH").as_deref(), Some("weak"));
         assert_eq!(bul2("LARP_DS_LIGHTBAR").as_deref(), Some("off"));
         fs::remove_dir_all(ev.join("data")).unwrap();
+        // 10.12: başlatıcı yanlış oyun klasörü + boş AppData kayıt klasörü yazınca oyunun data\'sı kalır, ayar onarılır
+        let oyun_kayit = oyun.join("data").join("7952987A").join("saves").join("p").join("t");
+        fs::create_dir_all(&oyun_kayit).unwrap();
+        fs::write(oyun_kayit.join("SARC0"), b"x").unwrap();
+        fs::write(oyun.join("appdata0.rpf"), b"x").unwrap();
+        oyun_yaz(&paket, &oyun).unwrap();
+        let yanlis = serde_json::json!({ "paths": { "gameDir": kok.display().to_string(), "dataDir": ev.join("data").display().to_string() },
+                                         "launch": { "subrenderWorkers": 7 } });
+        fs::write(ev.join("launcher-config.json"), serde_json::to_vec(&yanlis).unwrap()).unwrap();
+        assert_eq!(data_dir(&paket), oyun.join("data"), "geçersiz başlatıcı ayarındaki boş kayıt klasörü kullanılmaz");
+        assert!(baslatici_ayarini_onar(&paket));
+        let duz = ayar(&paket);
+        assert_eq!(yol_al(&duz, "gameDir"), Some(oyun.clone()));
+        assert_eq!(yol_al(&duz, "dataDir"), Some(oyun.join("data")));
+        assert_eq!(duz["launch"]["subrenderWorkers"], 7, "öteki alanlar aynen kalır");
+        assert!(!baslatici_ayarini_onar(&paket), "doğruysa dokunulmaz");
+        // geçerli ayarda kayıtlı başka klasör seçilmişse o kalır
+        let baska = kok.join("baska");
+        fs::create_dir_all(baska.join("7952987A").join("saves").join("p").join("t")).unwrap();
+        fs::write(baska.join("7952987A").join("saves").join("p").join("t").join("SARC1"), b"x").unwrap();
+        let secili = serde_json::json!({ "paths": { "gameDir": oyun.display().to_string(), "dataDir": baska.display().to_string() } });
+        fs::write(ev.join("launcher-config.json"), serde_json::to_vec(&secili).unwrap()).unwrap();
+        assert_eq!(data_dir(&paket), baska);
+        let _ = fs::remove_file(rampa_oyun_dosyasi(&paket).unwrap());
+        fs::remove_file(ev.join("launcher-config.json")).unwrap();
+        fs::write(ev.join("launcher-config.json"), serde_json::to_vec(&cfg).unwrap()).unwrap();
         let a = argumanlar(&oyun, &ayar(&paket), true, false);
         assert_eq!(&a[2..5], ["--execute", "--console", "series-x"]);
         assert!(a.windows(2).any(|w| w == ["--stream-budget", "3000"]));
@@ -715,4 +792,12 @@ mod test {
         std::env::remove_var("RAMPA_VODKA_EV");
         let _ = fs::remove_dir_all(&kok);
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn gercek_data_dir() {
+    let Some(d) = std::env::var_os("RAMPA_TEST_BIN").map(PathBuf::from) else { return };
+    println!("oyun={:?} data={:?} gecerli={}", oyun_dir(&d), data_dir(&d), baslatici_oyunu_gecerli(&ayar(&d)));
 }

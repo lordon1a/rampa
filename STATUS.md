@@ -987,3 +987,8 @@ Sırada:
 - VODKA başlatıcısı (Runtimes + PC Setup, v0.5.1 kaynağı) ile denklik: 9 runtime tablosu (DLSS RR NVIDIA'da, INT8 RTX 20/30'da), Sistem'de "VODKA runtime'ları x/y · Eksikleri kur", açılışta eksikleri sessiz tamamlama, VODKA kurulumunda isteğe bağlılar. Sanal bellek kayıt defterinden (yönetimli/elle/kapalı, 36 GB commit kuralı, C: 20 GB) + tek tık "Sistem yönetimli yap" (UAC). RAM <15 GB uyarısı, önbellek diski VODKA'da 20 GB, NVIDIA sürücü eşiği 572.16, 0.5 çökme açıklamaları (1455/llvm OOM, 30 sn bekçi, D3D12 XDXR).
 - Kanıtlı: gerçek indirme sandbox'ta (devral 2 sn, DLSSRR tek bileşen 72 sn); Sistem sayfası gizli ekranda 7/9 + Eksikleri kur.
 - Kanıtlanmamış: "Sistem yönetimli yap" UAC akışı elle denenmedi (sistem ayarını değiştirir).
+
+## 10.12 22:05 — v0.6.58 (VODKA kayıt klasörü)
+- Kanıtlı: Downloads'ta başıboş game_scarlett_master.exe (06.12, gerçeğiyle aynı hash) var. VODKA başlatıcısı ilk açılışta gameDir'i Downloads sandı → "appdata0.rpf missing" çökmesi; launcher-config.json'ı (21:50) dataDir=AppData\app.skuza.vodka\data (boş) ile yazdı. Rampa bunu okuyup 21:53'te oyunu boş kayıt klasörüyle açtı. Gerçek kayıt/ayar gta\cikti\gta\data'da sağlam.
+- Düzeltme: data_dir başlatıcının gameDir'i geçersizse ya da onun kayıt klasörü boşken oyunda kayıt varsa oyunun data\'sını kullanır; Oyna'da başlatıcı kapalıysa launcher-config.json'daki gameDir/dataDir onarılır (yedek .json.rampa-yedek, öteki alanlar aynen). Gerçek kurulumda data=gta\data doğrulandı (salt okunur).
+- Pipeline: 0.5.1 önbelleği geçersiz kılmıyor; log "earlier runs are queued listed=83598" → derleme ekranı olmadan girmesi normal.

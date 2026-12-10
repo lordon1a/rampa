@@ -667,6 +667,8 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     if !crate::vodka::d3d12_var(&p.dir) {
         crate::vodka::runtime_kur(&p.dir)?;
     }
+    // VODKA'nın kendi başlatıcısının ayarı yanlış oyun/kayıt klasörü gösteriyorsa düzelt (iki başlatıcı aynı yeri görsün)
+    crate::vodka::baslatici_ayarini_onar(&p.dir);
     if crate::modlar::truekeys_aktif(&oyun) {
         crate::modlar::truekeys_ini_hazirla(&oyun);
     }
