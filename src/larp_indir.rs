@@ -220,6 +220,20 @@ pub fn sas_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String> 
 }
 
 /// larp-dilih (`RicerBoy/DropItLikeItsHot`) en yeni sürüm zip varlığını seçer.
+/// larp-dilih (4) ya da VODKA (5) için paketi olan bütün sürümler, en yeni önce: (etiket, dosya, yayın tarihi).
+/// Her sürümde dosya, o portun kendi seçicisiyle (`dilih_sec` / `vodka_sec`) seçilir.
+pub fn port_surumleri(surumler: &[Surum], port: i32) -> Vec<(String, Varlik, String)> {
+    surumler
+        .iter()
+        .filter(|s| !s.draft)
+        .filter_map(|s| {
+            let tek = std::slice::from_ref(s);
+            let (t, v) = if port == 5 { vodka_sec(tek) } else { dilih_sec(tek) }?;
+            Some((t, v, s.published_at.clone().unwrap_or_default()))
+        })
+        .collect()
+}
+
 pub fn dilih_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
     let mut adaylar: Vec<(&Surum, &Varlik)> = surumler
         .iter()
@@ -229,7 +243,8 @@ pub fn dilih_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
                 .iter()
                 .find(|v| {
                     let n = v.name.to_ascii_lowercase();
-                    n.ends_with(".zip") && (n.contains("dilih") || n.contains("larp"))
+                    // kaynak kod zip'i atlanır (10.12: v1.2.2'de "Larp-dilih-1.2.2-source.zip" önce geliyordu, 3 MB)
+                    n.ends_with(".zip") && (n.contains("dilih") || n.contains("larp")) && !n.contains("source") && !n.contains("src")
                 })
                 .map(|v| (s, v))
         })
@@ -316,7 +331,25 @@ pub fn dilih_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String
 
 /// Tek tık indirmenin yeri: kullanıcının İndirilenler klasörü (larp paketlerini elle de oraya açıyorlar);
 /// yoksa %LOCALAPPDATA%\Rampa\paketler.
+static SECILEN_UST: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Ayarlar > İndirme klasörü (rampa.ini `indirme_klasoru`): açılışta ve değişince çağrılır.
+pub fn ust_ayarla(p: Option<PathBuf>) {
+    if let Ok(mut s) = SECILEN_UST.lock() {
+        *s = p;
+    }
+}
+
+/// Oyuncunun seçtiği indirme klasörü (varsa ve duruyorsa).
+pub fn secilen_ust() -> Option<PathBuf> {
+    SECILEN_UST.lock().ok().and_then(|s| s.clone()).filter(|p| p.is_dir())
+}
+
+/// Yeni port paketlerinin açılacağı üst klasör: oyuncunun seçtiği, yoksa İndirilenler, o da yoksa Rampa'nın klasörü.
 pub fn otomatik_ust() -> PathBuf {
+    if let Some(p) = secilen_ust() {
+        return p;
+    }
     std::env::var_os("USERPROFILE")
         .map(|u| PathBuf::from(u).join("Downloads"))
         .filter(|p| p.is_dir())
@@ -694,6 +727,12 @@ mod test {
         ];
         let (t, v) = dilih_sec(&s).unwrap();
         assert_eq!((t.as_str(), v.name.as_str()), ("v1.2.4.2", "Larp-dilih-1.2.4.2.zip"));
+        // kaynak kod zip'i önce gelse de asıl paket seçilir; eski sürüm listesi her sürümde aynı seçiciyi kullanır
+        let k = vec![Surum { tag_name: "v1.2.2".into(), published_at: Some("2026-12-06T10:00:00Z".into()), prerelease: false, draft: false,
+                             assets: vec![varlik("Larp-dilih-1.2.2-source.zip"), varlik("Larp-dilih-1.2.2.zip")] }];
+        assert_eq!(dilih_sec(&k).unwrap().1.name, "Larp-dilih-1.2.2.zip");
+        let l = port_surumleri(&[s[1].clone(), k[0].clone()], 4);
+        assert_eq!(l.iter().map(|x| x.1.name.as_str()).collect::<Vec<_>>(), ["Larp-dilih-1.2.4.2.zip", "Larp-dilih-1.2.2.zip"]);
 
         let d = std::env::temp_dir().join(format!("rampa-dilihzip-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);

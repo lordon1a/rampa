@@ -15,6 +15,12 @@ fn kullanici_klasorleri() -> Vec<PathBuf> {
         .map(|a| ev.join(a))
         .collect();
     v.retain(|p| p.is_dir());
+    // Ayarlar'da seçilen indirme klasörü de taranır (oraya inen portlar kendiliğinden bulunsun)
+    if let Some(s) = crate::larp_indir::secilen_ust() {
+        if !v.contains(&s) {
+            v.insert(0, s);
+        }
+    }
     v
 }
 

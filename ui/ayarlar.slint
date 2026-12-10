@@ -34,6 +34,11 @@ export component AyarlarSayfa inherits Rectangle {
     callback oto-mod-gunc-degistir();
     in property <bool> kucul;
     callback kucul-degistir(bool);
+    // port indirme klasörü
+    in property <string> indirme-klasoru;
+    in property <bool> indirme-ozel;
+    callback indirme-klasoru-sec();
+    callback indirme-klasoru-sifirla();
     // hakkında
     in property <string> rampa-surum;
     callback klasor-ac(string);
@@ -156,6 +161,16 @@ export component AyarlarSayfa inherits Rectangle {
         rozet: rampa-surum;
         Text { x: 20px; y: 56px; width: parent.width - 40px; wrap: word-wrap; color: T.soluk; font-size: 13px;
             text: @tr("Rampa {}. Oyun dosyası içermez; larp ve modlar resmi GitHub sürümlerinden indirilir, güncellemeler imzalıdır.", rampa-surum); }
+        // portların indiği klasör (10.12 Discord): sonraki indirmeler için; kurulu portlar taşınmaz
+        AyarSatir {
+            x: 20px; y: 104px; width: parent.width - 40px; sag: indirme-ozel ? 196px : 96px;
+            ad: @tr("Port indirme klasörü");
+            aciklama: indirme-klasoru;
+            HorizontalLayout { y: 12px; height: 28px; spacing: 6px; alignment: end;
+                if indirme-ozel: Tus { metin: @tr("Varsayılan"); tik => { indirme-klasoru-sifirla(); } }
+                Tus { metin: @tr("Değiştir"); dolu: true; renk: T.pembe-acik; simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { indirme-klasoru-sec(); } }
+            }
+        }
         HorizontalLayout {
             x: 20px; y: parent.height - 50px; height: 30px; spacing: 8px; alignment: start;
             Tus { metin: @tr("Loglar"); simge: "M6 3 L15 3 L19 7 L19 21 L6 21 Z M9 12 L16 12 M9 16 L14 16"; tik => { klasor-ac("log"); } }

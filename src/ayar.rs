@@ -31,6 +31,8 @@ pub struct Ayar {
     pub ozel_arg: String,
     /// Oyun açılınca Rampa simge durumuna küçülsün
     pub kucul: bool,
+    /// Rampa'nın indirdiği portların açılacağı üst klasör (None: İndirilenler). 10.12 Discord: "yol seçme olsa güzel olur"
+    pub indirme_ust: Option<PathBuf>,
     /// Oyna'ya basınca RAM azsa RAM yiyen programlar: None sor, Some(true) hep kapat, Some(false) hiç sorma
     pub oto_kapat: Option<bool>,
     /// Grafik sayfasının ek satırları (secenek.rs): `ek.<id> = değer`
@@ -87,6 +89,7 @@ impl Default for Ayar {
             ozel_exe: None,
             ozel_arg: String::new(),
             kucul: true,
+            indirme_ust: None,
             oto_kapat: None,
             ek: Default::default(),
             son_kayit: None,
@@ -150,6 +153,7 @@ impl Ayar {
                 "ozel_exe" if !v.is_empty() => self.ozel_exe = Some(PathBuf::from(v)),
                 "ozel_arg" => self.ozel_arg = v.into(),
                 "kucul" => self.kucul = evet(v),
+                "indirme_klasoru" if !v.is_empty() => self.indirme_ust = Some(PathBuf::from(v)),
                 "gorunum_secildi" => self.gorunum_secildi = evet(v),
                 "son_kayit" if !v.is_empty() => self.son_kayit = Some(PathBuf::from(v)),
                 "gorulen" => {
@@ -199,6 +203,7 @@ impl Ayar {
         m += &format!("ozel_exe = {}\n", yolu(&self.ozel_exe));
         m += &format!("ozel_arg = {}\n", self.ozel_arg);
         m += &format!("kucul = {}\n", if self.kucul { "1" } else { "0" });
+        m += &format!("indirme_klasoru = {}\n", yolu(&self.indirme_ust));
         m += &format!("ram_kapat = {}\n", match self.oto_kapat { Some(true) => "hep", Some(false) => "asla", None => "sor" });
         m += &format!("son_kayit = {}\n", yolu(&self.son_kayit));
         if let Some(g) = &self.gorulen {

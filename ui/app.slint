@@ -187,10 +187,12 @@ export component AppWindow inherits Window {
     // Paket değiştir → eski larp sürümü
     in-out property <bool> eski-surum-pencere;
     in-out property <bool> eski-surum-amd;
+    // 0 larp (NVIDIA/AMD seçimli), 4 larp-dilih, 5 VODKA (10.12 Discord: "dilih ve vodkanın eski sürümleri")
+    in-out property <int> eski-surum-port;
     in-out property <int> eski-surum-onay: -1;
     in property <[SurumSatir]> eski-surum-satirlar;
     in property <string> eski-surum-durum;
-    callback eski-surum-ac();
+    callback eski-surum-ac(int);
     callback eski-surum-tur(bool);
     callback eski-surum-kur(int);
     callback paket-degistir();
@@ -488,6 +490,10 @@ export component AppWindow inherits Window {
     callback hareket-degistir(bool);
     in property <bool> kucul;
     callback kucul-degistir(bool);
+    in property <string> indirme-klasoru;
+    in property <bool> indirme-ozel;
+    callback indirme-klasoru-sec();
+    callback indirme-klasoru-sifirla();
     in property <string> tema-ad;
     // görünüm: Gün batımı / Sade (T.sade Rust'tan); ad Ayarlar'daki seçicide
     in property <string> gorunum-ad;
@@ -1292,6 +1298,8 @@ export component AppWindow inherits Window {
         oto-larp-gunc: oto-larp-gunc; oto-larp-gunc-degistir => { root.oto-larp-gunc-degistir(); }
         oto-mod-gunc: oto-mod-gunc; oto-mod-gunc-degistir => { root.oto-mod-gunc-degistir(); }
         kucul: kucul; kucul-degistir(a) => { root.kucul-degistir(a); }
+        indirme-klasoru: indirme-klasoru; indirme-ozel: indirme-ozel;
+        indirme-klasoru-sec => { root.indirme-klasoru-sec(); } indirme-klasoru-sifirla => { root.indirme-klasoru-sifirla(); }
         rampa-surum: rampa-surum;
         klasor-ac(k) => { root.klasor-ac(k); }
     }
@@ -1727,8 +1735,10 @@ export component AppWindow inherits Window {
                 x: 30px; y: parent.height - 56px; height: 38px; spacing: 16px; alignment: start;
                 Text { text: @tr("Başka klasör…"); color: lk1.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center;
                     lk1 := TouchArea { mouse-cursor: pointer; clicked => { paket-secici = false; eylem("klasor"); } } }
-                if ps.sec == 0: Text { text: @tr("Eski larp sürümü…"); color: lk2.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center;
-                    lk2 := TouchArea { mouse-cursor: pointer; clicked => { eski-surum-ac(); } } }
+                if ps.sec == 0 || ps.sec == 4 || ps.sec == 5: Text {
+                    text: ps.sec == 0 ? @tr("Eski larp sürümü…") : @tr("Eski sürümler…");
+                    color: lk2.has-hover ? white : T.metin3; font-size: 12.5px; vertical-alignment: center;
+                    lk2 := TouchArea { mouse-cursor: pointer; clicked => { eski-surum-ac(ps.sec); } } }
             }
             BuyukTus {
                 x: parent.width - self.width - 30px; y: parent.height - 60px; height: 44px; yazi: 14px;
@@ -1750,7 +1760,7 @@ export component AppWindow inherits Window {
     }
     Rectangle {
         property <int> n: min(8, eski-surum-satirlar.length);
-        property <length> liste-y: 160px;
+        property <length> liste-y: eski-surum-port == 0 ? 160px : 116px;
         property <bool> onay-hazir;
         es-sayac := Timer { interval: 700ms; running: false; triggered => { onay-hazir = true; self.running = false; } }
         width: 600px; x: (parent.width - self.width) / 2;
@@ -1762,11 +1772,12 @@ export component AppWindow inherits Window {
         border-width: 1px; border-color: #ff8ab440;
         drop-shadow-blur: 60px; drop-shadow-offset-y: 24px; drop-shadow-color: #000000b0;
         TouchArea {}
-        Text { x: 32px; y: 20px; text: @tr("Eski larp sürümü"); color: T.metin; font-family: T.baslik; font-size: 18px; font-weight: 600; }
+        Text { x: 32px; y: 20px; color: T.metin; font-family: T.baslik; font-size: 18px; font-weight: 600;
+            text: eski-surum-port == 4 ? @tr("Eski larp-dilih sürümü") : eski-surum-port == 5 ? @tr("Eski VODKA sürümü") : @tr("Eski larp sürümü"); }
         Text { x: 32px; y: 50px; width: parent.width - 64px; wrap: word-wrap; color: T.metin3; font-size: 12.5px;
             text: @tr("En yeni sürüm sende bozuk çalışıyorsa öncekine dön. Seçtiğin sürüm ayrı klasöre iner; ayarların, kayıtların, modların ve Türkçe yaman taşınır. Rampa eski sürümü kendiliğinden güncellemez."); }
-        // tür: NVIDIA / AMD
-        HorizontalLayout {
+        // tür: NVIDIA / AMD (yalnız larp)
+        if eski-surum-port == 0: HorizontalLayout {
             x: 32px; y: 112px; height: 30px; spacing: 8px; alignment: start;
             for tur[i] in [{ ad: "larp (NVIDIA)", amd: false }, { ad: "larp-amd (AMD)", amd: true }]: Rectangle {
                 property <bool> secili: eski-surum-amd == tur.amd;

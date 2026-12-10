@@ -1656,7 +1656,11 @@ fn eklenti_kurtar(ui: &AppWindow) {
 
 /// Paket değiştir → "Eski larp sürümü…": en yeni bozuk çıkarsa oyuncu önceki bir sürüme döner. Tür
 /// (NVIDIA/AMD) şu anki pakete ya da ekran kartına göre açılır; pencerede değiştirilebilir.
-fn eski_surum_ac(ui: &AppWindow) {
+fn eski_surum_ac(ui: &AppWindow, port: i32) {
+    ui.set_eski_surum_port(port);
+    if port == 4 || port == 5 {
+        return eski_port_surum_ac(ui, port);
+    }
     let amd = {
         let d = durum();
         let dd = d.borrow();
@@ -1690,6 +1694,57 @@ fn eski_surum_ac(ui: &AppWindow) {
     });
 }
 
+/// larp-dilih / VODKA eski sürümleri: GitHub listesi (15 dk önbellekli), her sürümün o porta uygun dosyası.
+fn eski_port_surum_ac(ui: &AppWindow, port: i32) {
+    ui.set_paket_secici(false);
+    ui.set_eski_surum_onay(-1);
+    ui.set_eski_surum_pencere(true);
+    ui.set_eski_surum_satirlar(model(Vec::new()));
+    ui.set_eski_surum_durum(t!("Sürümler alınıyor…", "Getting releases…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = if port == 5 { indir::surumler(vodka::REPO, "RAMPA_VODKA_BESLEME") } else { indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME") };
+        ana(&z, move |ui| {
+            if ui.get_eski_surum_port() != port {
+                return;
+            }
+            match r {
+                Ok(v) => {
+                    let liste: Vec<_> = larp_indir::port_surumleri(&v, port).into_iter().take(8).collect();
+                    let mevcut = {
+                        let d = durum();
+                        let dd = d.borrow();
+                        dd.paket.as_ref().filter(|p| if port == 5 { p.vodka() } else { p.dilih() }).map(|p| p.surum())
+                    };
+                    eski_satirlari_yaz(&ui, liste, mevcut);
+                    if let Some(n) = std::env::var("RAMPA_TEST_ESKI_SURUM").ok().and_then(|v| v.parse::<usize>().ok()) {
+                        eski_surum_kur(&ui, n);
+                    }
+                }
+                Err(e) => ui.set_eski_surum_durum(t!("Sürümler alınamadı: {}", "Couldn't get the releases: {}", e).into()),
+            }
+        });
+    });
+}
+
+/// Eski sürüm penceresinin satırları (en fazla 8): ilk satır "en yeni", kurulu olan işaretli.
+fn eski_satirlari_yaz(ui: &AppWindow, liste: Vec<(String, indir::Varlik, String)>, mevcut: Option<String>) {
+    let satir: Vec<SurumSatir> = liste
+        .iter()
+        .enumerate()
+        .map(|(i, (tag, v, tarih_iso))| SurumSatir {
+            etiket: tag.clone().into(),
+            ayrinti: format!("{}  ·  {}", tarih(tarih_iso), mb(v.size)).into(),
+            rozet: if i == 0 { t!("en yeni", "newest") } else { String::new() }.into(),
+            // paket sürümü "larp-dilih v1.3-playtest-rc4" biçiminde: son sözcük etiketle aynı olmalı
+            kurulu: mevcut.as_deref().is_some_and(|m| m.rsplit(' ').next().is_some_and(|s| s.eq_ignore_ascii_case(tag))),
+        })
+        .collect();
+    ui.set_eski_surum_durum(if satir.is_empty() { t!("Bu port için sürüm bulunamadı.", "No releases found for this port.") } else { String::new() }.into());
+    durum().borrow_mut().eski_satirlar = liste;
+    ui.set_eski_surum_satirlar(model(satir));
+}
+
 fn eski_surum_yaz(ui: &AppWindow) {
     let amd = ui.get_eski_surum_amd();
     let d = durum();
@@ -1716,7 +1771,7 @@ fn eski_surum_kur(ui: &AppWindow, i: usize) {
     let Some((tag, v, _)) = durum().borrow().eski_satirlar.get(i).cloned() else { return };
     let amd = ui.get_eski_surum_amd();
     if ui.get_eski_surum_satirlar().row_data(i).is_some_and(|s| s.kurulu) {
-        ui.set_bildirim(t!("larp {tag} zaten kurulu ve seçili.", "larp {tag} is already installed and selected.").into());
+        ui.set_bildirim(t!("{tag} zaten kurulu ve seçili.", "{tag} is already installed and selected.").into());
         return;
     }
     if larp_acik() {
@@ -1724,6 +1779,11 @@ fn eski_surum_kur(ui: &AppWindow, i: usize) {
         return;
     }
     ui.set_eski_surum_pencere(false);
+    match ui.get_eski_surum_port() {
+        4 => return dilih_paket_indir(ui, Some((tag, v))),
+        5 => return vodka_paket_indir(ui, Some((tag, v))),
+        _ => {}
+    }
     // en yeni seçildiyse sabitlenmez: Rampa onu güncellemeye devam eder
     larp_paket_indir(ui, amd, Some((tag, v, i != 0)));
 }
@@ -3056,7 +3116,7 @@ fn oyunu_baslat(ui: &AppWindow) {
                 "Bu larp-dilih klasörüne resmi larp yazılmış (Rampa'nın eski hatası): oyun bu hâliyle dilih değil, shader hazırlığı da yok. Önce larp-dilih temiz kuruluyor; bitince Oyna'ya bas.",
                 "An official larp was written into this larp-dilih folder (an old Rampa bug): as it is, it isn't dilih and has no shader prep. Reinstalling larp-dilih first; press Play when it's done."
             ).into());
-            dilih_paket_indir(ui);
+            dilih_paket_indir(ui, None);
             return;
         }
         // Rampa'nın klavye/fare düzeni: controls.ini yoksa, bekleyen tuş değişikliği varsa ya da
@@ -4327,13 +4387,13 @@ fn larp_guncelle(ui: &AppWindow) {
     // VODKA: kendi deposundan yeni klasöre (ayarlar taşınır, runtime'lar VODKA'nın indiricisiyle)
     if dd.paket.as_ref().is_some_and(|p| p.vodka()) {
         drop(dd);
-        vodka_paket_indir(ui);
+        vodka_paket_indir(ui, None);
         return;
     }
     // larp-dilih: kendi deposundan yeni klasöre kurulur (ayarlar, kayıtlar, modlar taşınır); resmi paket asla açılmaz
     if dd.paket.as_ref().is_some_and(|p| p.dilih()) {
         drop(dd);
-        dilih_paket_indir(ui);
+        dilih_paket_indir(ui, None);
         return;
     }
     // Gimzzy: kendi deposundan (Gitea) yeni klasöre; ayarlar ve modlar taşınır
@@ -4420,11 +4480,11 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
         return;
     }
     if fork == 4 {
-        dilih_paket_indir(ui);
+        dilih_paket_indir(ui, None);
         return;
     }
     if fork == 5 {
-        vodka_paket_indir(ui);
+        vodka_paket_indir(ui, None);
         return;
     }
     larp_paket_indir(ui, fork == 1, None);
@@ -4432,7 +4492,7 @@ fn paket_fork_indir(ui: &AppWindow, fork: i32) {
 
 /// VODKA (`skuza-oss/vodka`) paketini tek tıkla indirir (GitHub SHA-256 özetiyle doğrular), açar, VODKA'nın kendi
 /// runtime indiricisini çalıştırır (D3D12/DLSS/Streamline/MFG/FSR/SDL3, SHA + imza doğrulamalı) ve bağlar.
-fn vodka_paket_indir(ui: &AppWindow) {
+fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
     if durum().borrow().indiriyor {
         ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
         return;
@@ -4458,9 +4518,14 @@ fn vodka_paket_indir(ui: &AppWindow) {
     std::thread::spawn(move || {
         let z2 = z.clone();
         let sonuc = (|| -> Result<(PathBuf, String, Option<bul::Aday>), String> {
-            let v = indir::surumler(vodka::REPO, "RAMPA_VODKA_BESLEME")?;
-            let (tag, varlik) = larp_indir::vodka_sec(&v)
-                .ok_or_else(|| t!("VODKA sürümünde vodka-win64.zip bulunamadı.", "No vodka-win64.zip in the VODKA release."))?;
+            let (tag, varlik) = match secim.clone() {
+                Some(x) => x,
+                None => {
+                    let v = indir::surumler(vodka::REPO, "RAMPA_VODKA_BESLEME")?;
+                    larp_indir::vodka_sec(&v)
+                        .ok_or_else(|| t!("VODKA sürümünde vodka-win64.zip bulunamadı.", "No vodka-win64.zip in the VODKA release."))?
+                }
+            };
             if let Some(i) = larp_indir::vodka_hazir_aday(&adaylar, &tag) {
                 if let Some(a) = adaylar.get(i).cloned() {
                     return Ok((a.yol.clone(), tag, Some(a)));
@@ -4556,7 +4621,7 @@ fn vodka_paket_indir(ui: &AppWindow) {
 }
 
 /// larp-dilih (`RicerBoy/DropItLikeItsHot`) paketini tek tıkla indirir, SHA-256 doğrular, açar ve bağlar.
-fn dilih_paket_indir(ui: &AppWindow) {
+fn dilih_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
     if durum().borrow().indiriyor {
         ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
         return;
@@ -4582,9 +4647,15 @@ fn dilih_paket_indir(ui: &AppWindow) {
     std::thread::spawn(move || {
         let z2 = z.clone();
         let sonuc = (|| -> Result<(PathBuf, String, Option<bul::Aday>), String> {
-            let v = indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME")?;
-            let (tag, varlik) = larp_indir::dilih_sec(&v)
-                .ok_or_else(|| t!("larp-dilih sürümünde zip paketi bulunamadı.", "No zip package in larp-dilih release."))?;
+            // eski sürüm penceresinden gelen seçim; yoksa en yenisi
+            let (tag, varlik) = match secim.clone() {
+                Some(x) => x,
+                None => {
+                    let v = indir::surumler(larp_indir::DILIH_REPO, "RAMPA_DILIH_BESLEME")?;
+                    larp_indir::dilih_sec(&v)
+                        .ok_or_else(|| t!("larp-dilih sürümünde zip paketi bulunamadı.", "No zip package in larp-dilih release."))?
+                }
+            };
             if let Some(i) = larp_indir::dilih_hazir_aday(&adaylar, &tag) {
                 if let Some(a) = adaylar.get(i).cloned() {
                     return Ok((a.yol.clone(), tag, Some(a)));
@@ -4860,7 +4931,7 @@ fn larp_paket_indir(ui: &AppWindow, amd: bool, secim: Option<(String, indir::Var
         let z2 = z.clone();
         let sonuc = (|| -> Result<PathBuf, String> {
             let v = match onceki { Some(v) => v, None => indir::surumler(larp_indir::REPO, "RAMPA_LARP_BESLEME")? };
-            let (tag, varlik) = match secim {
+            let (tag, varlik) = match secim.clone() {
                 Some((t, v, _)) => (t, v),
                 None => larp_indir::sec(&v, amd, "FULL").ok_or_else(|| t!("larp'ın sürümünde Windows paketi bulunamadı.", "No Windows package in larp's release."))?,
             };
@@ -5607,6 +5678,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }));
     guncelle::eskiyi_temizle();
     let mut ayar = Ayar::oku();
+    larp_indir::ust_ayarla(ayar.indirme_ust.clone());
     let (yeni, yeni_yaz) = yenilik::kur(&mut ayar);
     // oyuncu profili: listede olmayan (elle silinmiş) profil seçiliyse varsayılana dönülür
     let profil_yok = !ayar.profil.is_empty() && !ayar.profiller.iter().any(|x| x == &ayar.profil);
@@ -6075,7 +6147,7 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     bagla!(on_kayit_disa, |ui| { kayit_disa_aktar(&ui); });
     bagla!(on_kayit_hazir_ac, |ui| { hazir_kayit_ac(&ui); });
-    bagla!(on_eski_surum_ac, |ui| { eski_surum_ac(&ui); });
+    bagla!(on_eski_surum_ac, |ui, port| { eski_surum_ac(&ui, port); });
     bagla!(on_eski_surum_tur, |ui, amd| {
         ui.set_eski_surum_amd(amd);
         ui.set_eski_surum_onay(-1);
@@ -6992,6 +7064,25 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.yaz();
         ui.set_hareket(a);
     });
+    // Ayarlar > İndirme klasörü: sonraki port indirmeleri buraya açılır; kurulu portlar yerinde kalır
+    bagla!(on_indirme_klasoru_sec, |ui| {
+        let Some(p) = klasor_sec(&t!("Portların indirileceği klasörü seç", "Choose the folder for port downloads")) else { return };
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.indirme_ust = Some(p.clone());
+        dd.ayar.yaz();
+        larp_indir::ust_ayarla(Some(p));
+        ayarlar_yaz(&ui, &dd.ayar);
+        ui.set_bildirim(t!("Bundan sonra portlar bu klasöre iner. Kurulu portların yerinde kalır.", "Ports now download to this folder. Installed ports stay where they are.").into());
+    });
+    bagla!(on_indirme_klasoru_sifirla, |ui| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.indirme_ust = None;
+        dd.ayar.yaz();
+        larp_indir::ust_ayarla(None);
+        ayarlar_yaz(&ui, &dd.ayar);
+    });
     bagla!(on_kucul_degistir, |ui, a| {
         let d = durum();
         let mut dd = d.borrow_mut();
@@ -7090,7 +7181,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     if std::env::var("RAMPA_TEST_KAYIT").as_deref() == Ok("eski") {
                         ui.set_kayit_pencere(false);
-                        ui.invoke_eski_surum_ac();
+                        // RAMPA_TEST_ESKI_PORT=4|5: dilih / VODKA eski sürüm penceresi
+                        ui.invoke_eski_surum_ac(std::env::var("RAMPA_TEST_ESKI_PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
                     }
                 }
                 // uçtan uca deneme: RAMPA_TEST_MFG=3x açılınca "DLSS 3x'e geç"e basar
@@ -7228,6 +7320,8 @@ fn ayarlar_yaz(ui: &AppWindow, a: &Ayar) {
     ui.set_olcek_not(not.into());
     ui.set_hareket(a.hareket);
     ui.set_kucul(a.kucul);
+    ui.set_indirme_ozel(larp_indir::secilen_ust().is_some());
+    ui.set_indirme_klasoru(kisalt(&larp_indir::otomatik_ust()).into());
     ui.set_tema_ad(tema_ad(a).into());
     gorunum_uygula(ui, a);
 }
