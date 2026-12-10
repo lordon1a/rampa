@@ -2,7 +2,9 @@
 # Kullanım: powershell -File araclar\yayinla.ps1 [-Taslak:$false]
 # Sürüm Cargo.toml'daki "version"dan alınır (etiket v<sürüm>). Gizli anahtar C:\CLLL\.gizli\rampa_imza.key;
 # betik onu yalnız rampa-imza'ya okutur, hiçbir yere yazdırmaz.
-param([bool]$Taslak = $true)
+# -Yayinla: -File ile de çalışır (-Taslak:$false -File altında bool geçmiyor)
+param([bool]$Taslak = $true, [switch]$Yayinla)
+if ($Yayinla) { $Taslak = $false }
 $ErrorActionPreference = 'Stop'
 $kok = Split-Path -Parent $PSScriptRoot
 Set-Location $kok

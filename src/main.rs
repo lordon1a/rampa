@@ -5,6 +5,7 @@
 extern crate dil_makro; // t!("türkçe", "english", ..)
 mod dil;
 mod ayar;
+mod denetle;
 mod bakim;
 mod baslat;
 mod bul;
@@ -37,6 +38,7 @@ mod tus;
 mod vodka;
 mod yama;
 mod yenilik;
+mod spotify;
 mod yetiskin;
 
 use ayar::{Ayar, Port};
@@ -439,6 +441,8 @@ fn mod_simge(id: &str) -> &'static str {
         "open_interiors" => "M5 21 L5 3 L15 3 L15 21 M3 21 L21 21 M15 6 L19 8 L19 21 M12 12 L12.01 12",
         // Modmee: karakter silueti
         "modmee" => "M12 3 A3.5 3.5 0 1 0 12.01 3 M5 21 C5 15 8 13 12 13 C16 13 19 15 19 21",
+        // Spotify Radio: nota
+        "spotify_radio" => "M9 18 L9 5 L20 3 L20 16 M9 18 A3 3 0 1 1 8.99 18 M20 16 A3 3 0 1 1 19.99 16",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -528,6 +532,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "custom_radio" => 12,
                 "open_interiors" => 13,
                 "modmee" => 14,
+                "spotify_radio" => 15,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -555,6 +560,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
             mesaj_hata,
             cakisma: md.cakisma.into(),
             yeni: d.yeni.contains(&format!("mod.{}", t.id)),
+            ..Default::default()
         };
         // Oyna sayfasındaki "Önerilen mod": önce yeni gelen, sonra kurulu olmayan ilk mod. Ölçekleme/FG (3, karta
         // göre seçilir, birbiriyle çakışır), +18 (4) ve çakışan önerilmez
@@ -588,9 +594,72 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
         }
     }
 
+    mod_gruplari(&mut liste);
     ui.set_topluluk_modlar(model(liste));
     ui.set_mod_kurulu_sayi(kurulu_toplam);
     ui.set_mod_gunc_sayi(gunc_toplam);
+}
+
+/// Modlar sayfasında birbirine bağlı modlar yan yana (10.12 Yiğit: "karışık duruyor, uyumlu olanlar bir yerde"):
+/// tek başına çalışanlar, VISE ve eklentileri, Kerosene (ViceHook) ve eklentileri, ölçekleme / kare üretimi, +18.
+/// Her grupta önce altyapı (VISE, Kerosene). Kartın yerini Slint `grup-no`, `grup-sira` ve önceki satır
+/// sayılarından hesaplar; grubun ilk kartı başlığı taşır.
+fn mod_grubu(id: &str, kategori: i32) -> (i32, i32) {
+    match (id, kategori) {
+        (_, 4) => (4, 0),
+        (_, 3) => (3, 0),
+        ("vise", _) => (1, 0),
+        ("custom_radio" | "open_interiors" | "modmee", _) => (1, 1),
+        ("kerosene", _) => (2, 0),
+        ("spotify_radio", _) => (2, 1),
+        _ => (0, 0),
+    }
+}
+
+fn mod_gruplari(liste: &mut [ToplulukMod]) {
+    // sıralama kararlı: grubun içinde katalog sırası korunur
+    liste.sort_by_key(|m| mod_grubu(&m.id, m.kategori));
+    let baslik = |g: i32| -> (String, String) {
+        match g {
+            0 => (t!("Tek başına çalışanlar", "Standalone mods"),
+                  t!("Hiçbiri başka mod istemez; istediğini birlikte kurabilirsin.", "None needs another mod; install any together.")),
+            1 => (t!("VISE ve eklentileri", "VISE and its plugins"),
+                  t!("Önce VISE'i kur; yanındakiler onun içinde çalışır.", "Install VISE first; the others run inside it.")),
+            2 => (t!("Kerosene (ViceHook) ve eklentileri", "Kerosene (ViceHook) and its plugins"),
+                  t!("Önce Kerosene'yi kur; ViceHook onunla gelir, yanındakiler onu kullanır.", "Install Kerosene first; ViceHook comes with it and the others use it.")),
+            3 => (t!("Ölçekleme ve kare üretimi", "Upscaling and frame generation"),
+                  t!("Birini seç: çoğu aynı dosyayı kullanır, birbiriyle çakışır.", "Pick one: most use the same file and clash.")),
+            _ => (t!("+18 · Yetişkin içerik", "+18 · Adult content"),
+                  t!("Oyunun arşivinde geri alınabilir yama.", "Reversible patch in the game archive.")),
+        }
+    };
+    let mut grup_no = -1;
+    let mut son_grup = -1;
+    let mut sira = 0;
+    // önceki grupların satır sayıları: liste (2 sütun), kart (3 / 4 sütun)
+    let (mut o2, mut o3, mut o4) = (0, 0, 0);
+    for m in liste.iter_mut() {
+        let g = mod_grubu(&m.id, m.kategori).0;
+        if g != son_grup {
+            if grup_no >= 0 {
+                o2 += (sira + 1) / 2;
+                o3 += (sira + 2) / 3;
+                o4 += (sira + 3) / 4;
+            }
+            grup_no += 1;
+            son_grup = g;
+            sira = 0;
+            let (b, a) = baslik(g);
+            m.grup_baslik = b.into();
+            m.grup_alt = a.into();
+        }
+        m.grup_no = grup_no;
+        m.grup_sira = sira;
+        m.once2 = o2;
+        m.once3 = o3;
+        m.once4 = o4;
+        sira += 1;
+    }
 }
 
 // ---------------------------------------------------------------- +18 (yetiskin.rs)
@@ -668,6 +737,7 @@ fn yetiskin_kartlar(d: &Durum) -> Vec<ToplulukMod> {
                 cakisma: cakisma.into(),
                 yeni: false,
                 paketin: false,
+                ..Default::default()
             }
         })
         .collect()
@@ -938,6 +1008,18 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                         modlar_yaz(&ui, &dd);
                     });
                 }
+                if t.id == spotify::ID {
+                    let id_s = id.clone();
+                    ana(&z, move |ui| {
+                        let d = durum();
+                        let mut dd = d.borrow_mut();
+                        dd.mod_suruyor.insert(id_s.clone(), 0.6);
+                        dd.mod_mesaj.insert(id_s, (t!(
+                            "Spotify Radio kurucusu açıldı: Install'a (güncellemede Update'e) bas, sonra Set up audio ile Spotify'ı duyulmayan ayrı bir ses çıkışına ver. Bitince kurucuyu kapat.",
+                            "Spotify Radio setup opened: press Install (Update when updating), then Set up audio to route Spotify to a separate silent output. Close the setup when done."), false));
+                        modlar_yaz(&ui, &dd);
+                    });
+                }
                 let r = modlar::kur(t, &zip_yol, &hedef, &s.tag_name);
                 let _ = std::fs::remove_file(&zip_yol);
                 r
@@ -973,6 +1055,13 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
                             t.ad,
                             s.tag_name,
                             if hedef.port_ad == "Gimzzy" { "F7" } else { "End" }
+                        )
+                    } else if t.id == spotify::ID {
+                        t!(
+                            "{} {} kuruldu. Spotify masaüstünü açık tut (cihaz: Bu bilgisayar), oyunda arabaya bin ve radyodan Spotify Radio'yu seç.",
+                            "{} {} installed. Keep Spotify desktop open (device: This computer), get in a car and pick Spotify Radio on the radio.",
+                            t.ad,
+                            s.tag_name
                         )
                     } else {
                         t!("{} {} kuruldu. Oyunda {} ile açılır.", "{} {} installed. Press {} in game.", t.ad, s.tag_name, t.tus)
@@ -1036,6 +1125,32 @@ fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
     let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar) else {
         return;
     };
+    // Spotify Radio'yu modun kendi kurucusu kaldırır (oyun kaynaklarının aslını o geri koyar); pencere açık
+    // kaldığı sürece Rampa donmasın diye arka planda beklenir
+    if t.id == spotify::ID {
+        dd.mod_suruyor.insert(id.clone(), 0.5);
+        dd.mod_mesaj.insert(id.clone(), (t!(
+            "Spotify Radio kurucusu açıldı: Uninstall'a bas, bitince kurucuyu kapat.",
+            "Spotify Radio setup opened: press Uninstall, then close the setup when it's done."), false));
+        modlar_yaz(ui, &dd);
+        drop(dd);
+        let z = ui.as_weak();
+        std::thread::spawn(move || {
+            let r = modlar::kaldir(t, &h);
+            ana(&z, move |ui| {
+                let d = durum();
+                let mut dd = d.borrow_mut();
+                dd.mod_suruyor.remove(&id);
+                let m = match r {
+                    Ok(()) => (t!("{} kaldırıldı; oyun dosyalarının aslı geri kondu.", "{} removed; the original game files are back.", t.ad), false),
+                    Err(e) => (e, true),
+                };
+                dd.mod_mesaj.insert(id, m);
+                modlar_yaz(&ui, &dd);
+            });
+        });
+        return;
+    }
     match modlar::kaldir(t, &h) {
         Ok(()) => {
             dd.mod_mesaj.insert(
@@ -3513,6 +3628,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
     let dilih_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.dilih());
     let vodka_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.vodka());
     let gimzzy_kurulu = durum().borrow().paket.as_ref().map_or(false, |p| p.gimzzy());
+    let gimzzy_surum = durum().borrow().paket.as_ref().filter(|p| p.gimzzy()).map(|p| p.surum()).unwrap_or_default();
     let z = ui.as_weak();
     std::thread::spawn(move || {
         if taze {
@@ -3555,6 +3671,18 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 if !kurulu {
                     port_haber.extend(haber::port_surumu(ad, &v, simdi));
                 }
+            }
+        }
+        // Gimzzy V4.5'ten beri Gitea'da (git.gtahub.st/gimzzy/GimzzyLarp): haber, port kartı ve güncelleme
+        let gimzzy_l = indir::gitea_surumler(larp_indir::GIMZZY_KOK, "gimzzy-list").ok();
+        if let Some(v) = &gimzzy_l {
+            if let Some((t, z)) = haber::en_yeni(v) {
+                son.push((2, t, z));
+            }
+            // kurulu Gimzzy'den yenisi çıktıysa da haber olur (derlemesi henüz yoksa güncelleme düğmesi çıkmaz)
+            let yeni = v.iter().find(|s| !s.draft).is_some_and(|s| indir::yeni_mi(&s.tag_name, crate::larp::surum_etiketi(&gimzzy_surum)));
+            if !gimzzy_kurulu || yeni {
+                port_haber.extend(haber::port_surumu("Gimzzy", v, simdi));
             }
         }
         if let Ok(mut k) = PORT_SON_SURUM.lock() {
@@ -3612,6 +3740,13 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                         sas_l
                             .as_ref()
                             .and_then(|sv| larp_indir::sas_sec(sv))
+                            .map(|(t, _)| t)
+                            .filter(|t| indir::yeni_mi(t, crate::larp::surum_etiketi(&mevcut)))
+                    } else if gimzzy {
+                        // yalnız indirilebilir, özeti doğrulanan derleme varsa: yoksa oto güncelleme boşuna dönmesin
+                        gimzzy_l
+                            .as_ref()
+                            .and_then(|g| larp_indir::gimzzy_sec(g))
                             .map(|(t, _)| t)
                             .filter(|t| indir::yeni_mi(t, crate::larp::surum_etiketi(&mevcut)))
                     } else {
@@ -3828,11 +3963,13 @@ fn larp_guncelle(ui: &AppWindow) {
         dilih_paket_indir(ui);
         return;
     }
-    let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
-    if p.gimzzy() {
-        ui.set_gunc_durum(t!("Gimzzy paketi kendi sürümüyle güncellenir", "the Gimzzy package updates with its own release").into());
+    // Gimzzy: kendi deposundan (Gitea) yeni klasöre; ayarlar ve modlar taşınır
+    if dd.paket.as_ref().is_some_and(|p| p.gimzzy()) {
+        drop(dd);
+        gimzzy_paket_indir(ui);
         return;
     }
+    let (Some(p), Some(v)) = (dd.paket.as_ref(), dd.larp_surumler.as_ref()) else { return };
     let gpu_amd = dd.bilgi.as_ref().map_or(false, |b| sistem::amd_kart_mi(&b.kart, b.nvidia));
     let amd = larp_indir::amd_mi(&p.dir).unwrap_or(false) || gpu_amd;
     // AMD geçişinde veya eksik FSR/D3D12 DLL durumunda FULL paketi (kullanıcı ini'lerini koruyarak) açılır
@@ -3902,7 +4039,7 @@ fn kurulum_indir(ui: &AppWindow) {
 
 fn paket_fork_indir(ui: &AppWindow, fork: i32) {
     if fork == 2 {
-        gimzzy_zip_kur(ui);
+        gimzzy_paket_indir(ui);
         return;
     }
     if fork == 3 {
@@ -4440,6 +4577,80 @@ fn gimzzy_zip_kur(ui: &AppWindow) {
         }
         return;
     }
+    gimzzy_zip_ac(ui, zip, false);
+}
+
+/// Gimzzy'yi kendi deposundan (Gitea) indirir: özeti doğrulanabilen derleme zip'i varsa İndirilenler'e iner ve
+/// `gimzzy_zip_ac` ile kurulur (ayarlar, modlar eski paketten taşınır). Derleme yoksa zip seçtirilir.
+fn gimzzy_paket_indir(ui: &AppWindow) {
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
+    if ui.get_kurulum() == 0 {
+        ui.set_kurulum_fork(2);
+        kurulum_ac(ui, 1);
+    }
+    let d = durum();
+    let iptal = d.borrow().indir_iptal.clone();
+    iptal.store(false, Ordering::Relaxed);
+    d.borrow_mut().indiriyor = true;
+    ui.set_kurulum_indiriyor(true);
+    ui.set_kurulum_ilerleme(0.0);
+    ui.set_kurulum_hata(false);
+    ui.set_kurulum_bilgi("".into());
+    ui.set_kurulum_ilerleme_metin(t!("Gimzzy sürümü kontrol ediliyor…", "Checking Gimzzy release…").into());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let z2 = z.clone();
+        // Ok((zip, son etiket)): zip yoksa sürümün derlemesi henüz yüklenmemiş
+        let r = (|| -> Result<(Option<PathBuf>, String), String> {
+            let v = indir::gitea_surumler(larp_indir::GIMZZY_KOK, "gimzzy-list")?;
+            let son_etiket = v.iter().find(|s| !s.draft).map(|s| s.tag_name.clone()).unwrap_or_default();
+            let Some((tag, varlik)) = larp_indir::gimzzy_sec(&v) else { return Ok((None, son_etiket)) };
+            let mut son = Instant::now();
+            let zip = indir::indir(&varlik, &larp_indir::otomatik_ust(), |al, top| {
+                if son.elapsed() < Duration::from_millis(120) && al < top {
+                    return;
+                }
+                son = Instant::now();
+                let tag = tag.clone();
+                ana(&z2, move |ui| {
+                    let o = if top > 0 { al as f32 / top as f32 } else { 0.0 };
+                    ui.set_kurulum_ilerleme(o);
+                    ui.set_kurulum_ilerleme_metin(t!("Gimzzy {} indiriliyor · %{:.0}", "Downloading Gimzzy {} · {:.0}%", tag, o * 100.0).into());
+                });
+            }, || iptal.load(Ordering::Relaxed))?;
+            Ok((Some(zip), tag))
+        })();
+        ana(&z, move |ui| {
+            durum().borrow_mut().indiriyor = false;
+            ui.set_kurulum_indiriyor(false);
+            match r {
+                Ok((Some(zip), _)) => gimzzy_zip_ac(&ui, zip, true),
+                Ok((None, etiket)) => {
+                    let m = if etiket.is_empty() {
+                        t!("Gimzzy'nin indirilebilir derlemesi yok. Elindeki Gimzzy zip'ini seç.", "No downloadable Gimzzy build. Choose the Gimzzy zip you have.")
+                    } else {
+                        t!("Gimzzy {}'in hazır derlemesi henüz yüklenmedi (yalnız kaynak kod var). Elindeki Gimzzy zip'ini seç.",
+                           "Gimzzy {} has no ready build uploaded yet (source only). Choose the Gimzzy zip you have.", etiket)
+                    };
+                    ui.set_kurulum_bilgi(m.clone().into());
+                    ui.set_bildirim(m.into());
+                    gimzzy_zip_kur(&ui);
+                }
+                Err(e) => {
+                    ui.set_kurulum_hata(true);
+                    ui.set_kurulum_bilgi(e.into());
+                }
+            }
+        });
+    });
+}
+
+/// Gimzzy zip'ini yanına açar ve paket yapar (eski paketin oyun yolu, ayarları, modları taşınır). `sil`: Rampa'nın
+/// indirdiği zip açılınca silinir.
+fn gimzzy_zip_ac(ui: &AppWindow, zip: PathBuf, sil: bool) {
     if ui.get_kurulum() == 0 {
         ui.set_kurulum_fork(2);
         kurulum_ac(ui, 1);
@@ -4456,6 +4667,9 @@ fn gimzzy_zip_kur(ui: &AppWindow) {
     let z = ui.as_weak();
     std::thread::spawn(move || {
         let sonuc = bul::zip_ac(&zip);
+        if sil && sonuc.is_ok() {
+            let _ = std::fs::remove_file(&zip);
+        }
         ana(&z, move |ui| {
             let d = durum();
             d.borrow_mut().indiriyor = false;
@@ -4986,6 +5200,12 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         // SAFETY: süreç genelinde bir bayrak; alt süreçler bunu miras alır
         unsafe { SetErrorMode(0x0001 | 0x0002 | 0x8000) };
+    }
+    // kaynak denetimi (araclar\izci.ps1): pencere açılmaz, rapor dosyaya, çıkış kodu 0/1
+    let argv: Vec<String> = std::env::args().collect();
+    if let Some(i) = argv.iter().position(|a| a == "--denetle") {
+        let rapor = argv.get(i + 1).map(PathBuf::from).unwrap_or_else(|| indir::indirme_dir().join("denetim").join("rapor.json"));
+        std::process::exit(denetle::calistir(&rapor));
     }
     // beklenmedik kapanma (panik) iz bırakmıyordu (09.12 Yiğit: "kendi kendine kapandı?"): nedeni, yeri ve yığın
     // %LOCALAPPDATA%\Rampa\cokme.log'a yazılır (son ~200 KB tutulur)

@@ -371,6 +371,22 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "nvngx_dlssnr.dll modelini kendisi indirip kurar (elle dosya aramak gerekmez). RTX 20–50, 12–16 GB+ VRAM önerilir. OptiScaler / HelixSR / eziogg / Menyoo DX12 ile aynı anda kurulmaz.",
         uyari_en: "Downloads and installs nvngx_dlssnr.dll automatically (no manual file hunt). RTX 20–50 with 12–16 GB+ VRAM recommended. Cannot run alongside OptiScaler / HelixSR / eziogg / Menyoo DX12.",
     },
+    ModTanim {
+        id: "spotify_radio",
+        ad: "Spotify Radio",
+        yazar: "alexguale0508",
+        repo: "alexguale0508/LARP-SpotifyRadio",
+        besleme_env: "RAMPA_MOD_SPOTIFY_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "Radyo: WKTT",
+        kategori: 1,
+        renk_hex: "#1ed760",
+        yer: Yer::ModsDir,
+        aciklama_tr: "Spotify masaüstünde çalan şarkı arabanın radyosunda çalar: istasyon listesinde Spotify Radio, şarkı adı ve sanatçı görünür. Kabinde stereo, dışarıda araçtan gelen yönlü ses. Spotify API anahtarı gerekmez.",
+        aciklama_en: "Spotify desktop plays through the car radio: Spotify Radio appears in the station wheel with the track and artist. Stereo in the cabin, directional sound from the car outside. No Spotify API key needed.",
+        uyari_tr: "Modun kendi kurucusu açılır: Install'a bas, sonra Set up audio ile Spotify'ı duyulmayan ayrı bir ses çıkışına ver. ViceHook gerekir (Kerosene ile gelir). WKTT istasyonunun yerine geçer; data.rpf ve ttdb_ui.ttpf'i yedekleyip yamalar (~1,3 GB boş alan). Kaldırırken aslı geri konur.",
+        uyari_en: "Opens the mod's own setup: press Install, then Set up audio to route Spotify to a separate silent output. Needs ViceHook (comes with Kerosene). Takes the WKTT station slot; backs up and patches data.rpf and ttdb_ui.ttpf (~1.3 GB free space). Uninstall restores the originals.",
+    },
 ];
 
 pub const XESS_REPO: &str = "intel/xess";
@@ -797,6 +813,9 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
 }
 
 pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
+    if t.id == crate::spotify::ID {
+        return spotify_durum(t, h);
+    }
     if t.id == "truekeys" {
         let Some(oyun_dir) = h.oyun_dir.as_ref().filter(|d| d.join("game_scarlett_master.exe").is_file()) else {
             return ModDurum {
@@ -985,6 +1004,24 @@ fn delusionfix_pasif_dir(bin: &Path) -> PathBuf {
 /// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`, DelusionFix'te `larp.exe` yedek/pasif takası).
 pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
     let iz_p = iz_yolu(t, h);
+    if t.id == crate::spotify::ID {
+        // yalnız eklenti DLL'i: yardımcı exe'leri o başlatır; kurucunun dosyalarına ve oyun kaynaklarına dokunulmaz
+        let kok = crate::spotify::larp_koku(&h.bin_dir).ok_or_else(|| t!("larp klasörü bulunamadı.", "larp folder not found."))?;
+        let mods = crate::spotify::mods_dir(&kok);
+        let (dll, kapali) = (mods.join(crate::spotify::DLL), pasif_yol(&mods.join(crate::spotify::DLL)));
+        if acik {
+            crate::spotify::dll_ac(&mods)?;
+        } else if dll.is_file() {
+            let _ = fs::remove_file(&kapali);
+            fs::rename(&dll, &kapali)
+                .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
+        }
+        if let Some(mut iz) = fs::read_to_string(&iz_p).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok()) {
+            iz.pasif = !acik;
+            let _ = fs::write(&iz_p, serde_json::to_string_pretty(&iz).unwrap_or_default());
+        }
+        return Ok(());
+    }
     if t.id == "truekeys" {
         let Some(oyun_dir) = h.oyun_dir.as_ref() else {
             return Err(t!("Oyun klasörü seçilmemiş.", "Game folder is not set."));
@@ -1152,6 +1189,11 @@ pub fn pakete_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
             }
         }
     }
+    // Spotify Radio'nun kurulum günlüğü LARP kökünde (mods'ta değil): kaldırıcı oyun kaynaklarını onunla geri koyar
+    let (eg, yg) = (eski.dir.join(crate::spotify::GUNLUK), yeni.dir.join(crate::spotify::GUNLUK));
+    if eg.is_file() && !yg.exists() && crate::spotify::kurulu_dll(&ym).is_some() {
+        let _ = fs::copy(&eg, &yg);
+    }
     let (eb, yb) = (eski.bin(), yeni.bin());
     // bin'e kurulan bütün kart modları izleriyle (09.12: XeMFG/OptiScaler taşınmamıştı, dilih'te Insert çalışmadı).
     // Yenisinde dosyalarından biri varsa (paketle geldi) dokunulmaz
@@ -1217,7 +1259,8 @@ pub fn oto_guncellenir_mi(t: &ModTanim, d: &ModDurum, son_tag: &str) -> bool {
     if !d.kurulu || d.pasif || d.paketin || !d.cakisma.is_empty() || d.surum.is_empty() || son_tag.is_empty() {
         return false;
     }
-    if t.id == "delusionfix" {
+    // Spotify Radio'nun güncellemesi kurucuda kullanıcının tıklamasını ister: kendiliğinden açılmaz
+    if t.id == "delusionfix" || t.id == crate::spotify::ID {
         return false;
     }
     crate::indir::yeni_mi(son_tag, &d.surum)
@@ -1914,6 +1957,10 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
         return Err(d.cakisma);
     }
 
+    if t.id == crate::spotify::ID {
+        return spotify_kur(t, arsiv_yol, h, surum);
+    }
+
     if t.id == "streamline" {
         let _ = fs::remove_dir_all(h.bin_dir.join("streamline.kapali"));
         crate::mfg::sl_kur(arsiv_yol, &h.bin_dir, surum)?;
@@ -2286,7 +2333,96 @@ fn dlss5_kaldirma_sonucu(basarili: bool, cikti: &str, hata: &str) -> Result<(), 
 }
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
+fn spotify_durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
+    let Some(kok) = crate::spotify::larp_koku(&h.bin_dir) else {
+        return ModDurum {
+            cakisma: t!(
+                "Spotify Radio yalnız larp, larp-dilih, SAS-CNF ve Gimzzy ile çalışır (bin\\larp.exe gerekir).",
+                "Spotify Radio works only with larp, larp-dilih, SAS-CNF and Gimzzy (needs bin\\larp.exe)."
+            ),
+            ..ModDurum::default()
+        };
+    };
+    let mods = crate::spotify::mods_dir(&kok);
+    if let Some(dll) = crate::spotify::kurulu_dll(&mods) {
+        let iz = fs::read_to_string(iz_yolu(t, h)).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok());
+        let ini = mods.join("SpotifyRadio.ini");
+        return ModDurum {
+            kurulu: true,
+            pasif: dll.extension().is_some_and(|e| e.eq_ignore_ascii_case("kapali")),
+            surum: iz.map(|i| i.surum).unwrap_or_else(|| t!("elle", "manual")),
+            cakisma: String::new(),
+            ayar_dosyasi: ini.is_file().then_some(ini),
+            paketin: false,
+        };
+    }
+    let cakisma = if !crate::spotify::vicehook_var(&kok) {
+        t!(
+            "ViceHook gerekli: önce Kerosene'yi kur (ViceHook onunla gelir), sonra Spotify Radio'yu kur.",
+            "Needs ViceHook: install Kerosene first (ViceHook comes with it), then Spotify Radio."
+        )
+    } else {
+        String::new()
+    };
+    ModDurum { cakisma, ..ModDurum::default() }
+}
+
+fn spotify_kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    let kok = crate::spotify::larp_koku(&h.bin_dir).ok_or_else(|| t!("larp klasörü bulunamadı.", "larp folder not found."))?;
+    let (kurucu, beklenen) = crate::spotify::hazirla(arsiv_yol, surum)?;
+    // güncellemede kurucu eski DLL'in özetini doğrular: kapalıysa önce aç
+    crate::spotify::dll_ac(&crate::spotify::mods_dir(&kok))?;
+    crate::spotify::kurucuyu_ac(&kurucu, &kok)?;
+    let mods = crate::spotify::mods_dir(&kok);
+    if crate::spotify::kurulum_tamam(&mods, &beklenen) {
+        let iz = Iz { surum: surum.to_string(), dosyalar: crate::spotify::DOSYALAR.iter().map(|d| d.to_string()).collect(), pasif: false };
+        let _ = fs::write(iz_yolu(t, h), serde_json::to_string_pretty(&iz).unwrap_or_default());
+        return Ok(());
+    }
+    if crate::spotify::kurulu_dll(&mods).is_some() {
+        Err(t!(
+            "Kurucu kapandı ama Spotify Radio {} sürümüne geçmedi. Tekrar Kur'a bas, kurucuda Update'e bas ve bitmesini bekle.",
+            "The setup closed but Spotify Radio is not on {} yet. Press Install again, then Update in the setup and wait for it to finish.",
+            surum
+        ))
+    } else {
+        Err(t!(
+            "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Hata verirse kurucunun yazdığı nedeni Discord'a at.",
+            "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord."
+        ))
+    }
+}
+
+fn spotify_kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    let kok = crate::spotify::larp_koku(&h.bin_dir).ok_or_else(|| t!("larp klasörü bulunamadı.", "larp folder not found."))?;
+    let mods = crate::spotify::mods_dir(&kok);
+    if crate::spotify::kurulu_dll(&mods).is_none() {
+        let _ = fs::remove_file(iz_yolu(t, h));
+        return Ok(());
+    }
+    // dosyaları Rampa silmez: oyun kaynakları yamalı kalırdı. Kaldırma modun kurucusuyla (aslını o geri koyar)
+    let kurucu = crate::spotify::son_kurucu().ok_or_else(|| {
+        t!(
+            "Spotify Radio'yu Rampa kurmamış. Kendi SpotifyRadioSetup-experimental.exe'sini açıp Uninstall'a bas.",
+            "Spotify Radio wasn't installed by Rampa. Open its own SpotifyRadioSetup-experimental.exe and press Uninstall."
+        )
+    })?;
+    crate::spotify::dll_ac(&mods)?;
+    crate::spotify::kurucuyu_ac(&kurucu, &kok)?;
+    if crate::spotify::kurulu_dll(&mods).is_some() {
+        return Err(t!(
+            "Kaldırılmadı: açılan kurucuda Uninstall'a bas, oyun dosyalarının aslı geri konunca kurucuyu kapat.",
+            "Not removed: press Uninstall in the setup and close it once the original game files are restored."
+        ));
+    }
+    let _ = fs::remove_file(iz_yolu(t, h));
+    Ok(())
+}
+
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    if t.id == crate::spotify::ID {
+        return spotify_kaldir(t, h);
+    }
     if t.id == "streamline" {
         let sl = h.bin_dir.join("streamline");
         let kapali = h.bin_dir.join("streamline.kapali");

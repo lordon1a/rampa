@@ -28,6 +28,15 @@ export struct ToplulukMod {
     cakisma: string,
     yeni: bool,           // kullanıcı bu modu henüz görmedi: "YENİ" rozeti
     paketin: bool,        // paket kendisi getirdi (Gimzzy/dilih bin\streamline): düğme yok
+    // uyumluluk grubu (main.rs mod_gruplari): grubun sayfadaki sırası, kartın grup içindeki sırası, önceki
+    // grupların satır sayısı (liste 2 sütun / kart 3 / kart 4 sütun); grubun ilk kartında başlık
+    grup-no: int,
+    grup-sira: int,
+    once2: int,
+    once3: int,
+    once4: int,
+    grup-baslik: string,
+    grup-alt: string,
 }
 
 export component ModlarSayfa inherits Rectangle {
@@ -91,15 +100,19 @@ export component ModlarSayfa inherits Rectangle {
     callback helix-3x();
 
     property <bool> topluluk-goster: topluluk.length > 0;
-    property <int> topluluk-satir: Math.ceil(topluluk.length / 2);
+    // grup başlığı yüksekliği; satır sayıları son kartın grubundan
+    property <length> grup-h: 46px;
+    property <ToplulukMod> son-mod: topluluk.length > 0 ? topluluk[topluluk.length - 1] : { };
+    property <int> grup-sayi: topluluk.length > 0 ? son-mod.grup-no + 1 : 0;
+    property <int> topluluk-satir: son-mod.once2 + Math.ceil((son-mod.grup-sira + 1) / 2);
     // kart ızgarası: genişliğe göre 3-4 sütun, kapak Steam başlık görseli oranında (460×215)
     property <int> kolon: alan-w >= 900px ? 4 : 3;
     property <length> kart-w: (alan-w - (kolon - 1) * 16px) / kolon;
     property <length> kapak-h: round(kart-w * 0.47 / 1px) * 1px;
     property <length> kart-h: kapak-h + 136px;
-    property <int> izgara-satir: Math.ceil(topluluk.length / kolon);
+    property <int> izgara-satir: (kolon == 4 ? son-mod.once4 : son-mod.once3) + Math.ceil((son-mod.grup-sira + 1) / kolon);
     property <length> topluluk-yukseklik: !topluluk-goster ? 0px
-        : kart ? (32px + izgara-satir * (kart-h + 16px)) : (32px + topluluk-satir * 354px);
+        : kart ? (grup-sayi * grup-h + izgara-satir * (kart-h + 16px)) : (grup-sayi * grup-h + topluluk-satir * 354px);
     property <bool> fps-goster: filtre == 0 || filtre == 2 || (filtre == 3 && (mfg-durum == 1 || mfg-durum == 3 || helix-durum == 1));
     property <length> fps-y: topluluk-goster ? (topluluk-yukseklik + 14px) : 0px;
     property <length> icerik-yukseklik: (fps-goster ? (fps-y + 572px) : (topluluk-goster ? topluluk-yukseklik + 24px : 220px));
@@ -224,17 +237,28 @@ export component ModlarSayfa inherits Rectangle {
         // ---------- Bölüm 1: Topluluk Modları (2 sütunlu veri-güdümlü ızgara) ----------
         if topluluk-goster: Rectangle {
             x: 0; y: 0; width: parent.width; height: topluluk-yukseklik;
-            Text {
-                x: 2px; y: 4px; width: parent.width - 4px; overflow: elide;
-                text: filtre == 4 ? @tr("+18 · Yetişkin içerik · oyunun arşivinde geri alınabilir yama") : @tr("Oynanış, menü ve altyapı modları");
-                color: T.metin3; font-size: 13px; font-weight: 600;
+            for m[i] in topluluk: Rectangle {
+                visible: m.grup-sira == 0;
+                x: 0; width: parent.width; height: root.grup-h - 10px;
+                y: m.grup-no * root.grup-h + (root.kart
+                    ? (root.kolon == 4 ? m.once4 : m.once3) * (root.kart-h + 16px)
+                    : m.once2 * 354px) + (m.grup-no > 0 ? 4px : 0px);
+                gbt := Text {
+                    x: 2px; y: 2px; width: min(self.preferred-width, parent.width * 0.5);
+                    text: m.grup-baslik; color: T.sade ? white : #f4e8ff; font-size: 14px; font-weight: 700; overflow: elide;
+                }
+                Text {
+                    x: gbt.x + gbt.width + 12px; y: 4px; width: parent.width - self.x - 4px;
+                    text: m.grup-alt; color: T.metin3; font-size: 12px; overflow: elide;
+                }
+                Rectangle { x: 2px; y: parent.height - 8px; width: parent.width - 4px; height: 1px; background: T.cizgi; }
             }
             for m[i] in topluluk: Rectangle {
                 visible: !root.kart;
-                property <int> sutun: Math.mod(i, 2);
-                property <int> satir: Math.floor(i / 2);
+                property <int> sutun: Math.mod(m.grup-sira, 2);
+                property <int> satir: m.once2 + Math.floor(m.grup-sira / 2);
                 x: sutun * (root.kol + 20px);
-                y: 30px + satir * 354px;
+                y: (m.grup-no + 1) * root.grup-h + satir * 354px;
                 width: root.kol; height: 338px;
                 border-radius: root.kose; clip: true;
                 background: T.sade ? T.kart : @linear-gradient(180deg, #160d28f6 0%, #0d0817f4 100%);
@@ -270,6 +294,7 @@ export component ModlarSayfa inherits Rectangle {
                               : m.kapak-no == 12 ? @image-url("img/mod_radyo.png")
                               : m.kapak-no == 13 ? @image-url("img/mod_icmekan.png")
                               : m.kapak-no == 14 ? @image-url("img/mod_modmee.png")
+                              : m.kapak-no == 15 ? @image-url("img/mod_spotify.png")
                               : @image-url("img/mod_delusionfix.png");
                     }
                     // üst rozet okunurluğu için hafif gölge
@@ -413,8 +438,9 @@ export component ModlarSayfa inherits Rectangle {
             // ---------- kart ızgarası ----------
             for m[i] in topluluk: Rectangle {
                 visible: root.kart;
-                x: Math.mod(i, root.kolon) * (root.kart-w + 16px);
-                y: 30px + Math.floor(i / root.kolon) * (root.kart-h + 16px);
+                x: Math.mod(m.grup-sira, root.kolon) * (root.kart-w + 16px);
+                y: (m.grup-no + 1) * root.grup-h
+                    + ((root.kolon == 4 ? m.once4 : m.once3) + Math.floor(m.grup-sira / root.kolon)) * (root.kart-h + 16px);
                 width: root.kart-w; height: root.kart-h;
                 border-radius: T.sade ? 8px : 14px; clip: true;
                 background: T.sade ? (kta.has-hover ? #2a2a2a : T.kart) : (kta.has-hover ? #1a1030f8 : #120a22f4);
@@ -452,6 +478,7 @@ export component ModlarSayfa inherits Rectangle {
                               : m.kapak-no == 12 ? @image-url("img/mod_radyo.png")
                               : m.kapak-no == 13 ? @image-url("img/mod_icmekan.png")
                               : m.kapak-no == 14 ? @image-url("img/mod_modmee.png")
+                              : m.kapak-no == 15 ? @image-url("img/mod_spotify.png")
                               : @image-url("img/mod_delusionfix.png");
                     }
                     Rectangle { height: 40px; y: 0; background: @linear-gradient(180deg, #090512b0 0%, #09051200 100%); }

@@ -216,16 +216,164 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
 
 /// Son sürümler (en yeni önce). larp NVIDIA ve AMD paketlerini ayrı sürümlerde yayınlıyor; doğru olanı
 /// seçmek için liste gerekir.
+/// GitHub'ın sürüm listesi API'si bazen boş dönüyor (10.12: larpcity/larp için girişli de girişsiz de `[]`; tek tek
+/// sürümler, `releases/latest` ve Atom akışı yerinde). O zaman liste API'siz kurulur: Atom akışındaki son etiketler
+/// + her etiketin SHA256SUMS.txt'i (indirme adresi, API saat sınırına girmez) + `releases/latest` (tek API çağrısı,
+/// GitHub özetleriyle). SHA256SUMS'u olmayan etiket alınmaz: özetsiz dosya indirilmez.
+pub fn surumler_yedek(repo: &str) -> Vec<Surum> {
+    let mut v: Vec<Surum> = Vec::new();
+    if let Ok(s) = son_surum(repo, "RAMPA_YEDEK_YOK") {
+        v.push(s);
+    }
+    let atom = ajan()
+        .get(&format!("https://github.com/{repo}/releases.atom"))
+        .call()
+        .ok()
+        .and_then(|y| y.into_string().ok())
+        .unwrap_or_default();
+    // Atom yalnız son 10 sürüm (larp'ta NVIDIA/AMD/Linux/Arc ayrı sürüm: AMD rc.3 dışarıda kalıyordu). Aynada
+    // daha çok etiket görünür; adlar oradan da alınır, özetler yine GitHub'ın SHA256SUMS'undan.
+    let mut etiketler = atom_etiketler(&atom, repo);
+    if let Some(a) = ayna(repo) {
+        for (e, z) in gitea_etiketler(a) {
+            if !etiketler.iter().any(|(x, _)| *x == e) {
+                etiketler.push((e, z));
+            }
+        }
+    }
+    for (etiket, zaman) in etiketler.into_iter().take(24) {
+        if v.iter().any(|s| s.tag_name == etiket) {
+            continue;
+        }
+        let url = format!("https://github.com/{repo}/releases/download/{etiket}/SHA256SUMS.txt");
+        let Some(metin) = ajan().get(&url).call().ok().and_then(|y| y.into_string().ok()) else { continue };
+        let assets = sums_varliklar(&metin, &format!("https://github.com/{repo}/releases/download/{etiket}/"));
+        if assets.is_empty() {
+            continue;
+        }
+        v.push(Surum { prerelease: etiket.contains('-'), tag_name: etiket, published_at: zaman, draft: false, assets });
+    }
+    // GitHub'dan hiçbir şey gelmediyse (depo kapandı, ağ engeli): aynanın kendi SHA256SUMS'larıyla
+    if v.is_empty() {
+        if let Some(a) = ayna(repo) {
+            v = gitea_surumler(a, "ayna-list").unwrap_or_default();
+        }
+    }
+    v
+}
+
+/// GitHub deposunun Gitea'daki birebir kopyası (09.12'de üç sürümün SHA256SUMS'u GitHub'dakiyle aynıydı). Yalnız
+/// indirme adresi yedeği ve son çare liste olarak: özet önce GitHub'dan alınır.
+pub const AYNALAR: &[(&str, &str)] = &[("larpcity/larp", "https://git.gtahub.st/gamingwithhomie69/larpcity")];
+
+fn ayna(repo: &str) -> Option<&'static str> {
+    AYNALAR.iter().find(|(r, _)| r.eq_ignore_ascii_case(repo)).map(|(_, a)| *a)
+}
+
+/// GitHub indirme adresinin aynadaki karşılığı (aynı etiket, aynı dosya adı).
+fn ayna_adresi(url: &str) -> Option<String> {
+    let geri = url.strip_prefix("https://github.com/")?;
+    let (sahip, kalan) = geri.split_once('/')?;
+    let (depo, yol) = kalan.split_once('/')?;
+    let a = ayna(&format!("{sahip}/{depo}"))?;
+    yol.starts_with("releases/download/").then(|| format!("{a}/{yol}"))
+}
+
+/// Gitea (Forgejo) deposunun sürümleri: alan adları GitHub'ınkiyle aynı, yalnız dosya özeti yok. Sürümde
+/// SHA256SUMS.txt varsa özetler ondan doldurulur; yoksa dosyalar özetsiz kalır ve `indir` onları indirmez.
+/// `kok`: "https://git.gtahub.st/<sahip>/<depo>".
+pub fn gitea_surumler(kok: &str, onbellek_ad: &str) -> Result<Vec<Surum>, String> {
+    let (sunucu, yol) = kok.split_once("://").and_then(|(s, k)| k.split_once('/').map(|(h, y)| (format!("{s}://{h}"), y.to_string())))
+        .ok_or_else(|| t!("Geçersiz depo adresi.", "Invalid repository address."))?;
+    let yol_c = api_onbellek_yolu(&yol, onbellek_ad);
+    if !TAZE_ISTEK.load(Ordering::Relaxed) {
+        if let Some(v) = api_onbellek_oku::<Vec<Surum>>(&yol_c, true).filter(|v| !v.is_empty()) {
+            return Ok(v);
+        }
+    }
+    let url = format!("{sunucu}/api/v1/repos/{yol}/releases?limit=20");
+    let mut v: Vec<Surum> = match ajan().get(&url).call() {
+        Ok(y) => y.into_json().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))?,
+        Err(e) => {
+            return api_onbellek_oku::<Vec<Surum>>(&yol_c, false)
+                .ok_or_else(|| t!("Sürüm sayfası açılamadı: {e}", "Couldn't open the releases page: {e}"));
+        }
+    };
+    for s in v.iter_mut() {
+        let Some(sums) = s.assets.iter().find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt")).map(|a| a.browser_download_url.clone()) else { continue };
+        let Some(metin) = ajan().get(&sums).call().ok().and_then(|y| y.into_string().ok()) else { continue };
+        let ozetler = sums_varliklar(&metin, "");
+        for a in s.assets.iter_mut() {
+            if let Some(o) = ozetler.iter().find(|o| o.name == a.name) {
+                a.digest = o.digest.clone();
+            }
+        }
+    }
+    api_onbellek_yaz(&yol_c, &v);
+    Ok(v)
+}
+
+/// Gitea deposundaki son sürümlerin (etiket, yayın zamanı), en yeni önce; tek API çağrısı, dosya okunmaz.
+fn gitea_etiketler(kok: &str) -> Vec<(String, Option<String>)> {
+    let Some((sunucu, yol)) = kok.split_once("://").and_then(|(s, k)| k.split_once('/').map(|(h, y)| (format!("{s}://{h}"), y.to_string()))) else {
+        return Vec::new();
+    };
+    ajan()
+        .get(&format!("{sunucu}/api/v1/repos/{yol}/releases?limit=20"))
+        .call()
+        .ok()
+        .and_then(|y| y.into_json::<Vec<Surum>>().ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| !s.draft)
+        .map(|s| (s.tag_name, s.published_at))
+        .collect()
+}
+
+/// Atom akışından (etiket, güncellenme zamanı), akıştaki sırayla (en yeni önce).
+fn atom_etiketler(atom: &str, repo: &str) -> Vec<(String, Option<String>)> {
+    let on = format!("/{repo}/releases/tag/");
+    atom.split("<entry>")
+        .skip(1)
+        .filter_map(|e| {
+            let i = e.find(&on)? + on.len();
+            let etiket: String = e[i..].chars().take_while(|c| *c != '"' && *c != '<').collect();
+            let zaman = e.split("<updated>").nth(1).and_then(|z| z.split("</updated>").next()).map(str::to_string);
+            (!etiket.is_empty() && !etiket.contains('/')).then_some((etiket, zaman))
+        })
+        .collect()
+}
+
+/// `SHA256SUMS.txt` satırları ("<64 hex>  ad" ya da "<64 hex> *ad") → doğrulanabilir sürüm dosyaları.
+fn sums_varliklar(metin: &str, kok_url: &str) -> Vec<Varlik> {
+    metin
+        .lines()
+        .filter_map(|l| {
+            let (h, ad) = l.trim().split_once(char::is_whitespace)?;
+            let ad = ad.trim().trim_start_matches('*').trim();
+            (h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()) && !ad.is_empty() && !ad.contains('/') && !ad.contains('\\'))
+                .then(|| Varlik {
+                    name: ad.to_string(),
+                    size: 0,
+                    browser_download_url: format!("{kok_url}{ad}"),
+                    digest: Some(format!("sha256:{}", h.to_ascii_lowercase())),
+                })
+        })
+        .collect()
+}
+
 pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "list"));
     if !TAZE_ISTEK.load(Ordering::Relaxed) {
         if let Some(p) = &onbellek {
-            if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, true) {
+            // boş liste önbelleği sayılmaz (GitHub'ın boş döndüğü bir anı 15 dk taşımasın)
+            if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, true).filter(|v| !v.is_empty()) {
                 return Ok(v);
             }
         }
     }
+    let yedek_olur = ozel.is_none();
     let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{repo}/releases?per_page=10"));
     let yanit = ajan()
         .get(&url)
@@ -234,6 +382,7 @@ pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
     match yanit {
         Ok(y) => {
             let v = y.into_json::<Vec<Surum>>().map_err(|e| t!("Sürüm bilgisi okunamadı: {e}", "Couldn't read the release info: {e}"))?;
+            let v = if v.is_empty() && yedek_olur { surumler_yedek(repo) } else { v };
             if let Some(p) = &onbellek {
                 api_onbellek_yaz(p, &v);
             }
@@ -343,7 +492,14 @@ fn indir_ozetle(
     let son = hedef_dir.join(&v.name);
     let parca = hedef_dir.join(format!("{}.parca", v.name));
 
-    let yanit = baslat(&v.browser_download_url)?;
+    // GitHub'dan inmezse aynı dosya aynadan; özet yine GitHub'ınki, değişmiş dosya aşağıda reddedilir
+    let yanit = match baslat(&v.browser_download_url) {
+        Ok(y) => y,
+        Err(e) => match ayna_adresi(&v.browser_download_url) {
+            Some(a) => baslat(&a).map_err(|_| e)?,
+            None => return Err(e),
+        },
+    };
     let toplam = yanit.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(v.size);
     let mut oku = yanit.into_reader();
     let mut yaz = File::create(&parca).map_err(|e| t!("Dosya yazılamadı: {e}", "Could not write the file: {e}"))?;
@@ -390,6 +546,61 @@ mod test {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
+
+    #[test]
+    fn liste_yedegi_atom_ve_sums_okur() {
+        let atom = r#"<feed><entry><id>x</id><updated>2026-12-10T03:00:00Z</updated>
+            <link rel="alternate" type="text/html" href="https://github.com/larpcity/larp/releases/tag/v1.3.1-rc.3"/></entry>
+            <entry><updated>2026-12-09T20:00:00Z</updated><link href="https://github.com/larpcity/larp/releases/tag/v1.3.0"/></entry></feed>"#;
+        let e = atom_etiketler(atom, "larpcity/larp");
+        assert_eq!(e[0], ("v1.3.1-rc.3".to_string(), Some("2026-12-10T03:00:00Z".to_string())));
+        assert_eq!(e[1].0, "v1.3.0");
+        let sums = "E7E207FEC26BB310BDE473882786E10E3E223BA57E42B1031380293F4B8562E0  larp-v1.3.1-rc.3-windows-FULL.zip\n\
+                    01b9da7003c82354dee938b3edbec9ad6e1632c2f68120f7875560330609f07c *larp-v1.3.1-rc.3-windows-UPDATE.zip\n\
+                    CB992AE9A72B8B2F34D681796BF3FDD59BF88F9EA70CAD04A57653709DAC1081  larp.exe (inside both zips)\n\
+                    bozuk satır\n";
+        let v = sums_varliklar(sums, "https://github.com/larpcity/larp/releases/download/v1.3.1-rc.3/");
+        assert_eq!(v.len(), 3);
+        assert_eq!(v[0].name, "larp-v1.3.1-rc.3-windows-FULL.zip");
+        assert_eq!(v[0].digest.as_deref(), Some("sha256:e7e207fec26bb310bde473882786e10e3e223ba57e42b1031380293f4b8562e0"));
+        assert_eq!(v[1].name, "larp-v1.3.1-rc.3-windows-UPDATE.zip");
+        assert!(v[1].browser_download_url.ends_with("/v1.3.1-rc.3/larp-v1.3.1-rc.3-windows-UPDATE.zip"));
+    }
+
+    #[test]
+    fn ayna_adresi_yalniz_bilinen_depo_icin() {
+        assert_eq!(
+            ayna_adresi("https://github.com/larpcity/larp/releases/download/v1.3.1-rc.3/larp-v1.3.1-rc.3-windows-UPDATE.zip").as_deref(),
+            Some("https://git.gtahub.st/gamingwithhomie69/larpcity/releases/download/v1.3.1-rc.3/larp-v1.3.1-rc.3-windows-UPDATE.zip")
+        );
+        assert_eq!(ayna_adresi("https://github.com/skuza-oss/vodka/releases/download/v1/vodka-win64.zip"), None);
+        assert_eq!(ayna_adresi("https://github.com/larpcity/larp/archive/main.zip"), None);
+    }
+
+    /// Canlı Gitea: cargo test gitea_canli -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn gitea_canli() {
+        let v = gitea_surumler("https://git.gtahub.st/gamingwithhomie69/larpcity", "test-ayna").unwrap();
+        let s = v.iter().find(|s| s.tag_name == "v1.3.1-rc.3").unwrap();
+        let a = s.assets.iter().find(|a| a.name == "larp-v1.3.1-rc.3-windows-UPDATE.zip").unwrap();
+        assert_eq!(a.digest.as_deref(), Some("sha256:01b9da7003c82354dee938b3edbec9ad6e1632c2f68120f7875560330609f07c"));
+        let g = gitea_surumler("https://git.gtahub.st/gimzzy/GimzzyLarp", "test-gimzzy").unwrap();
+        eprintln!("gimzzy: {}", g.iter().map(|s| format!("{} ({} dosya)", s.tag_name, s.assets.len())).collect::<Vec<_>>().join(", "));
+    }
+
+    /// Canlı: cargo test liste_yedegi_canli -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn liste_yedegi_canli() {
+        let v = surumler_yedek("larpcity/larp");
+        for s in &v {
+            eprintln!("{} pre={} {}", s.tag_name, s.prerelease, s.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "));
+        }
+        let (tag, _) = crate::larp_indir::sec(&v, false, "UPDATE").expect("NVIDIA UPDATE paketi");
+        eprintln!("secilen UPDATE: {tag}");
+        assert!(crate::larp_indir::sec(&v, false, "FULL").is_some());
+    }
 
     /// Tek istek cevaplayan yerel sunucu (gerçek ağ yok).
     fn sunucu(govde: Vec<u8>) -> String {

@@ -15,6 +15,22 @@ use std::path::{Component, Path, PathBuf};
 pub const REPO: &str = "larpcity/larp";
 pub const SAS_REPO: &str = "SASKOMANDO/SAS-CNF-LARP-LAUNCHER";
 pub const DILIH_REPO: &str = "RicerBoy/DropItLikeItsHot";
+/// Gimzzy'nin resmi deposu (V4.5'ten beri GitHub değil, Gitea): sürümler buradan izlenir. Derleme zip'i sürümün
+/// SHA256SUMS.txt'iyle doğrulanabiliyorsa Rampa indirir; değilse (10.12'de v4.5.1'de dosya yoktu) kullanıcı seçer.
+pub const GIMZZY_KOK: &str = "https://git.gtahub.st/gimzzy/GimzzyLarp";
+
+/// En yeni, indirilebilir ve özeti doğrulanabilen Gimzzy derleme zip'i: (etiket, dosya). Kaynak kod zip'i alınmaz.
+pub fn gimzzy_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
+    surumler.iter().filter(|s| !s.draft).find_map(|s| {
+        s.assets
+            .iter()
+            .find(|v| {
+                let n = v.name.to_ascii_lowercase();
+                n.ends_with(".zip") && v.digest.is_some() && !n.contains("src") && !n.contains("source") && !n.contains("linux")
+            })
+            .map(|v| (s.tag_name.clone(), v.clone()))
+    })
+}
 
 /// Kurulu paket AMD sürümü mü (BUILD.txt: "larp v1.1.6 [Windows NVIDIA / Stable] …").
 pub fn amd_mi(paket_dir: &Path) -> Option<bool> {
@@ -72,7 +88,9 @@ pub fn tum_surumler() -> Result<Vec<Surum>, String> {
     let ozel = std::env::var("RAMPA_LARP_BESLEME").ok();
     let onbellek = ozel.is_none();
     let url = ozel.unwrap_or_else(|| format!("https://api.github.com/repos/{REPO}/releases?per_page=50"));
-    crate::indir::api_json(&url, REPO, "list50", onbellek)
+    let v: Vec<Surum> = crate::indir::api_json(&url, REPO, "list50", onbellek)?;
+    // GitHub'ın liste API'si boş dönebiliyor (10.12): Atom + SHA256SUMS yedeği
+    Ok(if v.is_empty() && onbellek { crate::indir::surumler_yedek(REPO) } else { v })
 }
 
 /// Paketin sürümü bu etiketle aynı mı (v1.2.3 ↔ "v1.2.3-amd.2" gibi eklerde sayılar karşılaştırılır).

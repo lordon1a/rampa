@@ -89,10 +89,10 @@ msgstr "No lines contain \"{}\"."
 msgid "%{}"
 msgstr "{}%"
 
-#. EN: 18+ · Adult content · reversible patch in the game archive
+#. EN: +18 · Adult content
 #. ceviri: yok
-msgid "+18 · Yetişkin içerik · oyunun arşivinde geri alınabilir yama"
-msgstr "18+ · Adult content · reversible patch in the game archive"
+msgid "+18 · Yetişkin içerik"
+msgstr "+18 · Adult content"
 
 #. EN: 1 s
 #. ceviri: yok
@@ -563,6 +563,11 @@ msgstr "Press a key (Esc: cancel)."
 #. ceviri: yok
 msgid "Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin."
 msgstr "One thing left: {} ({}). You can play without fixing it."
+
+#. EN: Pick one: most use the same file and clash.
+#. ceviri: yok
+msgid "Birini seç: çoğu aynı dosyayı kullanır, birbiriyle çakışır."
+msgstr "Pick one: most use the same file and clash."
 
 #. EN: Free RAM
 #. ceviri: yok
@@ -1309,6 +1314,11 @@ msgstr "A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS
 msgid "Geri yükle"
 msgstr "Restore"
 
+#. EN: Invalid repository address.
+#. ceviri: yok
+msgid "Geçersiz depo adresi."
+msgstr "Invalid repository address."
+
 #. EN: Could not create temp folder: {e}
 #. ceviri: yok
 msgid "Geçici klasör oluşturulamadı: {e}"
@@ -1349,15 +1359,25 @@ msgstr "Gimzzy reads the keyboard like a pad, so in a vehicle the mouse buttons 
 msgid "Gimzzy kuruldu: {}"
 msgstr "Gimzzy installed: {}"
 
-#. EN: the Gimzzy package updates with its own release
+#. EN: Checking Gimzzy release…
 #. ceviri: yok
-msgid "Gimzzy paketi kendi sürümüyle güncellenir"
-msgstr "the Gimzzy package updates with its own release"
+msgid "Gimzzy sürümü kontrol ediliyor…"
+msgstr "Checking Gimzzy release…"
 
 #. EN: Unpacking Gimzzy zip…
 #. ceviri: yok
 msgid "Gimzzy zip açılıyor…"
 msgstr "Unpacking Gimzzy zip…"
+
+#. EN: Downloading Gimzzy {} · {:.0}%
+#. ceviri: yok
+msgid "Gimzzy {} indiriliyor · %{:.0}"
+msgstr "Downloading Gimzzy {} · {:.0}%"
+
+#. EN: Gimzzy {} has no ready build uploaded yet (source only). Choose the Gimzzy zip you have.
+#. ceviri: yok
+msgid "Gimzzy {}'in hazır derlemesi henüz yüklenmedi (yalnız kaynak kod var). Elindeki Gimzzy zip'ini seç."
+msgstr "Gimzzy {} has no ready build uploaded yet (source only). Choose the Gimzzy zip you have."
 
 #. EN: On Gimzzy: F10 → enable MFG unlocker, then pick 2x-6x under Frame generation.
 #. ceviri: yok
@@ -1373,6 +1393,11 @@ msgstr "No W/S driving on Gimzzy: in a vehicle left click is gas, right click br
 #. ceviri: yok
 msgid "Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor."
 msgstr "Not in Gimzzy: its keyboard runs on its own bindings.ini layout."
+
+#. EN: No downloadable Gimzzy build. Choose the Gimzzy zip you have.
+#. ceviri: yok
+msgid "Gimzzy'nin indirilebilir derlemesi yok. Elindeki Gimzzy zip'ini seç."
+msgstr "No downloadable Gimzzy build. Choose the Gimzzy zip you have."
 
 #. EN: Gimzzy's larp package: F10 menu, weather fix, its own audio and memory fixes. You download the zip yourself and pick it.
 #. ceviri: yok
@@ -1769,6 +1794,11 @@ msgstr "Everything is up to date"
 msgid "Hikâye %{}"
 msgstr "Story {}%"
 
+#. EN: None needs another mod; install any together.
+#. ceviri: yok
+msgid "Hiçbiri başka mod istemez; istediğini birlikte kurabilirsin."
+msgstr "None needs another mod; install any together."
+
 #. EN: A speed-focused CNF fork: its own frame generation, audio fixes and HDR10 settings.
 #. ceviri: yok
 msgid "Hız odaklı CNF çatalı: kendi kare üretimi, ses düzeltmeleri ve HDR10 ayarları."
@@ -1853,6 +1883,11 @@ msgstr "Won't run well."
 #. ceviri: yok
 msgid "Kaldırıldı: arşiv oyunun aslına döndü."
 msgstr "Removed: the archive is back to the original."
+
+#. EN: Not removed: press Uninstall in the setup and close it once the original game files are restored.
+#. ceviri: yok
+msgid "Kaldırılmadı: açılan kurucuda Uninstall'a bas, oyun dosyalarının aslı geri konunca kurucuyu kapat."
+msgstr "Not removed: press Uninstall in the setup and close it once the original game files are restored."
 
 #. EN: Your latest save was brought into this package ({}). The older one here was backed up: restore it from Saves.
 #. ceviri: yok
@@ -2119,6 +2154,11 @@ msgstr "Your saves"
 msgid "Kendine göre ayarla."
 msgstr "Make it yours."
 
+#. EN: Kerosene (ViceHook) and its plugins
+#. ceviri: yok
+msgid "Kerosene (ViceHook) ve eklentileri"
+msgstr "Kerosene (ViceHook) and its plugins"
+
 #. EN: Who's playing?
 #. ceviri: yok
 msgid "Kim oynuyor?"
@@ -2269,6 +2309,11 @@ msgstr "Install"
 msgid "Kurucu indi! Şimdi DLSS 5 modeli (~200 MB) ve OptiScaler indiriliyor (1–3 dk sürebilir, Rampa'yı kapatma)…"
 msgstr "Installer ready! Downloading the DLSS 5 model (~200 MB) and OptiScaler (may take 1–3 min, keep Rampa open)…"
 
+#. EN: The setup closed but Spotify Radio is not on {} yet. Press Install again, then Update in the setup and wait for it to finish.
+#. ceviri: yok
+msgid "Kurucu kapandı ama Spotify Radio {} sürümüne geçmedi. Tekrar Kur'a bas, kurucuda Update'e bas ve bitmesini bekle."
+msgstr "The setup closed but Spotify Radio is not on {} yet. Press Install again, then Update in the setup and wait for it to finish."
+
 #. EN: Installed and verified with SHA-256. Start the game; whether it worked shows up here.
 #. ceviri: yok
 msgid "Kuruldu ve SHA-256 ile doğrulandı. Oyunu aç; çalışıp çalışmadığı burada görünecek."
@@ -2328,6 +2373,11 @@ msgstr "Installed and up to date."
 #. ceviri: yok
 msgid "Kurulu · {}"
 msgstr "Installed · {}"
+
+#. EN: Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord.
+#. ceviri: yok
+msgid "Kurulum yapılmadı. Tekrar Kur'a bas; açılan kurucuda Install'a bas ve \"Installed\" yazısını bekle. Hata verirse kurucunun yazdığı nedeni Discord'a at."
+msgstr "Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If it fails, post the setup's message on Discord."
 
 #. EN: Open setup
 #. ceviri: yok
@@ -2468,6 +2518,21 @@ msgstr "Mod does not appear to be installed."
 #. ceviri: yok
 msgid "Mod listesi yükleniyor…"
 msgstr "Loading the mod list…"
+
+#. EN: The mod package is broken: {e}
+#. ceviri: yok
+msgid "Mod paketi bozuk: {e}"
+msgstr "The mod package is broken: {e}"
+
+#. EN: Could not read the mod package: {e}
+#. ceviri: yok
+msgid "Mod paketi okunamadı: {e}"
+msgstr "Could not read the mod package: {e}"
+
+#. EN: No {} in the mod package.
+#. ceviri: yok
+msgid "Mod paketinde {} yok."
+msgstr "No {} in the mod package."
 
 #. EN: Mods
 #. ceviri: yok
@@ -2788,11 +2853,6 @@ msgstr "Playable."
 #. ceviri: yok
 msgid "Oynanış & Menü"
 msgstr "Gameplay & Menus"
-
-#. EN: Gameplay, menu and framework mods
-#. ceviri: yok
-msgid "Oynanış, menü ve altyapı modları"
-msgstr "Gameplay, menu and framework mods"
 
 #. EN: Game
 #. ceviri: yok
@@ -3143,6 +3203,11 @@ msgstr "Applies the next time you start the game."
 #. ceviri: yok
 msgid "Oyunun DLL dosyasını şu program tutuyor: {liste}. Onu kapatıp tekrar Kur'a bas."
 msgstr "This program is holding the game's DLL: {liste}. Close it and press Install again."
+
+#. EN: Reversible patch in the game archive.
+#. ceviri: yok
+msgid "Oyunun arşivinde geri alınabilir yama."
+msgstr "Reversible patch in the game archive."
 
 #. EN: Translating the game's shaders
 #. ceviri: yok
@@ -3829,6 +3894,36 @@ msgstr "Later"
 msgid "Sorun mu var?"
 msgstr "Having trouble?"
 
+#. EN: Could not turn Spotify Radio back on: {e}
+#. ceviri: yok
+msgid "Spotify Radio açılamadı: {e}"
+msgstr "Could not turn Spotify Radio back on: {e}"
+
+#. EN: Could not open the Spotify Radio setup: {e}
+#. ceviri: yok
+msgid "Spotify Radio kurucusu açılamadı: {e}"
+msgstr "Could not open the Spotify Radio setup: {e}"
+
+#. EN: Spotify Radio setup opened: press Install (Update when updating), then Set up audio to route Spotify to a separate silent output. Close the setup when done.
+#. ceviri: yok
+msgid "Spotify Radio kurucusu açıldı: Install'a (güncellemede Update'e) bas, sonra Set up audio ile Spotify'ı duyulmayan ayrı bir ses çıkışına ver. Bitince kurucuyu kapat."
+msgstr "Spotify Radio setup opened: press Install (Update when updating), then Set up audio to route Spotify to a separate silent output. Close the setup when done."
+
+#. EN: Spotify Radio setup opened: press Uninstall, then close the setup when it's done.
+#. ceviri: yok
+msgid "Spotify Radio kurucusu açıldı: Uninstall'a bas, bitince kurucuyu kapat."
+msgstr "Spotify Radio setup opened: press Uninstall, then close the setup when it's done."
+
+#. EN: Spotify Radio works only with larp, larp-dilih, SAS-CNF and Gimzzy (needs bin\\larp.exe).
+#. ceviri: yok
+msgid "Spotify Radio yalnız larp, larp-dilih, SAS-CNF ve Gimzzy ile çalışır (bin\\larp.exe gerekir)."
+msgstr "Spotify Radio works only with larp, larp-dilih, SAS-CNF and Gimzzy (needs bin\\larp.exe)."
+
+#. EN: Spotify Radio wasn't installed by Rampa. Open its own SpotifyRadioSetup-experimental.exe and press Uninstall.
+#. ceviri: yok
+msgid "Spotify Radio'yu Rampa kurmamış. Kendi SpotifyRadioSetup-experimental.exe'sini açıp Uninstall'a bas."
+msgstr "Spotify Radio wasn't installed by Rampa. Open its own SpotifyRadioSetup-experimental.exe and press Uninstall."
+
 #. EN: No Windows zip in the Streamline release.
 #. ceviri: yok
 msgid "Streamline sürümünde Windows zip'i yok."
@@ -3874,10 +3969,20 @@ msgstr "Couldn't open the releases page: {e}"
 msgid "Sürümde imza yok."
 msgstr "The release has no signature."
 
+#. EN: No mod package (vendor) in the release.
+#. ceviri: yok
+msgid "Sürümde mod paketi (vendor) bulunamadı."
+msgstr "No mod package (vendor) in the release."
+
 #. EN: The release has no rampa.exe.
 #. ceviri: yok
 msgid "Sürümde rampa.exe yok."
 msgstr "The release has no rampa.exe."
+
+#. EN: No {} in the release.
+#. ceviri: yok
+msgid "Sürümde {} bulunamadı."
+msgstr "No {} in the release."
 
 #. EN: Drivers
 #. ceviri: yok
@@ -3933,6 +4038,11 @@ msgstr "Done"
 #. ceviri: yok
 msgid "Tarih"
 msgstr "Date"
+
+#. EN: Standalone mods
+#. ceviri: yok
+msgid "Tek başına çalışanlar"
+msgstr "Standalone mods"
 
 #. EN: One-click optimize is for larp only. You chose another port.
 #. ceviri: yok
@@ -4174,6 +4284,11 @@ msgstr "Go to Turkish"
 msgid "UYGULANIYOR…"
 msgstr "APPLYING…"
 
+#. EN: VISE and its plugins
+#. ceviri: yok
+msgid "VISE ve eklentileri"
+msgstr "VISE and its plugins"
+
 #. EN: Download VODKA
 #. ceviri: yok
 msgid "VODKA indir"
@@ -4238,6 +4353,11 @@ msgstr "Default"
 #. ceviri: yok
 msgid "Vazgeç"
 msgstr "Cancel"
+
+#. EN: Needs ViceHook: install Kerosene first (ViceHook comes with it), then Spotify Radio.
+#. ceviri: yok
+msgid "ViceHook gerekli: önce Kerosene'yi kur (ViceHook onunla gelir), sonra Spotify Radio'yu kur."
+msgstr "Needs ViceHook: install Kerosene first (ViceHook comes with it), then Spotify Radio."
 
 #. EN: Opened Windows Graphics Settings: turn on Hardware-accelerated GPU scheduling and restart your PC.
 #. ceviri: yok
@@ -4969,6 +5089,11 @@ msgstr "Downloading larp · {:.0}%"
 msgid "larp klasörü"
 msgstr "larp folder"
 
+#. EN: larp folder not found.
+#. ceviri: yok
+msgid "larp klasörü bulunamadı."
+msgstr "larp folder not found."
+
 #. EN: Show the larp folder
 #. ceviri: yok
 msgid "larp klasörünü göster"
@@ -5634,6 +5759,11 @@ msgstr "{} workers"
 msgid "{} kaldırıldı."
 msgstr "{} removed."
 
+#. EN: {} removed; the original game files are back.
+#. ceviri: yok
+msgid "{} kaldırıldı; oyun dosyalarının aslı geri kondu."
+msgstr "{} removed; the original game files are back."
+
 #. EN: Asked {} to close.
 #. ceviri: yok
 msgid "{} kapatılması istendi."
@@ -5769,6 +5899,11 @@ msgstr "{} {} installed (original larp.exe backed up). Shaders will rebuild once
 msgid "{} {} kuruldu. Oyunda {} ile açılır."
 msgstr "{} {} installed. Press {} in game."
 
+#. EN: {} {} installed. Keep Spotify desktop open (device: This computer), get in a car and pick Spotify Radio on the radio.
+#. ceviri: yok
+msgid "{} {} kuruldu. Spotify masaüstünü açık tut (cihaz: Bu bilgisayar), oyunda arabaya bin ve radyodan Spotify Radio'yu seç."
+msgstr "{} {} installed. Keep Spotify desktop open (device: This computer), get in a car and pick Spotify Radio on the radio."
+
 #. EN: {} {} installed into the game folder. Toggle in game with {}; double-prompt guard is active automatically.
 #. ceviri: yok
 msgid "{} {} oyun klasörüne kuruldu. Oyunda {} ile aç/kapa; çift tuş simgesi koruması otomatik açık."
@@ -5884,6 +6019,11 @@ msgstr "RECOMMENDED"
 msgid "Ölçekleme modu Performans ya da Ultra performansken oyun küçük çizilip büyütülür, görüntü yumuşar. Kartın kaldırıyorsa Dengeli ya da Kalite seç; Grafik'teki Keskinlik'i 0,5-0,7 yapmak da yardım eder."
 msgstr "With the upscaler mode on Performance or Ultra performance the game renders small and is upscaled, so it looks soft. If your card can take it, pick Balanced or Quality; raising Sharpening in Graphics to 0.5-0.7 also helps."
 
+#. EN: Upscaling and frame generation
+#. ceviri: yok
+msgid "Ölçekleme ve kare üretimi"
+msgstr "Upscaling and frame generation"
+
 #. EN: Upscaler DLLs
 #. ceviri: yok
 msgid "Ölçekleyici DLL"
@@ -5939,10 +6079,20 @@ msgstr "Clearing the cache…"
 msgid "Önbelleğini aktaracağın eski larp, Gimzzy veya Vertex klasörünü seç"
 msgstr "Choose the old larp, Gimzzy or Vertex folder to import shader cache from"
 
+#. EN: Install Kerosene first; ViceHook comes with it and the others use it.
+#. ceviri: yok
+msgid "Önce Kerosene'yi kur; ViceHook onunla gelir, yanındakiler onu kullanır."
+msgstr "Install Kerosene first; ViceHook comes with it and the others use it."
+
 #. EN: Choose a larp or port folder on the Play page first.
 #. ceviri: yok
 msgid "Önce Oyna sayfasından larp veya port klasörünü seç."
 msgstr "Choose a larp or port folder on the Play page first."
+
+#. EN: Install VISE first; the others run inside it.
+#. ceviri: yok
+msgid "Önce VISE'i kur; yanındakiler onun içinde çalışır."
+msgstr "Install VISE first; the others run inside it."
 
 #. EN: Pick the larp folder first
 #. ceviri: yok
