@@ -971,3 +971,12 @@ Sırada:
 - Kanıtlanmadı: tuşa basıp yazdırma akışı elle denenmedi (gerçek dosyaya yazılmadı).
 - Kayıtlar: Gün batımında Port değiştir yanında hap, Sade yan menüde kart, paket kartında pembe düğme. Port hapı Oyna darken sürümü kesmiyor.
 - Yayın: 193 test, release imzalı; canlı güncelleme testi: v0.6.50 kopyası 15 sn içinde v0.6.51 oldu (hash eşleşti). Not: istemciler güncellemeyi 15 dk önbellek yüzünden en geç 15 dk içinde görür.
+
+## 10.12 20:55 — v0.6.56 (VODKA 0.5.0 uyumu, Menyoo/Başarımlar)
+- Kanıtlı: Menyoo DX12'nin dxgi.dll'i "OptiScaler" sözcüğünü 1 kez içeriyor (79 kez menyoo) → OptiScaler sanılıyordu, kart "kurulu değil" + eziogg "elle kurulmuş OptiScaler" uyarısı. Düzeldi; gerçek 0.5.0 klasöründe menyoo kurulu=true.
+- Kanıtlı: VODKA güncellemesi Türkçe yama + modları taşımıyordu (eklenti_tasi çağrılmıyordu). Eklendi + açılışta aynı portun önceki klasöründen bir kerelik devral (ayni_port_devral). Gerçek klasörde yama taşındı.
+- Kanıtlı: 0.5.0 runtime indirici XeSS ekledi; bende 22 sn. Rampa artık önceki VODKA'nın runtime'larını kopyalar (devral sonrası 2 sn, inen yok), adım+süre gösterir, 20 dk sınırı, D3D12 varsa diğer hata kurulumu durdurmaz.
+- Başarımlar: "oyun açık" kontrolü artık yalnız o portta açık oyunda engeller, kapanınca kendisi kurar (sandbox'ta VODKA açıkken kuruldu).
+- Kurulumda aynı içerikli dosya için sahte .rampa-yedek açılmaz; paylaşılan yuvada başka modun dosyası onun kapalı kopyasına gider.
+- VODKA 0.5.0 kendi MFG Unlocker + XeSS FG getiriyor: XeMFG kartları açıksa uyarı.
+- Kanıtlanmamış: kullanıcıdaki takılmanın kesin sebebi (yavaş/kopan bağlantıda sessiz curl tahmini).

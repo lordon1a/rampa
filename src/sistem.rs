@@ -660,6 +660,63 @@ pub fn surec_var(_: &str) -> bool {
     false
 }
 
+/// Adı verilen süreçlerin exe yolları (Rampa'nın kendi alt süreçleri hariç). Yolu okunamayan süreç `None`.
+#[cfg(windows)]
+pub fn surec_yollari(adlar: &[&str]) -> Vec<Option<std::path::PathBuf>> {
+    #[repr(C)]
+    struct Pe32 {
+        size: u32, usage: u32, pid: u32, heap: usize, module: u32, threads: u32,
+        parent: u32, prio: i32, flags: u32, exe: [u16; 260],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> isize;
+        fn Process32FirstW(snap: isize, pe: *mut Pe32) -> i32;
+        fn Process32NextW(snap: isize, pe: *mut Pe32) -> i32;
+        fn CloseHandle(h: isize) -> i32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn QueryFullProcessImageNameW(h: isize, flags: u32, ad: *mut u16, boy: *mut u32) -> i32;
+    }
+    const TH32CS_SNAPPROCESS: u32 = 0x2;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    let mut v = Vec::new();
+    // SAFETY: belgelenmiş Toolhelp ve süreç sorgu çağrıları; tamponlar boyutlarıyla verilir, tutamaçlar kapatılır.
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == -1 {
+            return v;
+        }
+        let mut pe: Pe32 = std::mem::zeroed();
+        pe.size = std::mem::size_of::<Pe32>() as u32;
+        let benim = std::process::id();
+        let mut ok = Process32FirstW(snap, &mut pe) != 0;
+        while ok {
+            let n = pe.exe.iter().position(|&c| c == 0).unwrap_or(pe.exe.len());
+            let ad = String::from_utf16_lossy(&pe.exe[..n]);
+            if pe.parent != benim && adlar.iter().any(|a| ad.eq_ignore_ascii_case(a)) {
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pe.pid);
+                let mut yol = None;
+                if h != 0 {
+                    let mut tampon = [0u16; 1024];
+                    let mut boy = tampon.len() as u32;
+                    if QueryFullProcessImageNameW(h, 0, tampon.as_mut_ptr(), &mut boy) != 0 {
+                        yol = Some(std::path::PathBuf::from(String::from_utf16_lossy(&tampon[..boy as usize])));
+                    }
+                    CloseHandle(h);
+                }
+                v.push(yol);
+            }
+            ok = Process32NextW(snap, &mut pe) != 0;
+        }
+        CloseHandle(snap);
+    }
+    v
+}
+#[cfg(not(windows))]
+pub fn surec_yollari(_: &[&str]) -> Vec<Option<std::path::PathBuf>> {
+    Vec::new()
+}
+
 /// AMD Radeon ekran kartı mı (NVIDIA dışında adı AMD/Radeon geçen kartlar).
 pub fn amd_kart_mi(kart: &str, nvidia: bool) -> bool {
     let k = kart.to_ascii_uppercase();

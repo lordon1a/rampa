@@ -103,6 +103,25 @@ fn test_modu() -> bool {
     std::env::var_os("RAMPA_TEST_OYUN_KAPALI").is_some()
 }
 
+/// Modun dosyalarını kullanan oyun açık mı. bin\ ve mods\'a kurulan modlar yalnız o portun klasöründen açılmış
+/// oyunu ilgilendirir: başka portta oynarken ya da yolu bu klasörde olmayan bir süreç varken kurulum engellenmez
+/// (10.12 Discord erhan: "başarımlar modu kurulmuyor"; başka port açıkken "Oyun açıkken kurmuyorum" diyordu).
+/// Oyun klasörüne kurulanlar (TrueKeys) her portta ortak: herhangi bir oyun açıksa beklenir.
+fn mod_oyunu_acik(h: &modlar::ModHedef, t: &modlar::ModTanim) -> bool {
+    if !larp_acik() {
+        return false;
+    }
+    if t.yer == modlar::Yer::OyunDir {
+        return true;
+    }
+    let kok = h.bin_dir.parent().unwrap_or(&h.bin_dir).to_path_buf();
+    let kucuk = |p: &std::path::Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
+    let kok_s = kucuk(&kok);
+    sistem::surec_yollari(&["larp.exe", "vodka.exe"])
+        .into_iter()
+        .any(|y| y.map_or(true, |y| kucuk(&y).starts_with(&kok_s)))
+}
+
 fn larp_acik() -> bool {
     // ekran görüntüsü/ölçüm için: oyun açıkken de "kapalı" görünümü (Oyna'ya basılmaz, yalnız görüntü)
     if test_modu() || std::env::var_os("RAMPA_TEST_ACIK_YOK").is_some() {
@@ -233,6 +252,8 @@ struct Durum {
     /// otomatik güncelleme: bulunan sürüm, oyun kapanınca/boşta kurulacak
     oto_rampa: bool,
     oto_larp: bool,
+    /// Oyun açıkken Kur'a basılan modlar: oyun kapanınca sırayla kurulur
+    mod_bekleyen: Vec<String>,
     /// bozuk dilih onarımı bu oturumda bir kez kendiliğinden denendi (başarısızsa her denetimde yeniden açılmasın)
     dilih_onarim_denendi: bool,
     tus_bekliyor: bool,
@@ -897,12 +918,16 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
         if dd.mod_suruyor.contains_key(&id) {
             return;
         }
-        if larp_acik() {
+        if let Some(h) = modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar).filter(|h| mod_oyunu_acik(h, t)) {
+            let _ = h;
+            if !dd.mod_bekleyen.contains(&id) {
+                dd.mod_bekleyen.push(id.clone());
+            }
             dd.mod_mesaj.insert(
                 id,
                 (
-                    t!("Oyun açıkken kurmuyorum. Kapatınca tekrar bas.", "Not installing while the game is running. Close it and press again."),
-                    true,
+                    t!("Oyun bu portta açık: kapatınca kendiliğinden kurulacak.", "The game is running on this port: it installs by itself when you close it."),
+                    false,
                 ),
             );
             modlar_yaz(ui, &dd);
@@ -1193,7 +1218,7 @@ fn topluluk_mod_kaldir(ui: &AppWindow, id: String) {
     let Some(t) = modlar::bul(&id) else { return };
     let d = durum();
     let mut dd = d.borrow_mut();
-    if larp_acik() {
+    if modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar).is_some_and(|h| mod_oyunu_acik(&h, t)) {
         dd.mod_mesaj.insert(
             id,
             (
@@ -1255,7 +1280,7 @@ fn topluluk_mod_ac_kapa(ui: &AppWindow, id: String, acik: bool) {
     let Some(t) = modlar::bul(&id) else { return };
     let d = durum();
     let mut dd = d.borrow_mut();
-    if larp_acik() {
+    if modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar).is_some_and(|h| mod_oyunu_acik(&h, t)) {
         dd.mod_mesaj.insert(
             id,
             (
@@ -1623,6 +1648,61 @@ fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(k
             false
         }
     }
+}
+
+/// Aynı portun önceki klasöründe kalan Türkçe yama ve modlar şu anki klasöre gelir (yenisinde olana dokunulmaz).
+/// Port güncellemesi yeni klasöre kurulur; 10.12'ye kadar VODKA güncellemesi bunları taşımıyordu (0.5.0'da Türkçe
+/// yama yoktu). Her paket klasörü için bir kez, yalnız aynı üst klasördeki aynı tür paketlere bakılır (disk taranmaz).
+fn ayni_port_devral(ui: &AppWindow) {
+    let Some(liste) = ayar::veri_dir().map(|d| d.join("devralinan.txt")) else { return };
+    let Some(simdi) = durum().borrow().paket.as_ref().map(|p| p.dir.clone()) else { return };
+    let anahtar = simdi.to_string_lossy().to_lowercase();
+    if std::fs::read_to_string(&liste).unwrap_or_default().lines().any(|l| l == anahtar) || larp_acik() {
+        return;
+    }
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some(yeni) = Paket::ac(&simdi) else { return };
+        let tur = |p: &Paket| (p.vodka(), p.dilih(), p.gimzzy(), p.sas_cnf());
+        let mut kardesler: Vec<(std::time::SystemTime, Paket)> = simdi
+            .parent()
+            .and_then(|u| std::fs::read_dir(u).ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path() != simdi && e.path().is_dir())
+            .filter_map(|e| Paket::ac(&e.path()).map(|p| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p)))
+            .filter(|(_, p)| tur(p) == tur(&yeni))
+            .collect();
+        kardesler.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut t: Vec<String> = Vec::new();
+        for (_, e) in &kardesler {
+            for x in larp::eklenti_tasi(e, &yeni, true) {
+                if !t.contains(&x) {
+                    t.push(x);
+                }
+            }
+        }
+        let mut m = std::fs::read_to_string(&liste).unwrap_or_default();
+        m.push_str(&anahtar);
+        m.push('\n');
+        let _ = std::fs::write(&liste, m);
+        if t.is_empty() {
+            return;
+        }
+        ana(&z, move |ui| {
+            let d = durum();
+            modlar_yaz(&ui, &d.borrow());
+            yama_yenile(&ui, &d.borrow());
+            let m: SharedString = t!("Önceki sürüm klasöründe kalan {} bu sürüme taşındı.", "{} left in the previous version's folder moved to this one.", t.join(", ")).into();
+            let z = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(4500), move || {
+                if let Some(ui) = z.upgrade() {
+                    ui.set_bildirim(m);
+                }
+            });
+        });
+    });
 }
 
 /// v0.6.3'ün tek tık indirmesi yeni bir paket klasörüne geçiyordu; modlar ve Türkçe yama eski pakette kaldı
@@ -4584,11 +4664,25 @@ fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
             ana(&z2, |ui| {
                 ui.set_kurulum_ilerleme(0.97);
                 ui.set_kurulum_ilerleme_metin(t!(
-                    "VODKA'nın runtime'ları indiriliyor (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…",
-                    "Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
+                    "VODKA'nın runtime'ları hazırlanıyor (önceki sürümdekiler kopyalanıyor)…",
+                    "Preparing VODKA's runtimes (copying the ones from the previous version)…"
                 ).into())
             });
-            vodka::runtime_kur(&hedef)?;
+            // önceki VODKA'nın doğrulanmış runtime'ları kopyalanır, yalnız yeni/değişen iner; her adım ekranda süreyle
+            let rt_bas = Instant::now();
+            let eski_vodka = eski_dir.clone().filter(|e| vodka::klasoru(e));
+            let z3 = z2.clone();
+            vodka::runtime_kur_ilerleme(&hedef, eski_vodka.as_deref(), move |ad| {
+                let ad = ad.to_string();
+                let sn = rt_bas.elapsed().as_secs();
+                ana(&z3, move |ui| {
+                    ui.set_kurulum_ilerleme_metin(t!(
+                        "VODKA runtime'ı indiriliyor: {ad} · {}:{:02} (yavaş bağlantıda birkaç dakika sürebilir)",
+                        "Downloading VODKA runtime: {ad} · {}:{:02} (can take a few minutes on a slow connection)",
+                        sn / 60, sn % 60
+                    ).into())
+                });
+            }, || iptal.load(Ordering::Relaxed))?;
             Ok((hedef, tag, None))
         })();
         ana(&z, move |ui| {
@@ -4613,6 +4707,8 @@ fn vodka_paket_indir(ui: &AppWindow, secim: Option<(String, indir::Varlik)>) {
                     }
                     if let (Some(ed), Some(np)) = (eski_dir.as_deref().and_then(Paket::ac), &yeni_p) {
                         let _ = larp::ayar_tasi(&ed, np);
+                        // 10.12: VODKA 0.4.15 -> 0.5.0'da Türkçe yama ve modlar eski klasörde kalmıştı
+                        let _ = larp::eklenti_tasi(&ed, np, true);
                     }
                     let mut dd = d.borrow_mut();
                     dd.ayar.larp = Some(dir.clone());
@@ -5797,6 +5893,7 @@ fn main() -> Result<(), slint::PlatformError> {
         eski_kurulumlar: Vec::new(),
         oto_rampa: false,
         oto_larp: false,
+        mod_bekleyen: Vec::new(),
         dilih_onarim_denendi: false,
         on_derleme: None,
         tus_bekliyor: false,
@@ -6961,6 +7058,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if !acik {
                 ui.set_onayar_mesaj(SharedString::new());
+                // oyun açıkken Kur'a basılan modlar şimdi kurulur
+                let bekleyen_modlar = std::mem::take(&mut d.borrow_mut().mod_bekleyen);
+                for id in bekleyen_modlar {
+                    topluluk_mod_kur(&ui, id);
+                }
                 let (bekleyen, eski) = {
                     let dd = d.borrow();
                     (dd.oto_rampa || dd.oto_larp, dd.son_denetim.elapsed() > Duration::from_secs(900))
@@ -7129,6 +7231,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_yuklendi(true);
                 ram_yaz(&ui);
                 eklenti_kurtar(&ui);
+                ayni_port_devral(&ui);
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
                 if let Some(n) = std::env::var("RAMPA_TEST_TK_SEKME").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_tk_sekme(n);

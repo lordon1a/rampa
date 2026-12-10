@@ -619,3 +619,14 @@ mod test {
         let _ = fs::remove_dir_all(&k);
     }
 }
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn gercek_yama_durum() {
+    for v in ["RAMPA_TEST_BIN", "RAMPA_TEST_BIN2"] {
+        let Some(b) = std::env::var_os(v).map(std::path::PathBuf::from) else { continue };
+        let d = durum(&b);
+        println!("{}: kurulu={} yabanci={} mods={}", b.display(), d.kurulu, d.yabanci_winmm, mods_kurulu(&b));
+    }
+}

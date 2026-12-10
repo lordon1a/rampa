@@ -176,6 +176,61 @@ pub fn eksik_runtimeler(dir: &Path) -> Vec<&'static str> {
 /// VODKA'nın kendi runtime indiricisi (`scripts\get-runtimes.ps1`): yalnız sabitlenmiş resmi adreslerden indirir,
 /// her dosyayı SHA-256 ve imzayla doğrular. Başlatıcının "Install runtimes"ı ile aynı dosyalar, aynı yerlere.
 pub fn runtime_kur(dir: &Path) -> Result<(), String> {
+    runtime_kur_ilerleme(dir, None, |_| {}, || false)
+}
+
+/// Önceki VODKA klasöründeki runtime'lar (D3D12, dlss, streamline, mfg, fsr, xess, SDL3) yenisinde yoksa kopyalanır.
+/// get-runtimes.ps1 her dosyayı SHA-256 + imzayla yeniden doğrular: uyan "already verified" geçer, uymayan yeniden iner.
+/// 10.12: 0.5.0 güncellemesinde her şey sıfırdan iniyordu, yavaş bağlantıda "runtime'larda takıldı" sanıldı.
+pub fn runtime_devral(eski: &Path, yeni: &Path) -> usize {
+    fn kopyala(k: &Path, h: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(h)?;
+        for e in fs::read_dir(k)?.flatten() {
+            if e.file_type()?.is_dir() {
+                kopyala(&e.path(), &h.join(e.file_name()))?;
+            } else {
+                fs::copy(e.path(), h.join(e.file_name()))?;
+            }
+        }
+        Ok(())
+    }
+    if eski == yeni || !klasoru(eski) {
+        return 0;
+    }
+    let mut n = 0;
+    for alt in ["D3D12", "dlss", "dlss-int8", "dlss-rr", "streamline", "mfg", "fsr", "xess"] {
+        let (k, h) = (eski.join(alt), yeni.join(alt));
+        if k.is_dir() && !h.exists() {
+            if kopyala(&k, &h).is_ok() {
+                n += 1;
+            } else {
+                let _ = fs::remove_dir_all(&h);
+            }
+        }
+    }
+    for f in ["SDL3.dll", "sdl3-license.txt"] {
+        if eski.join(f).is_file() && !yeni.join(f).exists() && fs::copy(eski.join(f), yeni.join(f)).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// En uzun bekleme: bundan sonra indirici durdurulur (takılı kalmasın, kullanıcı ne olduğunu görsün).
+const RUNTIME_SURE_SINIRI: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+
+/// `runtime_kur`, satır satır ilerlemeyle: `adim` betiğin "Downloading X..." satırlarını alır, `iptal` true dönerse
+/// süreç kapatılır. D3D12 indiyse öteki bileşenlerin hatası kurulumu durdurmaz (oyun açılır; eksik özellik uyarısı
+/// Oyna sayfasında kalır).
+pub fn runtime_kur_ilerleme(
+    dir: &Path,
+    eski: Option<&Path>,
+    adim: impl Fn(&str),
+    iptal: impl Fn() -> bool,
+) -> Result<(), String> {
+    if let Some(e) = eski {
+        runtime_devral(e, dir);
+    }
     let ps1 = dir.join("scripts").join("get-runtimes.ps1");
     if !ps1.is_file() {
         return Err(t!(
@@ -192,16 +247,76 @@ pub fn runtime_kur(dir: &Path) -> Result<(), String> {
         // Betiğin varsayılanı zaten BILESENLER'in aynısı.
         .current_dir(dir)
         .env("PATH", tek_curl_path(&std::env::var("PATH").unwrap_or_default(), |d| Path::new(d).join("curl.exe").is_file()))
-        .stdin(std::process::Stdio::null());
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(crate::larp::CREATE_NO_WINDOW);
     }
-    let o = c.output().map_err(|e| t!("Runtime indirici açılamadı: {e}", "Could not start the runtime downloader: {e}"))?;
-    if !o.status.success() {
-        let m = format!("{}{}", String::from_utf8_lossy(&o.stderr), String::from_utf8_lossy(&o.stdout));
-        let son = m.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+    let mut cocuk = c.spawn().map_err(|e| t!("Runtime indirici açılamadı: {e}", "Could not start the runtime downloader: {e}"))?;
+    // çıktı ayrı thread'lerde okunur (boru dolup betik beklemesin); satırlar kanaldan gelir
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let mut okuyucular = Vec::new();
+    for akis in [cocuk.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), cocuk.stderr.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
+        let tx = tx.clone();
+        okuyucular.push(std::thread::spawn(move || {
+            use std::io::BufRead;
+            for l in std::io::BufReader::new(akis).lines().map_while(Result::ok) {
+                let _ = tx.send(l);
+            }
+        }));
+    }
+    drop(tx);
+    let bas = std::time::Instant::now();
+    let mut satirlar: Vec<String> = Vec::new();
+    let durum = loop {
+        while let Ok(l) = rx.try_recv() {
+            let l = l.trim().to_string();
+            if let Some(ad) = l.strip_prefix("Downloading ").map(|a| a.trim_end_matches('.').to_string()) {
+                adim(&ad);
+            }
+            if !l.is_empty() {
+                satirlar.push(l);
+            }
+        }
+        match cocuk.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) => {}
+            Err(_) => break None,
+        }
+        if iptal() || bas.elapsed() > RUNTIME_SURE_SINIRI {
+            let _ = cocuk.kill();
+            let _ = cocuk.wait();
+            if iptal() {
+                return Err(t!("İndirme durduruldu.", "Download stopped."));
+            }
+            let son = satirlar.iter().rev().find(|l| l.starts_with("Downloading ")).cloned().unwrap_or_default();
+            if d3d12_var(dir) {
+                return Ok(());
+            }
+            return Err(t!(
+                "VODKA runtime'ları 20 dakikada inmedi ({son}). İnternetini kontrol edip tekrar dene ya da VODKA'nın başlatıcısında Runtimes → Install.",
+                "VODKA's runtimes didn't finish in 20 minutes ({son}). Check your connection and retry, or use Runtimes → Install in VODKA's launcher."
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    };
+    for o in okuyucular {
+        let _ = o.join();
+    }
+    while let Ok(l) = rx.try_recv() {
+        if !l.trim().is_empty() {
+            satirlar.push(l.trim().to_string());
+        }
+    }
+    if !durum.is_some_and(|s| s.success()) {
+        let son = satirlar.iter().rev().find(|l| !l.trim().is_empty()).cloned().unwrap_or_default();
+        // oyunun açılması için şart olan D3D12 yerindeyse (ör. yalnız XeSS inmedi) kurulum durmaz
+        if d3d12_var(dir) {
+            return Ok(());
+        }
         return Err(t!("VODKA runtime'ları indirilemedi: {son}", "Could not download the VODKA runtimes: {son}"));
     }
     if !d3d12_var(dir) {
@@ -399,6 +514,18 @@ mod test {
     fn gercek_runtime() {
         let d = PathBuf::from(std::env::var("RAMPA_VODKA_DENEME").expect("RAMPA_VODKA_DENEME"));
         runtime_kur(&d).unwrap();
+        // devral: yeni klasöre kopyalanınca betik indirmeden "already verified" geçer
+        let y = d.with_file_name(format!("{}-devral", d.file_name().unwrap().to_string_lossy()));
+        let _ = fs::remove_dir_all(&y);
+        fs::create_dir_all(y.join("scripts")).unwrap();
+        fs::copy(d.join("scripts").join("get-runtimes.ps1"), y.join("scripts").join("get-runtimes.ps1")).unwrap();
+        fs::copy(d.join(EXE), y.join(EXE)).ok();
+        assert!(runtime_devral(&d, &y) >= 6 || !klasoru(&d));
+        let adimlar = std::sync::Mutex::new(Vec::<String>::new());
+        let bas = std::time::Instant::now();
+        runtime_kur_ilerleme(&y, None, |a| adimlar.lock().unwrap().push(a.to_string()), || false).unwrap();
+        println!("devral sonrası {} sn, inen: {:?}", bas.elapsed().as_secs(), adimlar.lock().unwrap());
+        let _ = fs::remove_dir_all(&y);
         assert!(eksik_runtimeler(&d).is_empty(), "{:?}", eksik_runtimeler(&d));
     }
 
