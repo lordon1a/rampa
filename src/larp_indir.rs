@@ -26,7 +26,8 @@ pub fn gimzzy_sec(surumler: &[Surum]) -> Option<(String, Varlik)> {
             .iter()
             .find(|v| {
                 let n = v.name.to_ascii_lowercase();
-                n.ends_with(".zip") && v.digest.is_some() && !n.contains("src") && !n.contains("source") && !n.contains("linux")
+                // 4.5.1'den beri SHA256SUMS yok: özetsiz dosya `indir::indir_resmi_gitea` ile boyut denetimli iner
+                n.ends_with(".zip") && !n.contains("src") && !n.contains("source") && !n.contains("linux")
             })
             .map(|v| (s.tag_name.clone(), v.clone()))
     })

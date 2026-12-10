@@ -541,6 +541,31 @@ pub fn indir(
     indir_ozetle(v, hedef_dir, Some(beklenen), ilerleme, iptal)
 }
 
+/// Gitea'daki resmi port deposundan indirme (10.12: Gimzzy 4.5.1'den beri sürümlerine SHA256SUMS koymuyor ve Rampa
+/// Gimzzy'yi hiç kuramıyordu). Özet varsa `indir` gibi doğrular. Yoksa yalnız `kok` deposunun kendi sürüm adresinden
+/// (HTTPS, ayna yok) indirir ve boyutu sunucunun bildirdiğiyle birebir tutmalı; tutmazsa siler.
+pub fn indir_resmi_gitea(v: &Varlik, kok: &str, hedef_dir: &Path, ilerleme: impl FnMut(u64, u64), iptal: impl Fn() -> bool) -> Result<PathBuf, String> {
+    if v.digest.is_some() {
+        return indir(v, hedef_dir, ilerleme, iptal);
+    }
+    if !ozetsiz_izinli(&v.browser_download_url, kok) || v.size == 0 {
+        return Err(t!("Bu sürüm dosyasının SHA-256 özeti yok; doğrulanamayan dosyayı indirmiyorum.", "This release file has no SHA-256 digest; not downloading a file that can't be verified.").into());
+    }
+    let yol = indir_ozetle(v, hedef_dir, None, ilerleme, iptal)?;
+    let boy = fs::metadata(&yol).map(|m| m.len()).unwrap_or(0);
+    if boy != v.size {
+        let _ = fs::remove_file(&yol);
+        return Err(t!("İndirilen dosya eksik ya da farklı ({} / {} bayt); silindi. Tekrar dene.", "The download is incomplete or different ({} / {} bytes); deleted it. Try again.", boy, v.size).into());
+    }
+    Ok(yol)
+}
+
+/// Özetsiz dosyaya yalnız resmi Gitea deposunun kendi sürüm adresinde izin: `<kok>/releases/download/...`, HTTPS.
+pub fn ozetsiz_izinli(url: &str, kok: &str) -> bool {
+    kok.starts_with("https://git.gtahub.st/")
+        && url.strip_prefix(kok).is_some_and(|k| k.starts_with("/releases/download/") && !k.contains(".."))
+}
+
 /// Özeti olmayan dosya: yalnız sonradan Ed25519 imzasıyla doğrulanan Rampa güncellemesi için
 /// (API sınıra takılınca sürüm sayfasından okunan sürümde GitHub özeti gelmez).
 pub(crate) fn indir_imza_dogrulanacak(v: &Varlik, hedef_dir: &Path, ilerleme: impl FnMut(u64, u64), iptal: impl Fn() -> bool) -> Result<PathBuf, String> {
@@ -632,6 +657,17 @@ mod test {
         assert_eq!(v[0].digest.as_deref(), Some("sha256:e7e207fec26bb310bde473882786e10e3e223ba57e42b1031380293f4b8562e0"));
         assert_eq!(v[1].name, "larp-v1.3.1-rc.3-windows-UPDATE.zip");
         assert!(v[1].browser_download_url.ends_with("/v1.3.1-rc.3/larp-v1.3.1-rc.3-windows-UPDATE.zip"));
+    }
+
+    #[test]
+    fn ozetsiz_yalniz_resmi_gitea() {
+        let k = "https://git.gtahub.st/gimzzy/GimzzyLarp";
+        assert!(ozetsiz_izinli("https://git.gtahub.st/gimzzy/GimzzyLarp/releases/download/v4.5.2/GimzzyLarpV4.5.2.zip", k));
+        assert!(!ozetsiz_izinli("https://git.gtahub.st/baskasi/GimzzyLarp/releases/download/v4.5.2/x.zip", k));
+        assert!(!ozetsiz_izinli("https://git.gtahub.st/gimzzy/GimzzyLarpX/releases/download/v1/x.zip", k));
+        assert!(!ozetsiz_izinli("http://git.gtahub.st/gimzzy/GimzzyLarp/releases/download/v1/x.zip", k));
+        assert!(!ozetsiz_izinli("https://github.com/larpcity/larp/releases/download/v1/x.zip", "https://github.com/larpcity/larp"));
+        assert!(!ozetsiz_izinli("https://git.gtahub.st/gimzzy/GimzzyLarp/archive/main.zip", k));
     }
 
     #[test]

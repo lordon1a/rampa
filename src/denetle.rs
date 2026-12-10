@@ -120,7 +120,8 @@ fn paket_eksikleri(adlar: &[String], tur: &str) -> Vec<&'static str> {
 
 /// Yeni port sürümünün paketini indirip içini sınar (yalnız etiket değiştiyse).
 fn paket_sina(mut s: Satir, v: &Varlik, tur: &str, gecici: &Path) -> Satir {
-    let zip = match indir::indir(v, gecici, |_, _| {}, || false) {
+    // GitHub dosyalarında özet zorunlu; özetsiz yalnız Gimzzy'nin kendi Gitea deposundan (boyut denetimli)
+    let zip = match indir::indir_resmi_gitea(v, crate::larp_indir::GIMZZY_KOK, gecici, |_, _| {}, || false) {
         Ok(z) => z,
         Err(e) => return sorun(s, format!("yeni paket indirilemedi: {e}")),
     };

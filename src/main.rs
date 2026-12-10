@@ -4982,7 +4982,7 @@ fn gimzzy_paket_indir(ui: &AppWindow) {
             let son_etiket = v.iter().find(|s| !s.draft).map(|s| s.tag_name.clone()).unwrap_or_default();
             let Some((tag, varlik)) = larp_indir::gimzzy_sec(&v) else { return Ok((None, son_etiket)) };
             let mut son = Instant::now();
-            let zip = indir::indir(&varlik, &larp_indir::otomatik_ust(), |al, top| {
+            let zip = indir::indir_resmi_gitea(&varlik, larp_indir::GIMZZY_KOK, &larp_indir::otomatik_ust(), |al, top| {
                 if son.elapsed() < Duration::from_millis(120) && al < top {
                     return;
                 }
