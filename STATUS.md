@@ -1026,3 +1026,4 @@ Sırada:
 - Visual C++ kontrolü VODKA dahil her portta, 3 dosya (vcruntime140, vcruntime140_1, msvcp140; vodka.exe ve larp.exe üçünü de yükler). Oyna'dan önce eksikse açık mesaj (Sistem → İndir: aka.ms vc_redist).
 - Türkçe yama harfleri: ilk kurulumda safe_font=0; eski kurulumlarda bir kez 0 (tr-harf işareti, oyuncunun sonraki seçimine dokunulmaz). Yamacının issue #3 cevabı: safe_font=0 ile menü/altyazı/HUD ğşıİ gösterir, yalnız büyük başlık fontunda yok. Oyunda görülmedi.
 - Sirius Çeviri yaması (Discord zip): kapalı kaynak, şifreli .bin, anti-debug, süreç listesi "victory.exe,…,darner.exe,larp*" — vodka.exe yok, VODKA'da bu yüzden çalışmıyor. Ağ API'si yok; ffmpeg yalnız isteğe bağlı radyo. Rampa'ya alınmadı; Sirius'tan vodka.exe eklemesi istenmeli.
+- 0.6.65 kanıt: 0.6.64→0.6.65 canlı güncelleme hash b8738c8a.
