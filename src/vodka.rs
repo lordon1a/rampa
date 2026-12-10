@@ -65,6 +65,12 @@ pub fn baslatici_kok(dir: &Path) -> PathBuf {
     std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(KIMLIK)).unwrap_or_else(|| dir.join(".vodka"))
 }
 
+/// Ekran kartı Intel mi (XeSS kare üretimi 3x/4x yalnız Intel Arc'ta).
+fn intel_kart() -> bool {
+    let ad = crate::sistem::kart_bilgisi().0.to_ascii_lowercase();
+    ad.contains("intel") || ad.split(|c: char| !c.is_ascii_alphanumeric()).any(|k| k == "arc")
+}
+
 /// launcher-config.json (yoksa boş: başlatıcının varsayılanları kullanılır).
 pub fn ayar(dir: &Path) -> serde_json::Value {
     fs::read(baslatici_kok(dir).join("launcher-config.json"))
@@ -512,8 +518,10 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     let xess_fg = crate::grafik::deger(&oyun_ayari, "frame_generator").eq_ignore_ascii_case("xess")
         .then(|| match crate::grafik::deger(&oyun_ayari, "frame_generation").to_ascii_lowercase().as_str() {
             "2x" => Some("2"),
-            "3x" => Some("3"),
-            "4x" => Some("4"),
+            // 0.5.2: XeSS FG NVIDIA/AMD'de yalnız 2x (3x/4x Intel Arc ister); başlatıcı 2x'e indirir
+            "3x" if intel_kart() => Some("3"),
+            "4x" if intel_kart() => Some("4"),
+            "3x" | "4x" => Some("2"),
             _ => None,
         })
         .flatten();
@@ -551,7 +559,9 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     if !sahip.is_empty() {
         v.push(("LARP_OWNED".into(), sahip.join(",")));
     }
-    v.push(("LARP_RT".into(), metin(cfg, "rt", "hardware")));
+    // 0.5.2: "off" bozuktu, başlatıcı kaldırdı ve eski "off" ayarını hardware'e çevirir
+    let rt = metin(cfg, "rt", "hardware");
+    v.push(("LARP_RT".into(), if rt == "off" { "hardware".into() } else { rt }));
     // 0.5.0: başlatıcı 5-8'e sıkıştırır (eski ayardaki 4 ya da 16 sessizce 5'e düşüyordu)
     let isci = secenek(cfg, "subrenderWorkers").and_then(|v| v.as_u64()).unwrap_or(8).clamp(5, 8);
     v.push(("LARP_SUBRENDER_WORKERS".into(), isci.to_string()));
@@ -560,6 +570,13 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     v.push(("LARP_ULTRAWIDE".into(), if evet(cfg, "ultrawide", false) { "1" } else { "0" }.into()));
     if !evet(cfg, "allowTearing", true) {
         v.push(("LARP_NO_TEARING".into(), "1".into()));
+    }
+    // 0.5.2: VSync anahtarı ve deneysel dinamik hava düzeltmesi (ikisi de varsayılan kapalı)
+    if evet(cfg, "vsync", false) {
+        v.push(("LARP_VSYNC".into(), "1".into()));
+    }
+    if evet(cfg, "weatherFix", false) {
+        v.push(("LARP_WEATHER_FIX".into(), "1".into()));
     }
     // DualSense (0.4.14): açıkken verilmez, yalnız PlayStation kolu takılıyken devreye girer
     if !evet(cfg, "dsTriggers", true) {
@@ -730,12 +747,19 @@ mod test {
         let l = cfg2["launch"].as_object_mut().unwrap();
         for (k, d) in [("allowTearing", serde_json::json!(false)), ("subrenderWorkers", serde_json::json!(16)), ("ultrawide", serde_json::json!(true)),
                        ("dsTriggers", serde_json::json!(false)), ("dsHaptics", serde_json::json!(false)), ("dsLightbar", serde_json::json!("off")),
-                       ("dsTriggerStrength", serde_json::json!("weak"))] {
+                       ("dsTriggerStrength", serde_json::json!("weak")), ("vsync", serde_json::json!(true)), ("weatherFix", serde_json::json!(true)),
+                       ("rt", serde_json::json!("off"))] {
             l.insert(k.into(), d);
         }
         let v2 = baslatici_ortami(&paket, &cfg2);
         let bul2 = |k: &str| v2.iter().find(|(a, _)| a == k).map(|(_, d)| d.clone());
-        assert_eq!(bul2("LARP_XESS_FG").as_deref(), Some("3"));
+        // 0.5.2: XeSS FG 3x/4x yalnız Intel Arc'ta; başka kartta 2x
+        assert_eq!(bul2("LARP_XESS_FG").as_deref(), Some(if intel_kart() { "3" } else { "2" }));
+        assert_eq!(bul2("LARP_VSYNC").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_WEATHER_FIX").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_RT").as_deref(), Some("hardware"), "eski rt=off hardware olur");
+        assert_eq!(bul("LARP_VSYNC"), None);
+        assert_eq!(bul("LARP_WEATHER_FIX"), None);
         assert_eq!(bul2("LARP_MFG_UNLOCKER"), None, "XeSS FG varken MFG Unlocker verilmez");
         assert_eq!(bul2("LARP_NO_TEARING").as_deref(), Some("1"));
         assert_eq!(bul2("LARP_SUBRENDER_WORKERS").as_deref(), Some("8"));

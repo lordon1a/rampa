@@ -435,6 +435,28 @@ fn sums_varliklar(metin: &str, kok_url: &str) -> Vec<Varlik> {
         .collect()
 }
 
+/// Atom akışındaki (API'siz) etiketlerden `v`de olmayanları, SHA256SUMS.txt'si olanlarla başa ekler. Döner: eklenen sayısı.
+fn atom_yenileri_ekle(repo: &str, v: &mut Vec<Surum>) -> usize {
+    let Some(atom) = ajan().get(&format!("https://github.com/{repo}/releases.atom")).call().ok().and_then(|y| y.into_string().ok()) else {
+        return 0;
+    };
+    let mut n = 0;
+    for (etiket, zaman) in atom_etiketler(&atom, repo).into_iter().take(5) {
+        if v.iter().any(|s| s.tag_name == etiket) {
+            continue;
+        }
+        let kok = format!("https://github.com/{repo}/releases/download/{etiket}/");
+        let Some(metin) = ajan().get(&format!("{kok}SHA256SUMS.txt")).call().ok().and_then(|y| y.into_string().ok()) else { continue };
+        let assets = sums_varliklar(&metin, &kok);
+        if assets.is_empty() {
+            continue;
+        }
+        v.insert(n, Surum { prerelease: etiket.contains('-'), tag_name: etiket, published_at: zaman, draft: false, assets });
+        n += 1;
+    }
+    n
+}
+
 pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
     let ozel = std::env::var(besleme_env).ok();
     let onbellek = ozel.is_none().then(|| api_onbellek_yolu(repo, "list"));
@@ -464,7 +486,12 @@ pub fn surumler(repo: &str, besleme_env: &str) -> Result<Vec<Surum>, String> {
         }
         Err(e) => {
             if let Some(p) = &onbellek {
-                if let Some(v) = api_onbellek_oku::<Vec<Surum>>(p, false).filter(|v| !v.is_empty()) {
+                if let Some(mut v) = api_onbellek_oku::<Vec<Surum>>(p, false).filter(|v| !v.is_empty()) {
+                    // API sınırdayken eski önbellek yeni sürümü saklıyordu (10.12: VODKA v0.5.2 çıktı, Yiğit'in IP'si
+                    // sınırda, Rampa 0.5.1'de kaldı). Atom akışı + SHA256SUMS API istemez: önbellekte olmayan etiketler eklenir
+                    if yedek_olur && atom_yenileri_ekle(repo, &mut v) > 0 {
+                        api_onbellek_yaz(p, &v);
+                    }
                     return Ok(v);
                 }
             }
@@ -781,5 +808,19 @@ mod test {
         let v = Varlik { name: "c.zip".into(), size: 1, browser_download_url: "http://127.0.0.1:9/x".into(), digest: None };
         assert!(indir(&v, &dir, |_, _| {}, || false).is_err(), "özetsiz dosya indirilmez");
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod atom_test {
+    #[test]
+    #[ignore] // gerçek ağ: cargo test atom_vodka -- --ignored
+    fn atom_vodka() {
+        let mut v = Vec::new();
+        let n = super::atom_yenileri_ekle("skuza-oss/vodka", &mut v);
+        assert!(n > 0, "atomdan etiket gelmedi");
+        let z = crate::larp_indir::vodka_sec(&v).expect("zip yok");
+        println!("{} {:?}", z.0, z.1.digest);
+        assert!(z.1.digest.as_deref().is_some_and(|d| d.len() == 71));
     }
 }

@@ -1002,3 +1002,7 @@ Sırada:
 - TrueKeys araç kamera takibi: Rampa anahtarı controls.ini'ye yazıyordu, TrueKeys onu okumuyor. Artık TrueKeys kuruluysa anahtar truekeys.ini `vehicle_auto_center` (auto/off) yazar, oyun açıkken de açılıp kapanır (TrueKeys 1 sn içinde okur). VODKA/Gimzzy'de kilitli değil artık. Test: truekeys::arac_test.
 - eziogg 0.5.1'de OptiScaler FG "None": 0.5.0→0.5.1 taşımada OptiScaler.ini (XeFG) ve RTXMFG-Universal.json gelmemiş, OptiScaler varsayılan ini yazmış. iz_tasi kapalı modun ayar dosyalarını da taşır; iz_ayar_tamamla iki klasörde kurulu modun eksik ayarlarını ve XeFG'siz varsayılan OptiScaler.ini'yi eskisinden geri getirir (yenisi .ini.rampa-yedek). Açılışta devralinan-v2 ile her klasöre bir kez, oyun kapalıyken. Test: modlar::tasima_test.
 - Kanıtlanmadı: Yiğit'in 0.5.1 klasöründe onarım (oyun açık; Rampa sonraki açılışta yapar).
+
+## 10.12 23:45 — v0.6.61
+- VODKA v0.5.2 Rampa'da görünmüyordu: GitHub API IP sınırında (403), surumler() eski önbelleği döndürüyordu. Artık hata + eski önbellekte atom akışındaki yeni etiketler SHA256SUMS.txt ile (API'siz, özetli) başa eklenir. Gerçek ağ testi: atom_vodka → v0.5.2 sha256:659a12… (indir::atom_test, ignored).
+- 0.5.2 başlatıcı denkliği: launch.vsync → LARP_VSYNC=1, launch.weatherFix → LARP_WEATHER_FIX=1, rt "off" → hardware, XeSS FG 3x/4x Intel olmayan kartta 2x. Runtimes/get-runtimes değişmedi.
