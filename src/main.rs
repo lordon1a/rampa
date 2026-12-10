@@ -1654,7 +1654,8 @@ fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(k
 /// Port güncellemesi yeni klasöre kurulur; 10.12'ye kadar VODKA güncellemesi bunları taşımıyordu (0.5.0'da Türkçe
 /// yama yoktu). Her paket klasörü için bir kez, yalnız aynı üst klasördeki aynı tür paketlere bakılır (disk taranmaz).
 fn ayni_port_devral(ui: &AppWindow) {
-    let Some(liste) = ayar::veri_dir().map(|d| d.join("devralinan.txt")) else { return };
+    // v2: kapalı modların ayar dosyaları da (10.12 eziogg OptiScaler.ini düzeltmesi) her klasörde bir kez daha bakılır
+    let Some(liste) = ayar::veri_dir().map(|d| d.join("devralinan-v2.txt")) else { return };
     let Some(simdi) = durum().borrow().paket.as_ref().map(|p| p.dir.clone()) else { return };
     let anahtar = simdi.to_string_lossy().to_lowercase();
     if std::fs::read_to_string(&liste).unwrap_or_default().lines().any(|l| l == anahtar) || larp_acik() {
@@ -2171,6 +2172,7 @@ fn varsayilan_mi(d: &Durum) -> bool {
 fn tus_yaz(ui: &AppWindow, d: &Durum) {
     // Gimzzy ve KeyboardFix: klavyesi Darner'dan (bin/bindings.ini); larp'ın araç ayarları orada yok
     ui.set_paket_bindings(d.paket.as_ref().map_or(false, |p| p.gimzzy() || p.bin().join("bindings.ini").is_file()));
+    ui.set_paket_bindings_ad(d.paket.as_ref().map_or("Gimzzy", |p| if p.vodka() { "VODKA" } else if p.dilih() { "larp-dilih" } else if p.sas_cnf() { "SAS-CNF" } else { "Gimzzy" }).into());
     let a = &d.ayar;
     ui.set_kol(a.kol);
     ui.set_istem_metin(istem_adi(&a.istem).into());
@@ -2179,7 +2181,9 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_hassasiyet_metin(if dil::en() { h } else { h.replace('.', ",") }.into());
     ui.set_y_ters(d.tus.y_ters);
     ui.set_tekerlek_ters(d.tus.tekerlek_ters);
-    ui.set_arac_ortala(d.tus.arac_ortala);
+    // TrueKeys kuruluysa araç kamerasını o yönetir: anahtar truekeys.ini'yi gösterir (oyun açıkken de değişir)
+    let tk_arac = tk_oyun_dir(d).and_then(|o| std::fs::read_to_string(truekeys::yol(&o)).ok()).map(|m| truekeys::arac_takip(&m));
+    ui.set_arac_ortala(tk_arac.unwrap_or(d.tus.arac_ortala));
     ui.set_klavye_surus(d.tus.klavye_surus);
     let cak = tus::cakisma(&d.tus);
     let satirlar: Vec<TusSatir> = tus::TUSLAR
@@ -6550,7 +6554,36 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             "y" => dd.tus.y_ters = v,
             "tekerlek" => dd.tus.tekerlek_ters = v,
-            "arac" => dd.tus.arac_ortala = v,
+            "arac" => {
+                // TrueKeys: kamera takibi truekeys.ini'de; oyun açıkken de 1 sn içinde geçer (10.12 Yiğit: "istediğimiz
+                // zaman araç takibini açabilmeliyiz"; Rampa controls.ini'ye yazıyordu, TrueKeys onu okumaz)
+                if let Some(o) = tk_oyun_dir(&dd) {
+                    let m = std::fs::read_to_string(truekeys::yol(&o)).unwrap_or_default();
+                    match truekeys::yaz(&o, &truekeys::arac_takip_yaz(&m, v)) {
+                        Ok(()) => {
+                            ui.set_tus_mesaj(if v {
+                                t!("Araç kamera takibi açıldı (TrueKeys): fareyi bırakınca kamera aracın arkasına döner. Oyundaysan 1 sn içinde geçer.",
+                                   "Vehicle camera follow on (TrueKeys): the camera swings back behind the vehicle when you leave the mouse. Applies in game within a second.")
+                            } else {
+                                t!("Araç kamera takibi kapandı (TrueKeys): kamera fareyi bıraktığın yerde kalır.",
+                                   "Vehicle camera follow off (TrueKeys): the camera stays where you leave the mouse.")
+                            }.into());
+                            ui.set_tus_mesaj_hata(false);
+                        }
+                        Err(e) => {
+                            ui.set_tus_mesaj(t!("truekeys.ini yazılamadı: {e}", "Could not write truekeys.ini: {e}").into());
+                            ui.set_tus_mesaj_hata(true);
+                        }
+                    }
+                    dd.tus.arac_ortala = v;
+                    if !larp_acik() {
+                        tus_kaydet(&ui, &mut dd);
+                    }
+                    tus_yaz(&ui, &dd);
+                    return;
+                }
+                dd.tus.arac_ortala = v
+            }
             "surus" => dd.tus.klavye_surus = v,
             _ => {}
         }

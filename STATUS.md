@@ -997,3 +997,8 @@ Sırada:
 - Eski VODKA/dilih sürümü seçilince sabitlenir (0.6.55'te oto güncelleme tüm portlara açılınca seçilen eski sürüm hemen eziliyordu; Discord "5.0 seçiyorum 5.1 indiriyor"). Kurulu eski VODKA/dilih/SAS/Gimzzy klasörüne geçiş de sabitler (aynı türden daha yeni paket varsa).
 - Defender Trojan:Win32/Bearfoos.B!ml (davranış, ML): 0.6.55-0.6.57 exe'leri MpCmdRun'da temiz. Şüpheli: 0.6.57'nin güncelleme sonrası açılışta gizli PowerShell (-ExecutionPolicy Bypass) ile runtime indirmesi → kaldırıldı (yalnız "Eksikleri kur" ve VODKA kurulumunda). "Sistem yönetimli yap" gizli yönetici PowerShell yerine ShellExecuteEx runas reg.exe. Kanıtlanmamış: tetikleyicinin bu olduğu (yeniden üretilemedi).
 - eziogg VODKA'da doğrudan: "VODKA kendi MFG'sini getiriyor" uyarısı kaldırıldı (Yiğit: "bahsini geçirme"); eziogg açıkken LARP_MFG_UNLOCKER = paketin winmm.dll'i, LARP_XESS_FG verilmez.
+
+## 10.12 23:15 — v0.6.60
+- TrueKeys araç kamera takibi: Rampa anahtarı controls.ini'ye yazıyordu, TrueKeys onu okumuyor. Artık TrueKeys kuruluysa anahtar truekeys.ini `vehicle_auto_center` (auto/off) yazar, oyun açıkken de açılıp kapanır (TrueKeys 1 sn içinde okur). VODKA/Gimzzy'de kilitli değil artık. Test: truekeys::arac_test.
+- eziogg 0.5.1'de OptiScaler FG "None": 0.5.0→0.5.1 taşımada OptiScaler.ini (XeFG) ve RTXMFG-Universal.json gelmemiş, OptiScaler varsayılan ini yazmış. iz_tasi kapalı modun ayar dosyalarını da taşır; iz_ayar_tamamla iki klasörde kurulu modun eksik ayarlarını ve XeFG'siz varsayılan OptiScaler.ini'yi eskisinden geri getirir (yenisi .ini.rampa-yedek). Açılışta devralinan-v2 ile her klasöre bir kez, oyun kapalıyken. Test: modlar::tasima_test.
+- Kanıtlanmadı: Yiğit'in 0.5.1 klasöründe onarım (oyun açık; Rampa sonraki açılışta yapar).

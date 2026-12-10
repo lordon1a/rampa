@@ -174,6 +174,44 @@ pub fn cakismalar(tuslar: &[Option<String>]) -> Vec<bool> {
 }
 
 /// Dosyayı yazar; ilk yazımda `truekeys.ini.rampa-yedek` alınır.
+/// `vehicle_auto_center` (araç kamerası takibi): off → kapalı; on / auto → açık. Satır yoksa TrueKeys'in
+/// varsayılanı (auto) sayılır.
+pub fn arac_takip(metin: &str) -> bool {
+    metin
+        .lines()
+        .filter_map(|l| ayir(l.split(['#', ';']).next().unwrap_or("")))
+        .find(|(k, _)| k.eq_ignore_ascii_case("vehicle_auto_center"))
+        .map_or(true, |(_, v)| !v.trim().eq_ignore_ascii_case("off"))
+}
+
+/// Takibi açar ("auto": fareyle bakınca 1,5 sn bekler, sonra kamera aracın arkasına döner) ya da kapatır ("off").
+/// Satır yerinde değişir, yorumlar kalır; satır yoksa `[mouse]` bölümüne eklenir. TrueKeys dosyayı oyun açıkken de
+/// 1 sn içinde yeniden okur.
+pub fn arac_takip_yaz(metin: &str, acik: bool) -> String {
+    let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
+    let deger = if acik { "auto" } else { "off" };
+    let mut satir: Vec<String> = metin.lines().map(str::to_string).collect();
+    let var = satir.iter().position(|l| {
+        !l.trim_start().starts_with(['#', ';'])
+            && ayir(l).is_some_and(|(k, _)| k.eq_ignore_ascii_case("vehicle_auto_center"))
+    });
+    match var {
+        Some(i) => satir[i] = format!("vehicle_auto_center = {deger}"),
+        None => {
+            let yer = satir.iter().position(|l| l.trim().eq_ignore_ascii_case("[mouse]")).map_or(satir.len(), |i| i + 1);
+            if yer == satir.len() && !satir.iter().any(|l| l.trim().eq_ignore_ascii_case("[mouse]")) {
+                satir.push("[mouse]".into());
+                satir.push(format!("vehicle_auto_center = {deger}"));
+            } else {
+                satir.insert(yer, format!("vehicle_auto_center = {deger}"));
+            }
+        }
+    }
+    let mut out = satir.join(nl);
+    out.push_str(nl);
+    out
+}
+
 pub fn yaz(oyun_dir: &Path, metin: &str) -> std::io::Result<()> {
     let y = yol(oyun_dir);
     let yedek = oyun_dir.join(YEDEK);
@@ -383,5 +421,24 @@ mod gercek {
             assert_eq!(super::oku(&y)[i].as_deref(), Some("F9"));
             assert_eq!(y.lines().count(), m.lines().count());
         }
+    }
+}
+
+#[cfg(test)]
+mod arac_test {
+    use super::*;
+    #[test]
+    fn arac_takip_okunur_yazilir() {
+        let m = "[mouse]\r\n# Vehicles: off ...\r\nvehicle_auto_center = off\r\nmenu_hover = true\r\n";
+        assert!(!arac_takip(m));
+        let y = arac_takip_yaz(m, true);
+        assert!(y.contains("vehicle_auto_center = auto\r\n") && y.contains("# Vehicles: off ...") && y.contains("menu_hover = true"));
+        assert!(arac_takip(&y));
+        assert!(!arac_takip(&arac_takip_yaz(&y, false)));
+        // satır yoksa [mouse] altına eklenir; varsayılan açık (auto)
+        let bos = "[options]\r\naim_key = Mouse2\r\n[mouse]\r\ncamera = native\r\n";
+        assert!(arac_takip(bos));
+        let e = arac_takip_yaz(bos, false);
+        assert!(e.contains("[mouse]\r\nvehicle_auto_center = off\r\ncamera = native"), "{e}");
     }
 }

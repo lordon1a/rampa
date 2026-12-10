@@ -1936,3 +1936,9 @@ msgstr "Open file"
 
 msgid "Satıra tıkla, tuşa ya da fare düğmesine bas (Esc vazgeçer). Kilitli satırlar oyun kapalıyken değişir."
 msgstr "Click a row, press a key or mouse button (Esc cancels). Locked rows change with the game closed."
+
+msgid "{} bunu kendi bindings.ini düzeniyle yönetiyor (TrueKeys kurarsan buradan değişir)."
+msgstr "{} handles this in its own bindings.ini layout (install TrueKeys to change it here)."
+
+msgid "TrueKeys: fareyi bırakınca kamera aracın arkasına döner. Oyun açıkken de anında geçer."
+msgstr "TrueKeys: the camera swings back behind the vehicle when you leave the mouse. Applies instantly, even in game."

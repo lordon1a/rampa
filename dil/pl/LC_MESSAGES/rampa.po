@@ -119,6 +119,11 @@ msgstr "1 s"
 msgid "18 YAŞINDAN BÜYÜĞÜM"
 msgstr "I AM OVER 18"
 
+#. EN: 30-second hang watchdog (0xC0000005): a frame or shader compile stalled for over 30 s. Press Play again, compiled shaders are kept. If it happens mid-game, close heavy background apps.
+#. ceviri: yok
+msgid "30 saniyelik donma bekçisi (0xC0000005): bir kare ya da shader derlemesi 30 sn'den uzun takıldı. Tekrar Oyna'ya bas, derlenen shader'lar kayıtlı. Oyun içinde oluyorsa arka plandaki ağır programları kapat."
+msgstr "30-second hang watchdog (0xC0000005): a frame or shader compile stalled for over 30 s. Press Play again, compiled shaders are kept. If it happens mid-game, close heavy background apps."
+
 #. EN: Could not open 7z archive: {e}
 #. ceviri: yok
 msgid "7z arşivi açılamadı: {e}"
@@ -214,6 +219,11 @@ msgstr "The name can be at most {} characters."
 msgid "Adda | = ; kullanılamaz."
 msgstr "The name can't contain | = ;"
 
+#. EN: Aktar
+#. ceviri: yok
+msgid "Aktar"
+msgstr "Aktar"
+
 #. EN: No shader/pipeline files were found to import.
 #. ceviri: yok
 msgid "Aktarılacak shader/pipeline dosyası bulunamadı."
@@ -268,6 +278,16 @@ msgstr "Searching…"
 #. ceviri: yok
 msgid "Arayüz boyutu"
 msgstr "Interface size"
+
+#. EN: Vehicle camera follow on (TrueKeys): the camera swings back behind the vehicle when you leave the mouse. Applies in game within a second.
+#. ceviri: yok
+msgid "Araç kamera takibi açıldı (TrueKeys): fareyi bırakınca kamera aracın arkasına döner. Oyundaysan 1 sn içinde geçer."
+msgstr "Vehicle camera follow on (TrueKeys): the camera swings back behind the vehicle when you leave the mouse. Applies in game within a second."
+
+#. EN: Vehicle camera follow off (TrueKeys): the camera stays where you leave the mouse.
+#. ceviri: yok
+msgid "Araç kamera takibi kapandı (TrueKeys): kamera fareyi bıraktığın yerde kalır."
+msgstr "Vehicle camera follow off (TrueKeys): the camera stays where you leave the mouse."
 
 #. EN: In a vehicle
 #. ceviri: yok
@@ -784,6 +804,11 @@ msgstr "Save in this package: {}"
 msgid "Bu port 32 GB RAM'de rahat çalışıyor; 16 GB'ta ara ara 1-2 sn donma olur. Oyundan önce tarayıcı ve Discord gibi programları kapat, Patates ya da Performans ayarını kullan."
 msgstr "This port runs comfortably with 32 GB; with 16 GB expect occasional 1-2 s freezes. Close browsers and Discord before playing and use the Potato or Performance preset."
 
+#. EN: No releases found for this port.
+#. ceviri: yok
+msgid "Bu port için sürüm bulunamadı."
+msgstr "No releases found for this port."
+
 #. EN: This line isn't in your truekeys.ini (edited by hand or an old version). Reinstalling TrueKeys on the Mods page brings it back.
 #. ceviri: yok
 msgid "Bu satır senin truekeys.ini dosyanda yok (elle değiştirilmiş ya da eski sürüm). TrueKeys'i Modlar'dan yeniden kurunca gelir."
@@ -863,6 +888,11 @@ msgstr "Build"
 #. ceviri: yok
 msgid "Bulundu: {}"
 msgstr "Found: {}"
+
+#. EN: Ports now download to this folder. Installed ports stay where they are.
+#. ceviri: yok
+msgid "Bundan sonra portlar bu klasöre iner. Kurulu portların yerinde kalır."
+msgstr "Ports now download to this folder. Installed ports stay where they are."
 
 #. EN: Take this
 #. ceviri: yok
@@ -1018,6 +1048,11 @@ msgstr "Language"
 #. ceviri: yok
 msgid "Dil, görünüm ve Rampa'nın arka planda yaptıkları. Değişiklikler hemen kaydedilir."
 msgstr "Language, looks and what Rampa does in the background. Changes are saved right away."
+
+#. EN: Direct3D 12 failed to start. Check VODKA runtimes on the System page, set vodka.exe to High performance (NVIDIA) in Windows Graphics Settings, and close RivaTuner/MSI Afterburner.
+#. ceviri: yok
+msgid "Direct3D 12 başlatılamadı. Sistem'den VODKA runtime'larını kontrol et, Windows Grafik Ayarları'nda vodka.exe'yi Yüksek performans (NVIDIA) yap, RivaTuner/MSI Afterburner'ı kapat."
+msgstr "Direct3D 12 failed to start. Check VODKA runtimes on the System page, set vodka.exe to High performance (NVIDIA) in Windows Graphics Settings, and close RivaTuner/MSI Afterburner."
 
 #. EN: Your Discord profile shows \"Playing larp\".
 #. ceviri: yok
@@ -1229,6 +1264,11 @@ msgstr "Your GPU isn't NVIDIA RTX ({}). This mod is for RTX 20-40 only; use FSR 
 msgid "Ekran kartın ya da sürücün Shader Model 6.6 desteklemiyor. Sürücünü güncelle; çok eski kartlarda bu port çalışmaz."
 msgstr "Your graphics card or driver doesn't support Shader Model 6.6. Update your driver; very old cards can't run this port."
 
+#. EN: Install missing
+#. ceviri: yok
+msgid "Eksikleri kur"
+msgstr "Install missing"
+
 #. EN: Pick the exe of another port you have. Rampa only launches it; set it up in that port's own menu.
 #. ceviri: yok
 msgid "Elindeki başka bir portun exe'sini seç. Rampa onu yalnız başlatır; ayarlarını portun kendi menüsünden yaparsın."
@@ -1279,6 +1319,11 @@ msgstr "Old ({} · {})"
 msgid "Eski Rampa'nın yazdığı düşük görüş ayarları oyunun kendi değerine döndü."
 msgstr "Old low view-distance values written by an earlier Rampa were set back to the game's own."
 
+#. EN: Eski VODKA sürümü
+#. ceviri: yok
+msgid "Eski VODKA sürümü"
+msgstr "Eski VODKA sürümü"
+
 #. EN: {} left in an old larp folder moved to this package. The old one is untouched.
 #. ceviri: yok
 msgid "Eski larp klasöründe kalan {} bu pakete taşındı. Eskisi yerinde duruyor."
@@ -1299,10 +1344,20 @@ msgstr "Older larp version…"
 msgid "Eski larp'tan taşındı: {}. Eskisi yerinde duruyor."
 msgstr "Carried over from the old larp: {}. The old one is untouched."
 
+#. EN: Eski larp-dilih sürümü
+#. ceviri: yok
+msgid "Eski larp-dilih sürümü"
+msgstr "Eski larp-dilih sürümü"
+
 #. EN: Scanning old packages and measuring folder sizes…
 #. ceviri: yok
 msgid "Eski paketler taranıyor, klasör boyutları ölçülüyor…"
 msgstr "Scanning old packages and measuring folder sizes…"
+
+#. EN: Eski sürümler…
+#. ceviri: yok
+msgid "Eski sürümler…"
+msgstr "Eski sürümler…"
 
 #. EN: Clean old
 #. ceviri: yok
@@ -1499,20 +1554,15 @@ msgstr "On Gimzzy: F10 → enable MFG unlocker, then pick 2x-6x under Frame gene
 msgid "Gimzzy'de W/S yok: araçta sol tık gaz, sağ tık fren ve geri. W/S için resmi larp'a geç (Yardım'da)."
 msgstr "No W/S driving on Gimzzy: in a vehicle left click is gas, right click brake and reverse. For W/S switch to official larp (see Help)."
 
-#. EN: Not in Gimzzy: its keyboard runs on its own bindings.ini layout.
-#. ceviri: yok
-msgid "Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor."
-msgstr "Not in Gimzzy: its keyboard runs on its own bindings.ini layout."
-
 #. EN: No downloadable Gimzzy build. Choose the Gimzzy zip you have.
 #. ceviri: yok
 msgid "Gimzzy'nin indirilebilir derlemesi yok. Elindeki Gimzzy zip'ini seç."
 msgstr "No downloadable Gimzzy build. Choose the Gimzzy zip you have."
 
-#. EN: Gimzzy's larp package: F10 menu, weather fix, its own audio and memory fixes. You download the zip yourself and pick it.
+#. EN: Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Rampa resmi sunucusundan indirip kurar, yeni sürümü kendisi getirir.
 #. ceviri: yok
-msgid "Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Zip'i kendin indirip seçersin."
-msgstr "Gimzzy's larp package: F10 menu, weather fix, its own audio and memory fixes. You download the zip yourself and pick it."
+msgid "Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Rampa resmi sunucusundan indirip kurar, yeni sürümü kendisi getirir."
+msgstr "Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Rampa resmi sunucusundan indirip kurar, yeni sürümü kendisi getirir."
 
 #. EN: Gimzzy: drive with the mouse
 #. ceviri: yok
@@ -2264,6 +2314,11 @@ msgstr "Choose the save zip (one Rampa exported, or any zip with a save folder)"
 msgid "Kayıtlar"
 msgstr "Saves"
 
+#. EN: Kayıtları aç
+#. ceviri: yok
+msgid "Kayıtları aç"
+msgstr "Kayıtları aç"
+
 #. EN: How many FPS will you get?
 #. ceviri: yok
 msgid "Kaç FPS alırsın?"
@@ -2503,6 +2558,16 @@ msgstr "Installed and up to date."
 #. ceviri: yok
 msgid "Kurulu · {}"
 msgstr "Installed · {}"
+
+#. EN: Kurulum
+#. ceviri: yok
+msgid "Kurulum"
+msgstr "Kurulum"
+
+#. EN: Could not open the setup wizard: {e}
+#. ceviri: yok
+msgid "Kurulum sihirbazı açılamadı: {e}"
+msgstr "Could not open the setup wizard: {e}"
 
 #. EN: Nothing was installed. Press Install again; in the setup press Install and wait for \"Installed\". If the setup says \"EPERM: operation not permitted\", Windows is blocking writes to the game folder: move the game out of Desktop/Documents/OneDrive (e.g. C:\\Games) or allow SpotifyRadioSetup under Windows Security > Ransomware protection. For any other error, post the setup's message on Discord.
 #. ceviri: yok
@@ -3079,11 +3144,6 @@ msgstr "Not removing while the game is running. Close it and press again."
 msgid "Oyun açıkken kaldırılmaz (winmm.dll kullanımda)."
 msgstr "Can't remove while the game runs (winmm.dll is in use)."
 
-#. EN: Not installing while the game is running. Close it and press again.
-#. ceviri: yok
-msgid "Oyun açıkken kurmuyorum. Kapatınca tekrar bas."
-msgstr "Not installing while the game is running. Close it and press again."
-
 #. EN: Can't install while the game runs (winmm.dll is in use). Close it and press again.
 #. ceviri: yok
 msgid "Oyun açıkken kurulmaz (winmm.dll kullanımda). Oyunu kapatıp tekrar bas."
@@ -3158,6 +3218,11 @@ msgstr "The game closed unexpectedly (code {}). Try again; if it repeats, make a
 #. ceviri: yok
 msgid "Oyun bir script modunda çöktü ({}). Modlar'dan son kurduğun modu (Kerosene, VISE, eklentileri) kapatıp tekrar dene."
 msgstr "The game crashed in a script mod ({}). Turn off the last mod you installed (Kerosene, VISE, plugins) in Mods and try again."
+
+#. EN: The game is running on this port: it installs by itself when you close it.
+#. ceviri: yok
+msgid "Oyun bu portta açık: kapatınca kendiliğinden kurulacak."
+msgstr "The game is running on this port: it installs by itself when you close it."
 
 #. EN: The folder with the game files (game_scarlett_master.exe). Rampa never touches them; it only tells larp where they are.
 #. ceviri: yok
@@ -3509,6 +3574,11 @@ msgstr "Change port: larp, Gimzzy, larp-dilih…"
 msgid "Port durumu"
 msgstr "Port status"
 
+#. EN: Port indirme klasörü
+#. ceviri: yok
+msgid "Port indirme klasörü"
+msgstr "Port indirme klasörü"
+
 #. EN: {} is missing from the port folder: the package was only partly extracted or your antivirus removed it. Extract the whole zip again or press Repair on the System page.
 #. ceviri: yok
 msgid "Port klasöründe {} yok: paket yarım çıkarılmış ya da antivirüs silmiş. Zip'in tamamını yeniden çıkar ya da Sistem sayfasından Onar'a bas."
@@ -3538,6 +3608,16 @@ msgstr "PortWatch score"
 #. ceviri: yok
 msgid "Portları karşılaştır"
 msgstr "Compare ports"
+
+#. EN: Choose the folder for port downloads
+#. ceviri: yok
+msgid "Portların indirileceği klasörü seç"
+msgstr "Choose the folder for port downloads"
+
+#. EN: Portu kendiliğinden güncelle
+#. ceviri: yok
+msgid "Portu kendiliğinden güncelle"
+msgstr "Portu kendiliğinden güncelle"
 
 #. EN: Choose the port's exe
 #. ceviri: yok
@@ -3859,6 +3939,16 @@ msgstr "Scene"
 msgid "Sanal bellek"
 msgstr "Page file"
 
+#. EN: Page file not changed (administrator approval was not given).
+#. ceviri: yok
+msgid "Sanal bellek değiştirilmedi (yönetici izni verilmedi)."
+msgstr "Page file not changed (administrator approval was not given)."
+
+#. EN: Page file set to system managed. Restart Windows to apply it.
+#. ceviri: yok
+msgid "Sanal bellek sistem yönetimli yapıldı. Etkili olması için Windows'u yeniden başlat."
+msgstr "Page file set to system managed. Restart Windows to apply it."
+
 #. EN: Click a row, press a key (Esc cancels). Mouse: LMB shoot, RMB aim · Right stick (R): I/J/K/L (Alt+mouse in larp).
 #. ceviri: yok
 msgid "Satıra tıkla, tuşa bas (Esc vazgeçer). Fare: sol ateş, sağ nişan · Sağ çubuk (R): I/J/K/L (larp'ta Alt+fare)."
@@ -3903,6 +3993,11 @@ msgstr "There is no larp save in the chosen place."
 #. ceviri: yok
 msgid "Seçili ayar bilgisayarına ağır"
 msgstr "The chosen preset is heavy for your PC"
+
+#. EN: Seçili portun (larp, Gimzzy, dilih, VODKA, SAS) yenisini arka planda kurar.
+#. ceviri: yok
+msgid "Seçili portun (larp, Gimzzy, dilih, VODKA, SAS) yenisini arka planda kurar."
+msgstr "Seçili portun (larp, Gimzzy, dilih, VODKA, SAS) yenisini arka planda kurar."
 
 #. EN: That folder is already your active cache folder.
 #. ceviri: yok
@@ -4033,6 +4128,11 @@ msgstr "System ready."
 #. ceviri: yok
 msgid "Sistem kontrol ediliyor…"
 msgstr "Checking your system…"
+
+#. EN: Make system managed
+#. ceviri: yok
+msgid "Sistem yönetimli yap"
+msgstr "Make system managed"
 
 #. EN: Update larp under System → Updates or unpack it into a fresh folder.
 #. ceviri: yok
@@ -4208,6 +4308,11 @@ msgstr "Drivers"
 #. ceviri: yok
 msgid "Sürümler alınamadı: {}"
 msgstr "Couldn't get the releases: {}"
+
+#. EN: Getting releases…
+#. ceviri: yok
+msgid "Sürümler alınıyor…"
+msgstr "Getting releases…"
 
 #. EN: SYSTEM
 #. ceviri: yok
@@ -4419,6 +4524,11 @@ msgstr "Installer (.exe) not found inside the TrueKeys zip."
 msgid "TrueKeys'in varsayılan tuşlarına dönüldü."
 msgstr "Back to TrueKeys' default keys."
 
+#. EN: TrueKeys: the camera swings back behind the vehicle when you leave the mouse. Applies instantly, even in game.
+#. ceviri: yok
+msgid "TrueKeys: fareyi bırakınca kamera aracın arkasına döner. Oyun açıkken de anında geçer."
+msgstr "TrueKeys: the camera swings back behind the vehicle when you leave the mouse. Applies instantly, even in game."
+
 #. EN: Key bindings
 #. ceviri: yok
 msgid "Tuş atamaları"
@@ -4539,10 +4649,45 @@ msgstr "Download VODKA"
 msgid "VODKA klasöründe scripts\\get-runtimes.ps1 yok: zip'in tamamını aç ya da VODKA'nın başlatıcısından runtime'ları kur."
 msgstr "scripts\\get-runtimes.ps1 is missing in the VODKA folder: extract the whole zip or install runtimes from the VODKA launcher."
 
+#. EN: VODKA runtimes
+#. ceviri: yok
+msgid "VODKA runtime'ları"
+msgstr "VODKA runtimes"
+
+#. EN: VODKA's runtimes didn't finish in 20 minutes ({son}). Check your connection and retry, or use Runtimes → Install in VODKA's launcher.
+#. ceviri: yok
+msgid "VODKA runtime'ları 20 dakikada inmedi ({son}). İnternetini kontrol edip tekrar dene ya da VODKA'nın başlatıcısında Runtimes → Install."
+msgstr "VODKA's runtimes didn't finish in 20 minutes ({son}). Check your connection and retry, or use Runtimes → Install in VODKA's launcher."
+
 #. EN: Could not download the VODKA runtimes: {son}
 #. ceviri: yok
 msgid "VODKA runtime'ları indirilemedi: {son}"
 msgstr "Could not download the VODKA runtimes: {son}"
+
+#. EN: VODKA runtimes complete: installed {}.
+#. ceviri: yok
+msgid "VODKA runtime'ları tamam: {} kuruldu."
+msgstr "VODKA runtimes complete: installed {}."
+
+#. EN: VODKA runtimes are already being installed.
+#. ceviri: yok
+msgid "VODKA runtime'ları zaten kuruluyor."
+msgstr "VODKA runtimes are already being installed."
+
+#. EN: All VODKA runtimes are already installed.
+#. ceviri: yok
+msgid "VODKA runtime'larının hepsi zaten kurulu."
+msgstr "All VODKA runtimes are already installed."
+
+#. EN: Downloading VODKA runtime: {ad}
+#. ceviri: yok
+msgid "VODKA runtime'ı indiriliyor: {ad}"
+msgstr "Downloading VODKA runtime: {ad}"
+
+#. EN: Downloading VODKA runtime: {ad} · {}:{:02} (can take a few minutes on a slow connection)
+#. ceviri: yok
+msgid "VODKA runtime'ı indiriliyor: {ad} · {}:{:02} (yavaş bağlantıda birkaç dakika sürebilir)"
+msgstr "Downloading VODKA runtime: {ad} · {}:{:02} (can take a few minutes on a slow connection)"
 
 #. EN: Checking VODKA release…
 #. ceviri: yok
@@ -4574,10 +4719,15 @@ msgstr "VODKA {tag} installed: {}"
 msgid "VODKA {tag} zaten kurulu ve seçili."
 msgstr "VODKA {tag} is already installed and selected."
 
-#. EN: Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…
+#. EN: Downloading VODKA's missing runtimes…
 #. ceviri: yok
-msgid "VODKA'nın runtime'ları indiriliyor (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
-msgstr "Downloading VODKA's runtimes (Direct3D 12, DLSS, Streamline, MFG, FSR, SDL3)…"
+msgid "VODKA'nın eksik runtime'ları indiriliyor…"
+msgstr "Downloading VODKA's missing runtimes…"
+
+#. EN: Preparing VODKA's runtimes (copying the ones from the previous version)…
+#. ceviri: yok
+msgid "VODKA'nın runtime'ları hazırlanıyor (önceki sürümdekiler kopyalanıyor)…"
+msgstr "Preparing VODKA's runtimes (copying the ones from the previous version)…"
 
 #. EN: VRAM warning: these settings need about {} GB on your {:.0} GB card (over 90%). If it stutters, switch to Series S, lower resolution, or 1 level down textures.
 #. ceviri: yok
@@ -4649,10 +4799,10 @@ msgstr "Windows is asking: press \"Yes\" for shader memory…"
 msgid "Windows oyun klasörüne yazmaya izin vermedi. Oyun klasörü Program Files ya da XboxGames içindeyse başka bir yere (ör. C:\\Oyunlar) taşı ya da Rampa'yı yönetici olarak aç; antivirüs engelliyorsa klasörü istisnalara ekle."
 msgstr "Windows did not allow writing to the game folder. If the game is inside Program Files or XboxGames, move it elsewhere (e.g. C:\\Games) or run Rampa as administrator; if your antivirus blocks it, add the folder to its exclusions."
 
-#. EN: Windows ran out of page file. Enlarge it from the Page file row on the System page (at least 32 GB), then try again.
+#. EN: Windows ran out of page file (os error 1455). On the System page, Page file → \"Make system managed\", keep 20 GB free on C:, and restart Windows.
 #. ceviri: yok
-msgid "Windows'un sanal belleği (page file) doldu. Sistem sayfasındaki Sanal bellek satırından büyüt (en az 32 GB), sonra tekrar dene."
-msgstr "Windows ran out of page file. Enlarge it from the Page file row on the System page (at least 32 GB), then try again."
+msgid "Windows'un sanal belleği (page file) doldu (os error 1455). Sistem sayfasında Sanal bellek → \"Sistem yönetimli yap\", C: sürücüsünde 20 GB boş yer bırak, Windows'u yeniden başlat."
+msgstr "Windows ran out of page file (os error 1455). On the System page, Page file → \"Make system managed\", keep 20 GB free on C:, and restart Windows."
 
 #. EN: Xbox · PlayStation
 #. ceviri: yok
@@ -4789,11 +4939,6 @@ msgstr "Backup folder"
 msgid "Yedek oyunun aslı değil; dokunmadım."
 msgstr "The backup isn't the original; left it alone."
 
-#. EN: Downloads new larp releases in the background.
-#. ceviri: yok
-msgid "Yeni larp sürümü çıkınca arka planda indirir."
-msgstr "Downloads new larp releases in the background."
-
 #. EN: New larp {} is out, installing it…
 #. ceviri: yok
 msgid "Yeni larp {} çıktı, kendiliğinden kuruluyor…"
@@ -4873,11 +5018,6 @@ msgstr "On foot"
 #. ceviri: yok
 msgid "Yılbaşı"
 msgstr "Winter"
-
-#. EN: PICK ZIP AND INSTALL
-#. ceviri: yok
-msgid "ZIP SEÇ VE KUR"
-msgstr "PICK ZIP AND INSTALL"
 
 #. EN: Already installed.
 #. ceviri: yok
@@ -5104,6 +5244,11 @@ msgstr "finishing"
 msgid "bol: Ultra dahil her ayar"
 msgstr "plenty: any preset, Ultra included"
 
+#. EN: boş
+#. ceviri: yok
+msgid "boş"
+msgstr "boş"
+
 #. EN: not found
 #. ceviri: yok
 msgid "bulunamadı"
@@ -5123,6 +5268,11 @@ msgstr "beast: Quality, Ultra works too"
 #. ceviri: yok
 msgid "canavar: işlemci tarafında darboğaz yok"
 msgstr "beast: zero CPU bottleneck"
+
+#. EN: derlenmiş shader'lar
+#. ceviri: yok
+msgid "derlenmiş shader'lar"
+msgstr "derlenmiş shader'lar"
 
 #. EN: unsupported
 #. ceviri: yok
@@ -5174,6 +5324,16 @@ msgstr "a hand-installed Menyoo"
 msgid "elle kurulmuş OptiScaler"
 msgstr "a hand-installed OptiScaler"
 
+#. EN: custom and small · up to {} GB, needs {} GB (error 1455 / 0xC0000409 crashes)
+#. ceviri: yok
+msgid "elle ve küçük · en çok {} GB, {} GB lazım (1455 / 0xC0000409 çökmesi)"
+msgstr "custom and small · up to {} GB, needs {} GB (error 1455 / 0xC0000409 crashes)"
+
+#. EN: custom · up to {} GB
+#. ceviri: yok
+msgid "elle · en çok {} GB"
+msgstr "custom · up to {} GB"
+
 #. EN: translating the heaviest last shaders: can take a few minutes the first time, pipelines next
 #. ceviri: yok
 msgid "en ağır son shader'lar çevriliyor: ilk seferde birkaç dakika sürebilir, sonra pipeline'lar"
@@ -5224,6 +5384,11 @@ msgstr "Could not delete gta6-tr-yama.dll (is the game running?): {e}"
 msgid "güncel"
 msgstr "up to date"
 
+#. EN: güncel · son sürüm
+#. ceviri: yok
+msgid "güncel · son sürüm"
+msgstr "güncel · son sürüm"
+
 #. EN: sun shadows on Low
 #. ceviri: yok
 msgid "güneş gölgesi Low"
@@ -5249,6 +5414,11 @@ msgstr "sensitivity {:.2}"
 msgid "hazır"
 msgstr "ready"
 
+#. EN: hazır · {}
+#. ceviri: yok
+msgid "hazır · {}"
+msgstr "hazır · {}"
+
 #. EN: no saves yet
 #. ceviri: yok
 msgid "henüz kayıt yok"
@@ -5263,6 +5433,11 @@ msgstr "calculating…"
 #. ceviri: yok
 msgid "ilk açılış ~20–30 dk sürer · sonrakiler çok hızlı"
 msgstr "first launch takes ~20–30 min · later runs are fast"
+
+#. EN: ilk açılışta derlenir (~10 dk)
+#. ceviri: yok
+msgid "ilk açılışta derlenir (~10 dk)"
+msgstr "ilk açılışta derlenir (~10 dk)"
 
 #. EN: downloaded, signature OK
 #. ceviri: yok
@@ -5308,6 +5483,11 @@ msgstr "off · needed for DLSS FG"
 #. ceviri: yok
 msgid "kapalı · arka plan işleri araya girer"
 msgstr "off · background jobs interrupt"
+
+#. EN: off · the game crashes with error 1455
+#. ceviri: yok
+msgid "kapalı · oyun 1455 hatasıyla çöker"
+msgstr "off · the game crashes with error 1455"
 
 #. EN: frame generation off
 #. ceviri: yok
@@ -5454,11 +5634,6 @@ msgstr "If you don't have larp, Rampa downloads it from its official GitHub page
 msgid "larp {s} kuruldu ve seçildi. Rampa bu sürümü kendiliğinden güncellemez; en yeniye Sistem → Güncellemeler'den geçersin."
 msgstr "larp {s} installed and selected. Rampa won't auto-update it; switch to the newest under System → Updates."
 
-#. EN: larp {tag} is already installed and selected.
-#. ceviri: yok
-msgid "larp {tag} zaten kurulu ve seçili."
-msgstr "larp {tag} is already installed and selected."
-
 #. EN: larp {} installed
 #. ceviri: yok
 msgid "larp {} kuruldu"
@@ -5488,11 +5663,6 @@ msgstr "In larp keyboard driving is its own setting: since v1.2.4 it starts on i
 #. ceviri: yok
 msgid "larp'ı indir"
 msgstr "Download larp"
-
-#. EN: Update larp automatically
-#. ceviri: yok
-msgid "larp'ı kendiliğinden güncelle"
-msgstr "Update larp automatically"
 
 #. EN: larp's AMD Radeon build: FSR 4 / 3.1 and FSR frame generation.
 #. ceviri: yok
@@ -5669,6 +5839,11 @@ msgstr "packs.rpf is locked by ({}): close it and try again."
 msgid "paketle geldi"
 msgstr "bundled"
 
+#. EN: paketler aranıyor…
+#. ceviri: yok
+msgid "paketler aranıyor…"
+msgstr "paketler aranıyor…"
+
 #. EN: score
 #. ceviri: yok
 msgid "puan"
@@ -5699,10 +5874,25 @@ msgstr "shader memory not set"
 msgid "shader yok · ilk açılış uzun"
 msgstr "no shaders · first start is long"
 
+#. EN: {} free on the shader cache drive · needs {} GB
+#. ceviri: yok
+msgid "shader önbelleği sürücüsünde {} boş · {} GB lazım"
+msgstr "{} free on the shader cache drive · needs {} GB"
+
 #. EN: Could not restore shader-replace: {e}
 #. ceviri: yok
 msgid "shader-replace geri alınamadı: {e}"
 msgstr "Could not restore shader-replace: {e}"
+
+#. EN: system managed
+#. ceviri: yok
+msgid "sistem yönetimli"
+msgstr "system managed"
+
+#. EN: system managed, but {} free on C: · needs ~20 GB to grow (else error 1455 crashes)
+#. ceviri: yok
+msgid "sistem yönetimli ama C: sürücüsünde {} boş · büyüyebilmesi için ~20 GB lazım (yoksa 1455 çökmesi)"
+msgstr "system managed, but {} free on C: · needs ~20 GB to grow (else error 1455 crashes)"
 
 #. EN: last exit failed
 #. ceviri: yok
@@ -5779,6 +5969,11 @@ msgstr "community save"
 msgid "tr_yama silinemedi: {e}"
 msgstr "Could not delete tr_yama: {e}"
 
+#. EN: Could not write truekeys.ini: {e}
+#. ceviri: yok
+msgid "truekeys.ini yazılamadı: {e}"
+msgstr "Could not write truekeys.ini: {e}"
+
 #. EN: This line isn't in truekeys.ini (the file was edited by hand or is old): {}
 #. ceviri: yok
 msgid "truekeys.ini'de bu satır yok (dosya elle değiştirilmiş ya da eski): {}"
@@ -5803,6 +5998,16 @@ msgstr "mismatch found"
 #. ceviri: yok
 msgid "vcruntime140.dll eksik"
 msgstr "vcruntime140.dll missing"
+
+#. EN: vise-skate setup wizard opened ({}): pick your Skate 3 ISO, get the downloads, press Install. The first run takes 15-25 min; the card shows installed when done.
+#. ceviri: yok
+msgid "vise-skate kurulum sihirbazı açıldı ({}): Skate 3 ISO'nu seç, İndirilecekleri al, Install'a bas. İlk sefer 15-25 dk sürer; bitince kart kurulu görünür."
+msgstr "vise-skate setup wizard opened ({}): pick your Skate 3 ISO, get the downloads, press Install. The first run takes 15-25 min; the card shows installed when done."
+
+#. EN: No files\\setup-gui.ps1 in the vise-skate zip; the release layout may have changed.
+#. ceviri: yok
+msgid "vise-skate zip'inde files\\setup-gui.ps1 yok; sürüm düzeni değişmiş olabilir."
+msgstr "No files\\setup-gui.ps1 in the vise-skate zip; the release layout may have changed."
 
 #. EN: Could not start vodka.exe: {e}
 #. ceviri: yok
@@ -5959,10 +6164,20 @@ msgstr "{s} · RX 6000 crash (roll back to 25.9.1)"
 msgid "{s} · RX 9000'de shader çökmesi (larp-amd.2 veya farklı sürüm)"
 msgstr "{s} · RX 9000 shader crash (larp-amd.2 or different driver)"
 
-#. EN: {s} · outdated (560+ recommended)
+#. EN: {s} · outdated (572.16+ recommended)
 #. ceviri: yok
-msgid "{s} · eski (560+ önerilir)"
-msgstr "{s} · outdated (560+ recommended)"
+msgid "{s} · eski (572.16+ önerilir)"
+msgstr "{s} · outdated (572.16+ recommended)"
+
+#. EN: {tag} is already installed and selected.
+#. ceviri: yok
+msgid "{tag} zaten kurulu ve seçili."
+msgstr "{tag} is already installed and selected."
+
+#. EN: {toplam}/{toplam} ready
+#. ceviri: yok
+msgid "{toplam}/{toplam} hazır"
+msgstr "{toplam}/{toplam} ready"
 
 #. EN: {}  ·  {}:{:02} elapsed
 #. ceviri: yok
@@ -6004,10 +6219,10 @@ msgstr "{} free"
 msgid "{} boş / {}"
 msgstr "{} free / {}"
 
-#. EN: {} free · needs 8 GB
+#. EN: {} handles this in its own bindings.ini layout (install TrueKeys to change it here).
 #. ceviri: yok
-msgid "{} boş · 8 GB lazım"
-msgstr "{} free · needs 8 GB"
+msgid "{} bunu kendi bindings.ini düzeniyle yönetiyor (TrueKeys kurarsan buradan değişir)."
+msgstr "{} handles this in its own bindings.ini layout (install TrueKeys to change it here)."
 
 #. EN: {} min
 #. ceviri: yok
@@ -6028,6 +6243,11 @@ msgstr "{} freezes"
 #. ceviri: yok
 msgid "{} dosya · son: {}"
 msgstr "{} files · last: {}"
+
+#. EN: {}'s file is missing (another mod took its place). Remove the card and install it again.
+#. ceviri: yok
+msgid "{} dosyası kayıp (başka bir mod yerini almış). Kartı kaldırıp yeniden kur."
+msgstr "{}'s file is missing (another mod took its place). Remove the card and install it again."
 
 #. EN: {} added. Click it to switch.
 #. ceviri: yok
@@ -6254,6 +6474,11 @@ msgstr "{} · no effect on this console"
 msgid "{} · derlenmiş shader'lar"
 msgstr "{} · compiled shaders"
 
+#. EN: {} · 16 GB or more is needed; keep the page file system managed and close other apps
+#. ceviri: yok
+msgid "{} · en az 16 GB gerekir; sanal belleği sistem yönetimli tut, öteki uygulamaları kapat"
+msgstr "{} · 16 GB or more is needed; keep the page file system managed and close other apps"
+
 #. EN: {} · larp needs NVIDIA or AMD
 #. ceviri: yok
 msgid "{} · larp NVIDIA ya da AMD ister"
@@ -6313,6 +6538,11 @@ msgstr "Chapter {} · {}"
 #. ceviri: yok
 msgid "{}/sn"
 msgstr "{}/s"
+
+#. EN: {}/{toplam} · missing: {}
+#. ceviri: yok
+msgid "{}/{toplam} · eksik: {}"
+msgstr "{}/{toplam} · missing: {}"
 
 #. EN: {}: {}. Applies the next time you start the game.
 #. ceviri: yok
@@ -6479,6 +6709,11 @@ msgstr "Choose the port's exe first."
 msgid "Önceki larp-dilih klasörünün shader önbelleği bu sürüme taşındı ({})."
 msgstr "The shader cache of the earlier larp-dilih folder moved to this version ({})."
 
+#. EN: {} left in the previous version's folder moved to this one.
+#. ceviri: yok
+msgid "Önceki sürüm klasöründe kalan {} bu sürüme taşındı."
+msgstr "{} left in the previous version's folder moved to this one."
+
 #. EN: Every mod I suggest is installed.
 #. ceviri: yok
 msgid "Önerdiğim modların hepsi kurulu."
@@ -6619,6 +6854,11 @@ msgstr "Download"
 msgid "İndirilen dosya GitHub'daki özetle uyuşmuyor; silindi. Tekrar dene."
 msgstr "The download doesn't match GitHub's digest; deleted it. Try again."
 
+#. EN: The download is incomplete or different ({} / {} bytes); deleted it. Try again.
+#. ceviri: yok
+msgid "İndirilen dosya eksik ya da farklı ({} / {} bayt); silindi. Tekrar dene."
+msgstr "The download is incomplete or different ({} / {} bytes); deleted it. Try again."
+
 #. EN: Every download is checked against GitHub's digest
 #. ceviri: yok
 msgid "İndirilen her paket GitHub özetiyle doğrulanır"
@@ -6648,6 +6888,11 @@ msgstr "Downloading… {}%"
 #. ceviri: yok
 msgid "İndirme başlamadı: {e}"
 msgstr "Download didn't start: {e}"
+
+#. EN: Download stopped.
+#. ceviri: yok
+msgid "İndirme durduruldu."
+msgstr "Download stopped."
 
 #. EN: Couldn't reach the internet ({}).
 #. ceviri: yok
@@ -6743,6 +6988,11 @@ msgstr "You're in controller mode: vehicles are driven with the pad. To play on 
 #. ceviri: yok
 msgid "Şu an: {}. Kayıtların ve modların taşınır."
 msgstr "Now: {}. Your saves and mods come along."
+
+#. EN: These didn't download: {}. Check your connection and retry from System.
+#. ceviri: yok
+msgid "Şunlar inmedi: {}. İnternetini kontrol edip Sistem'den tekrar dene."
+msgstr "These didn't download: {}. Check your connection and retry from System."
 
 #. EN: now
 #. ceviri: yok

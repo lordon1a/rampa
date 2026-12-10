@@ -19,6 +19,7 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> tekerlek-ters;
     in property <bool> arac-ortala;
     in property <bool> klavye-surus;
+    in property <string> bindings-ad: "Gimzzy";
     in property <bool> gimzzy;                // Gimzzy 3: klavyesi Darner'dan (bindings.ini); araç ayarları yok
     in property <[TusSatir]> tuslar;
     in property <int> dinle: -1;             // tuşa basılması beklenen satır
@@ -105,10 +106,13 @@ export component TuslarSayfa inherits Rectangle {
                          { id: "arac", ad: @tr("Araçta kamera ortalansın"), ac: @tr("Sürerken kamera kendiliğinden arkaya döner."), deger: arac-ortala },
                          { id: "surus", ad: @tr("Klavye ile sürüş"), ac: @tr("Araçta W ile gaz, S ile fren ve geri. Kapalıysa araç kolla sürülür."), deger: klavye-surus }]: AyarSatir {
                 y: 116px + i * 52px; height: 52px; width: parent.width; sag: 44px;
-                property <bool> gimzzy-yok: gimzzy && i >= 3;
-                ad: a.ad; aciklama: gimzzy-yok && i == 4 ? @tr("Gimzzy'de W/S yok: araçta sol tık gaz, sağ tık fren ve geri. W/S için resmi larp'a geç (Yardım'da).")
-                                   : gimzzy-yok ? @tr("Gimzzy'de yok: klavyesi kendi bindings.ini düzeniyle çalışıyor.") : a.ac;
-                Anahtar { y: 14px; acik: a.deger && !gimzzy-yok; etkin: !oyun-acik && !(kol && i == 0) && !gimzzy-yok; degisti(v) => { anahtar(a.id, v); } }
+                // TrueKeys varken araç kamerası takibi her portta truekeys.ini'den açılıp kapanır (10.12: VODKA'da kilitliydi)
+                property <bool> gimzzy-yok: gimzzy && i >= 3 && !(tk-var && i == 3);
+                ad: a.ad; aciklama: gimzzy-yok && i == 4 && bindings-ad == "Gimzzy" ? @tr("Gimzzy'de W/S yok: araçta sol tık gaz, sağ tık fren ve geri. W/S için resmi larp'a geç (Yardım'da).")
+                                   : gimzzy-yok ? @tr("{} bunu kendi bindings.ini düzeniyle yönetiyor (TrueKeys kurarsan buradan değişir).", bindings-ad)
+                                   : tk-var && i == 3 ? @tr("TrueKeys: fareyi bırakınca kamera aracın arkasına döner. Oyun açıkken de anında geçer.") : a.ac;
+                // TrueKeys varken araç kamerası anahtarı oyun açıkken de çalışır (truekeys.ini canlı okunur)
+                Anahtar { y: 14px; acik: a.deger && !gimzzy-yok; etkin: (!oyun-acik || (tk-var && i == 3)) && !(kol && i == 0) && !gimzzy-yok; degisti(v) => { anahtar(a.id, v); } }
             }
             HorizontalLayout { y: 382px; height: 30px; spacing: 10px; alignment: start;
                 Tus { metin: @tr("Rampa'nın düzenine dön"); simge: "M4 12 A8 8 0 1 0 7 6 M4 4 L4 9 L9 9"; renk: varsayilan ? T.sonuk : T.pembe-acik;

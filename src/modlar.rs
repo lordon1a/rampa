@@ -1520,9 +1520,44 @@ pub fn pakete_tasi(eski: &Paket, yeni: &Paket, hepsi: bool) -> Vec<String> {
     for t in KATALOG.iter().filter(|t| t.yer == Yer::BinDir) {
         if iz_tasi(t.id, &eb, &yb) {
             v.push(t.ad.to_string());
+        } else if iz_ayar_tamamla(t.id, &eb, &yb) > 0 && !v.contains(&t.ad.to_string()) {
+            v.push(t.ad.to_string());
         }
     }
     v
+}
+
+/// Mod iki klasörde de kuruluysa, yenisinde eksik kalan ayar dosyalarını (DLL/ASI olmayanlar) eskisinden kopyalar;
+/// var olana dokunmaz. 0.6.56-0.6.59'un taşıması kapalı modun ayarlarını almıyordu. Döner: kopyalanan sayısı.
+pub fn iz_ayar_tamamla(id: &str, ek: &Path, yk: &Path) -> usize {
+    if ek == yk {
+        return 0;
+    }
+    let oku = |d: &Path| fs::read_to_string(d.join(format!(".rampa-mod-{id}.json"))).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok());
+    let (Some(e), Some(y)) = (oku(ek), oku(yk)) else { return 0 };
+    let mut n = 0;
+    for rel in y.dosyalar.iter().filter(|r| e.dosyalar.contains(r)) {
+        let Some(rel) = guvenli_yol(rel) else { continue };
+        let rel_s = rel.replace('\\', "/");
+        if yuklenebilir_mi(&rel_s) {
+            continue;
+        }
+        let (k, h) = (ek.join(&rel), yk.join(&rel));
+        // OptiScaler kendi varsayılan ini'sini yazmışsa (kare üretimi yok) eskisindeki XeFG ayarı geri gelir; yenisi yedeklenir
+        let fg = |p: &Path| fs::read_to_string(p).is_ok_and(|m| m.lines().any(|l| {
+            let l = l.replace(' ', "").to_ascii_lowercase();
+            l == "fgoutput=xefg"
+        }));
+        let ayarsiz_opti = rel_s.eq_ignore_ascii_case("OptiScaler.ini") && h.is_file() && fg(&k) && !fg(&h);
+        if ayarsiz_opti {
+            let _ = fs::copy(&h, h.with_extension("ini.rampa-yedek"));
+            let _ = fs::remove_file(&h);
+        }
+        if k.is_file() && !h.exists() && h.parent().is_some_and(|u| fs::create_dir_all(u).is_ok()) && fs::copy(&k, &h).is_ok() {
+            n += 1;
+        }
+    }
+    n
 }
 
 /// Bir modu izindeki dosyalarla `ek` kökünden `yk` köküne kopyalar (kapalıysa `.kapali` adıyla). Yenisinde
@@ -1540,7 +1575,18 @@ fn iz_tasi(id: &str, ek: &Path, yk: &Path) -> bool {
         // modun kendi dosyası: açıksa yerindeki, kapalıysa kendi adlı ya da ortak kapalı kopyası; paylaşılan dxgi'de
         // içerik bu karta uymalı (eski hatada Menyoo'nun izi OptiScaler'ı gösteriyordu, yeni porta yanlış dosya gidiyordu)
         let rel_s = rel.replace('\\', "/");
-        let adaylar = if iz.pasif { vec![pasif_yol_mod(&a, id), pasif_yol(&a)] } else { vec![a.clone(), pasif_yol(&a)] };
+        // kapalı modda yalnız yüklenebilir DLL/ASI'lerin adı değişir; ayar dosyaları (OptiScaler.ini, RTXMFG-Universal.json…)
+        // yerinde durur (10.12: kapalı eziogg 0.5.1'e ayarsız taşındı, OptiScaler'da kare üretimi "None" çıktı)
+        let ayar_gibi = !yuklenebilir_mi(&rel_s) || rel_s.contains('/');
+        let adaylar = if iz.pasif {
+            let mut v = vec![pasif_yol_mod(&a, id), pasif_yol(&a)];
+            if ayar_gibi {
+                v.push(a.clone());
+            }
+            v
+        } else {
+            vec![a.clone(), pasif_yol(&a)]
+        };
         if let Some(k) = adaylar.into_iter().find(|p| p.is_file() && dxgi_bu_kartin_mi(id, &rel_s, p)) {
             let ad = k.strip_prefix(ek).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&rel));
             cift.push((k, yk.join(ad)));
@@ -4329,4 +4375,39 @@ fn gercek_bin_durum() {
         println!("{id}: kurulu={} pasif={} cakisma={:?}", d.kurulu, d.pasif, d.cakisma);
     }
     println!("dxgi opti={} sahibi={:?}", optiscaler_dll_mi(&h.bin_dir.join("dxgi.dll")), matches!(dxgi_sahibi(&h.bin_dir), DxgiSahibi::Kart("menyoo")));
+}
+
+#[cfg(test)]
+mod tasima_test {
+    use super::*;
+    #[test]
+    fn kapali_modun_ayarlari_tasinir_ve_eksikler_tamamlanir() {
+        let kok = std::env::temp_dir().join(format!("rampa-test-iz-ayar-{}", std::process::id()));
+        let (e, y) = (kok.join("eski"), kok.join("yeni"));
+        let _ = fs::remove_dir_all(&kok);
+        fs::create_dir_all(&e).unwrap();
+        fs::create_dir_all(&y).unwrap();
+        let iz = |pasif: bool| format!(r#"{{"surum":"XeMFG","dosyalar":["OptiScaler.ini","RTXMFG-Universal.json","dxgi.dll","winmm.dll"],"pasif":{pasif}}}"#);
+        // eski klasörde kapalı eziogg: DLL'ler .kapali, ayarlar yerinde
+        fs::write(e.join(".rampa-mod-eziogg_xemfg.json"), iz(true)).unwrap();
+        fs::write(e.join("OptiScaler.ini"), "[FrameGen]\r\nEnabled = true\r\nFGOutput = XeFG\r\n").unwrap();
+        fs::write(e.join("RTXMFG-Universal.json"), "{}").unwrap();
+        fs::write(e.join("dxgi.dll.kapali"), b"MZ OptiScaler").unwrap();
+        fs::write(e.join("winmm.dll.kapali"), b"MZ MFG").unwrap();
+        assert!(iz_tasi("eziogg_xemfg", &e, &y));
+        assert!(y.join("OptiScaler.ini").is_file() && y.join("RTXMFG-Universal.json").is_file(), "kapalı modun ayarları da gelir");
+        assert!(y.join("dxgi.dll.kapali").is_file() && !y.join("dxgi.dll").exists());
+        // önceki sürümün eksik bıraktığı hal: yenide iz var, json yok, OptiScaler kendi varsayılanını yazmış
+        fs::remove_file(y.join("RTXMFG-Universal.json")).unwrap();
+        fs::write(y.join("OptiScaler.ini"), "[FrameGen]\r\nFGInput = Upscaler\r\nFGOutput = auto\r\n").unwrap();
+        fs::write(y.join(".rampa-mod-eziogg_xemfg.json"), iz(false)).unwrap();
+        assert_eq!(iz_ayar_tamamla("eziogg_xemfg", &e, &y), 2);
+        assert!(fs::read_to_string(y.join("OptiScaler.ini")).unwrap().contains("FGOutput = XeFG"));
+        assert!(y.join("OptiScaler.ini.rampa-yedek").is_file() && y.join("RTXMFG-Universal.json").is_file());
+        // oyuncunun kendi XeFG ayarlı ini'sine dokunulmaz
+        fs::write(y.join("OptiScaler.ini"), "FGOutput=XeFG\r\nX=1\r\n").unwrap();
+        assert_eq!(iz_ayar_tamamla("eziogg_xemfg", &e, &y), 0);
+        assert!(fs::read_to_string(y.join("OptiScaler.ini")).unwrap().contains("X=1"));
+        let _ = fs::remove_dir_all(&kok);
+    }
 }
