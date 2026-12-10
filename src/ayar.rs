@@ -52,6 +52,8 @@ pub struct Ayar {
     pub yetiskin: bool,
     /// Discord Rich Presence ("Oynuyor: Grand Theft Auto VI")
     pub discord_rpc: bool,
+    /// Anonim canlı kullanıcı sayımı (nabiz.rs): yalnız bellekteki rastgele oturum numarası gider
+    pub sayim: bool,
     /// Resmi larp paketini yeni sürüm çıkınca arka planda kendiliğinden güncelle
     pub oto_larp_gunc: bool,
     /// Kurulu topluluk modlarını yeni sürüm çıkınca arka planda kendiliğinden güncelle
@@ -99,6 +101,7 @@ impl Default for Ayar {
             gorunum_secildi: false,
             yetiskin: false,
             discord_rpc: true,
+            sayim: true,
             oto_larp_gunc: true,
             oto_mod_gunc: true,
             mod_kart: false,
@@ -161,6 +164,7 @@ impl Ayar {
                 }
                 "yetiskin" => self.yetiskin = evet(v),
                 "discord_rpc" => self.discord_rpc = evet(v),
+                "sayim" => self.sayim = evet(v),
                 "oto_larp_gunc" => self.oto_larp_gunc = evet(v),
                 "oto_mod_gunc" => self.oto_mod_gunc = evet(v),
                 "mod_kart" => self.mod_kart = evet(v),
@@ -216,6 +220,9 @@ impl Ayar {
             m += "yetiskin = 1\n";
         }
         m += &format!("discord_rpc = {}\n", if self.discord_rpc { "1" } else { "0" });
+        if !self.sayim {
+            m += "sayim = 0\n";
+        }
         m += &format!("oto_larp_gunc = {}\n", if self.oto_larp_gunc { "1" } else { "0" });
         m += &format!("oto_mod_gunc = {}\n", if self.oto_mod_gunc { "1" } else { "0" });
         m += &format!("mod_kart = {}\n", if self.mod_kart { "1" } else { "0" });

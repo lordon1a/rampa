@@ -34,6 +34,9 @@ export component AyarlarSayfa inherits Rectangle {
     callback oto-mod-gunc-degistir();
     in property <bool> kucul;
     callback kucul-degistir(bool);
+    in property <bool> sayim;
+    in property <bool> sayim-var;
+    callback sayim-degistir();
     // port indirme klasörü
     in property <string> indirme-klasoru;
     in property <bool> indirme-ozel;
@@ -112,14 +115,16 @@ export component AyarlarSayfa inherits Rectangle {
             { ad: @tr("Modları kendiliğinden güncelle"), ac: @tr("Kurulu modların yeni sürümünü arka planda kurar."), acik: oto-mod-gunc },
             { ad: @tr("Discord'da göster"), ac: @tr("Discord profilinde \"larp oynuyor\" yazar."), acik: discord-rpc },
             { ad: @tr("Oyun açılınca küçül"), ac: @tr("Oyun başlayınca Rampa görev çubuğuna iner."), acik: kucul },
+            { ad: @tr("Anonim kullanıcı sayımı"), ac: @tr("Yalnız \"Rampa açık\" sinyali; kimlik, IP ya da bilgisayar bilgisi gitmez."), acik: sayim && sayim-var },
         ]: AyarSatir {
-            x: 20px; y: 56px + i * 64px; width: parent.width - 40px; sag: 50px;
+            x: 20px; y: 52px + i * 53px; height: 53px; width: parent.width - 40px; sag: 50px;
             ad: s.ad; aciklama: s.ac;
-            Anahtar { acik: s.acik;
+            Anahtar { acik: s.acik; etkin: i != 4 || sayim-var;
                 degisti(a) => {
                     if i == 0 { oto-larp-gunc-degistir(); }
                     else if i == 1 { oto-mod-gunc-degistir(); }
                     else if i == 2 { discord-rpc-degistir(); }
+                    else if i == 4 { sayim-degistir(); }
                     else { kucul-degistir(a); }
                 } }
         }

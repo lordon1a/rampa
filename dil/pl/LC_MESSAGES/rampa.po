@@ -264,6 +264,11 @@ msgstr "Streaming hitch"
 msgid "Ana ayarlar"
 msgstr "Main settings"
 
+#. EN: Anonymous user count
+#. ceviri: yok
+msgid "Anonim kullanıcı sayımı"
+msgstr "Anonymous user count"
+
 #. EN: Your antivirus blocked a game file. Add the port folder to its exclusions and reinstall the package.
 #. ceviri: yok
 msgid "Antivirüs bir oyun dosyasını engelledi. Port klasörünü antivirüste istisnaya ekle, paketi yeniden kur."
@@ -4839,6 +4844,11 @@ msgstr "NEW"
 msgid "YENİ SÜRÜM · {}"
 msgstr "UPDATE · {}"
 
+#. EN: Only a \"Rampa is open\" signal; no identity, IP or computer info is sent.
+#. ceviri: yok
+msgid "Yalnız \"Rampa açık\" sinyali; kimlik, IP ya da bilgisayar bilgisi gitmez."
+msgstr "Only a \"Rampa is open\" signal; no identity, IP or computer info is sent."
+
 #. EN: Only with the Sunset look.
 #. ceviri: yok
 msgid "Yalnız Gün batımı görünümünde."
@@ -7013,6 +7023,11 @@ msgstr "current"
 #. ceviri: yok
 msgid "şu an kurulu"
 msgstr "installed now"
+
+#. EN: ● {} people on Rampa right now · 
+#. ceviri: yok
+msgid "● Şu an {} kişi Rampa'da · "
+msgstr "● {} people on Rampa right now · "
 
 #. EN: ✓ DLSS 3x on
 #. ceviri: yok

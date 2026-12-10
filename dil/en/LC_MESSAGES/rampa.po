@@ -1942,3 +1942,12 @@ msgstr "{} handles this in its own bindings.ini layout (install TrueKeys to chan
 
 msgid "TrueKeys: fareyi bırakınca kamera aracın arkasına döner. Oyun açıkken de anında geçer."
 msgstr "TrueKeys: the camera swings back behind the vehicle when you leave the mouse. Applies instantly, even in game."
+
+msgid "● Şu an {} kişi Rampa'da · "
+msgstr "● {} people on Rampa right now · "
+
+msgid "Anonim kullanıcı sayımı"
+msgstr "Anonymous user count"
+
+msgid "Yalnız \"Rampa açık\" sinyali; kimlik, IP ya da bilgisayar bilgisi gitmez."
+msgstr "Only a \"Rampa is open\" signal; no identity, IP or computer info is sent."

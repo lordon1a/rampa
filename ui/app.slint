@@ -491,6 +491,11 @@ export component AppWindow inherits Window {
     callback hareket-degistir(bool);
     in property <bool> kucul;
     callback kucul-degistir(bool);
+    // anonim canlı sayaç (nabiz.rs): -1 bilinmiyor/kapalı
+    in property <bool> sayim: true;
+    in property <bool> sayim-var;
+    in property <int> canli-sayi: -1;
+    callback sayim-degistir();
     in property <string> indirme-klasoru;
     in property <bool> indirme-ozel;
     callback indirme-klasoru-sec();
@@ -1299,6 +1304,7 @@ export component AppWindow inherits Window {
         oto-larp-gunc: oto-larp-gunc; oto-larp-gunc-degistir => { root.oto-larp-gunc-degistir(); }
         oto-mod-gunc: oto-mod-gunc; oto-mod-gunc-degistir => { root.oto-mod-gunc-degistir(); }
         kucul: kucul; kucul-degistir(a) => { root.kucul-degistir(a); }
+        sayim: sayim; sayim-var: sayim-var; sayim-degistir => { root.sayim-degistir(); }
         indirme-klasoru: indirme-klasoru; indirme-ozel: indirme-ozel;
         indirme-klasoru-sec => { root.indirme-klasoru-sec(); } indirme-klasoru-sifirla => { root.indirme-klasoru-sifirla(); }
         rampa-surum: rampa-surum;
@@ -1331,7 +1337,7 @@ export component AppWindow inherits Window {
         y: parent.height - 30px; height: 30px; background: T.sade ? T.zemin : #07040ce6;
         Rectangle { y: 0; height: 1px; background: T.ayrac; }
         // bildirim varken sağdaki sabit not çekilir, bildirim bütün şeridi kullanır ve iki satıra kayar
-        alt-not := Text { x: parent.width - self.width - 24px; height: parent.height; text: @tr("Oyun dosyası içermez · larp resmi GitHub sürümünden indirilir"); color: T.silik; font-size: 11.5px; vertical-alignment: center;
+        alt-not := Text { x: parent.width - self.width - 24px; height: parent.height; text: (canli-sayi > 0 ? @tr("● Şu an {} kişi Rampa'da · ", canli-sayi) : "") + @tr("Oyun dosyası içermez · larp resmi GitHub sürümünden indirilir"); color: T.silik; font-size: 11.5px; vertical-alignment: center;
             opacity: bildirim != "" ? 0 : 1; animate opacity { duration: 300ms; } }
         Text {
             x: bildirim != "" ? 24px : 12px; height: parent.height;

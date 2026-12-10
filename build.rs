@@ -7,6 +7,7 @@ fn main() {
     slint_build::compile_with_config("ui/app.slint", ayar).expect("slint derlenemedi");
     println!("cargo:rerun-if-changed=dil");
     println!("cargo::rustc-check-cfg=cfg(rampa_tuslar)");
+    nabiz_gom();
     // exe simgesi (Gezgin, görev çubuğu, masaüstü kısayolu): ui/img/simge.ico, araclar/simge.py üretir
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut r = winresource::WindowsResource::new();
@@ -92,4 +93,18 @@ fn tuslar_dll_hazirla() {
     assert!(dll.is_file(), "rampa_tuslar.dll bulunamadı: {}", dll.display());
     println!("cargo:rustc-cfg=rampa_tuslar");
     println!("cargo:rustc-env=RAMPA_TUSLAR_DLL={}", dll.display());
+}
+
+/// Canlı sayaç (src/nabiz.rs): `.nabiz` dosyası (git'e girmez) `url=...` ve `anahtar=...` satırları. Yoksa sayaç kapalı.
+fn nabiz_gom() {
+    let yol = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".nabiz");
+    println!("cargo:rerun-if-changed={}", yol.display());
+    let Ok(m) = std::fs::read_to_string(&yol) else { return };
+    for l in m.lines() {
+        match l.trim().split_once('=') {
+            Some(("url", v)) => println!("cargo:rustc-env=RAMPA_NABIZ_URL={}", v.trim()),
+            Some(("anahtar", v)) => println!("cargo:rustc-env=RAMPA_NABIZ_ANAHTAR={}", v.trim()),
+            _ => {}
+        }
+    }
 }

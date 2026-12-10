@@ -19,3 +19,6 @@
 /duyuru/
 
 __pycache__/
+
+# canlı sayaç adresi ve herkese açık anahtarı (build.rs gömer, kaynak koda girmez)
+/.nabiz

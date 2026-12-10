@@ -11,6 +11,7 @@ mod baslat;
 mod bul;
 mod dilih;
 mod discord_rpc;
+mod nabiz;
 mod gecmis;
 mod grafik;
 mod guncelle;
@@ -5990,6 +5991,21 @@ fn main() -> Result<(), slint::PlatformError> {
     let oto_larp_bas = d.borrow().ayar.oto_larp_gunc;
     let oto_mod_bas = d.borrow().ayar.oto_mod_gunc;
     ui.set_discord_rpc(rpc_bas);
+    {
+        let sayim = d.borrow().ayar.sayim;
+        nabiz::ayarla(sayim);
+        ui.set_sayim(sayim);
+        ui.set_sayim_var(nabiz::var());
+        let z = ui.as_weak();
+        nabiz::baslat(move |n| {
+            let z = z.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = z.upgrade() {
+                    ui.set_canli_sayi(n as i32);
+                }
+            });
+        });
+    }
     ui.set_oto_larp_gunc(oto_larp_bas);
     ui.set_oto_mod_gunc(oto_mod_bas);
     ui.set_mod_kart(d.borrow().ayar.mod_kart || std::env::var("RAMPA_TEST_MOD_KART").is_ok_and(|v| v == "1"));
@@ -7327,6 +7343,17 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.yaz();
         larp_indir::ust_ayarla(None);
         ayarlar_yaz(&ui, &dd.ayar);
+    });
+    bagla!(on_sayim_degistir, |ui| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        dd.ayar.sayim = !dd.ayar.sayim;
+        dd.ayar.yaz();
+        nabiz::ayarla(dd.ayar.sayim);
+        ui.set_sayim(dd.ayar.sayim);
+        if !dd.ayar.sayim {
+            ui.set_canli_sayi(-1);
+        }
     });
     bagla!(on_kucul_degistir, |ui, a| {
         let d = durum();
