@@ -459,6 +459,18 @@ fn mod_simge(id: &str) -> &'static str {
         "modmee" => "M12 3 A3.5 3.5 0 1 0 12.01 3 M5 21 C5 15 8 13 12 13 C16 13 19 15 19 21",
         // Spotify Radio: nota
         "spotify_radio" => "M9 18 L9 5 L20 3 L20 16 M9 18 A3 3 0 1 1 8.99 18 M20 16 A3 3 0 1 1 19.99 16",
+        // ViceMon: nabız çizgisi
+        "vicemon" => "M3 12 L7 12 L10 5 L14 19 L17 12 L21 12",
+        // ViceCam: kamera
+        "vicecam" => "M3 7 L16 7 L16 17 L3 17 Z M16 10 L21 7 L21 17 L16 14",
+        // Flying Cars: kanatlı araba
+        "flyingcars" => "M5 15 L7 10 L17 10 L19 15 Z M5 15 L19 15 L19 18 L5 18 Z M2 9 L7 11 M22 9 L17 11",
+        // QuicksilverVI: şimşek
+        "quicksilver" => "M13 2 L4 14 L11 14 L10 22 L19 10 L12 10 Z",
+        // Başarımlar: kupa
+        "achievements" => "M7 4 L17 4 L17 10 A5 5 0 0 1 7 10 Z M7 6 L3 6 A4 4 0 0 0 7 11 M17 6 L21 6 A4 4 0 0 1 17 11 M12 15 L12 19 M8 21 L16 21",
+        // LarpFPV: drone
+        "larpfpv" => "M9 9 L15 9 L15 15 L9 15 Z M9 9 L5 5 M15 9 L19 5 M9 15 L5 19 M15 15 L19 19 M3 5 L7 5 M17 5 L21 5 M3 19 L7 19 M17 19 L21 19",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -549,6 +561,12 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "open_interiors" => 13,
                 "modmee" => 14,
                 "spotify_radio" => 15,
+                "vicemon" => 16,
+                "vicecam" => 17,
+                "flyingcars" => 18,
+                "quicksilver" => 19,
+                "achievements" => 20,
+                "larpfpv" => 21,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -625,7 +643,7 @@ fn mod_grubu(id: &str, kategori: i32) -> (i32, i32) {
         (_, 4) => (4, 0),
         (_, 3) => (3, 0),
         ("vise", _) => (1, 0),
-        ("custom_radio" | "open_interiors" | "modmee", _) => (1, 1),
+        ("custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver", _) => (1, 1),
         ("kerosene", _) => (2, 0),
         ("spotify_radio", _) => (2, 1),
         _ => (0, 0),
@@ -2243,15 +2261,38 @@ fn haber_ek_yaz(ui: &AppWindow, port: Option<Vec<haber::Ek>>, pw: Option<Vec<hab
 
 /// Rapor > Port durumu: PortWatch VI'nin canlı takibi (sayfa ilk açıldığında bir kez, arka planda; 15 dk önbellek).
 fn portwatch_yukle(ui: &AppWindow) {
-    use std::sync::atomic::AtomicBool;
-    static YUKLENDI: AtomicBool = AtomicBool::new(false);
-    if YUKLENDI.swap(true, Ordering::Relaxed) {
+    // 10.12 Yiğit: "burda otomatik güncellenmiyor". Eskiden oturum başına bir kez çekiliyordu; uygulama saatlerce
+    // açık kalınca sıralama donuyordu. Şimdi: sekme her açıldığında 10 dk'dan eskiyse yeniden çekilir, ilk açılıştan
+    // sonra da 10 dk'da bir arka planda yenilenir (site ~15 dk'da bir yazıyor; disk önbelleği 15 dk).
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    static CEKILIYOR: AtomicBool = AtomicBool::new(false);
+    static SON: AtomicU64 = AtomicU64::new(0);
+    thread_local! { static SAAT: slint::Timer = slint::Timer::default(); }
+    let simdi = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if SON.load(Ordering::Relaxed) + 600 > simdi || CEKILIYOR.swap(true, Ordering::Relaxed) {
         return;
     }
-    ui.set_pw_durum(t!("PortWatch VI'den port durumu alınıyor…", "Fetching port status from PortWatch VI…").into());
+    SAAT.with(|s| {
+        if !s.running() {
+            let z = ui.as_weak();
+            s.start(slint::TimerMode::Repeated, Duration::from_secs(600), move || {
+                if let Some(ui) = z.upgrade() {
+                    portwatch_yukle(&ui);
+                }
+            });
+        }
+    });
+    if SON.load(Ordering::Relaxed) == 0 {
+        ui.set_pw_durum(t!("PortWatch VI'den port durumu alınıyor…", "Fetching port status from PortWatch VI…").into());
+    }
     let z = ui.as_weak();
     std::thread::spawn(move || {
         let r = portwatch::getir();
+        CEKILIYOR.store(false, Ordering::Relaxed);
+        if r.is_ok() {
+            let simdi = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            SON.store(simdi, Ordering::Relaxed);
+        }
         ana(&z, move |ui| match r {
             Ok(t) => {
                 let s = portwatch::satirlar(&t);
@@ -2264,7 +2305,6 @@ fn portwatch_yukle(ui: &AppWindow) {
                 }).collect()));
             }
             Err(e) => {
-                YUKLENDI.store(false, Ordering::Relaxed);
                 ui.set_pw_durum(t!("PortWatch VI'ye ulaşılamadı: {}", "Couldn't reach PortWatch VI: {}", e).into());
             }
         });
@@ -2581,6 +2621,8 @@ fn kontrol_baslat(ui: &AppWindow) {
                 ui.set_vram_not(t!("Kartın {:.0} GB: Series {} önerilir.", "Your card has {:.0} GB: Series {} is recommended.", g, if x { "X" } else { "S" }).into());
             }
             ui.set_onbellek(sistem::gb(s.onbellek).into());
+            // 50 MB altı: derlenmiş shader yok sayılır (ilk açılış uzun; Kurulum kartında "Aktar")
+            ui.set_onbellek_bos(s.onbellek < 50 * 1024 * 1024);
             let alt = match (hal, uyari) {
                 (2, _) => t!("Oyna'ya bas, eksik olanı birlikte seçelim. Rampa oyun dosyası taşımaz, seninkini kullanır.", "Press Play and we'll pick what's missing together. Rampa carries no game files; it uses yours."),
                 (1, Some(u)) => t!("Bir şey kaldı: {} ({}). Düzeltmeden de oynayabilirsin.", "One thing left: {} ({}). You can play without fixing it.", u.ad, u.deger),
@@ -7101,6 +7143,42 @@ fn main() -> Result<(), slint::PlatformError> {
                     _ => {}
                 }
             }
+        });
+    }
+
+    // Deneme: RAMPA_TEST_KARE="çıktı.bmp;saniye" → o kadar sonra pencereyi kendi çizip BMP'ye yazar ve kapanır.
+    // araclar\gizli_ekran.ps1 bunu görünmez ayrı bir masaüstünde çalıştırır (10.12 Yiğit: "ekranıma çıkarma").
+    if let Ok(v) = std::env::var("RAMPA_TEST_KARE") {
+        let (yol, sn) = v.split_once(';').map(|(a, b)| (a.to_string(), b.parse::<f32>().unwrap_or(10.0))).unwrap_or((v.clone(), 10.0));
+        let z = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_secs_f32(sn), move || {
+            if let Some(ui) = z.upgrade() {
+                match ui.window().take_snapshot() {
+                    Ok(b) => {
+                        let (w, h) = (b.width(), b.height());
+                        let mut v = Vec::with_capacity(54 + (w * h * 4) as usize);
+                        let boy = 54 + w * h * 4;
+                        v.extend_from_slice(b"BM");
+                        v.extend_from_slice(&boy.to_le_bytes());
+                        v.extend_from_slice(&[0; 4]);
+                        v.extend_from_slice(&54u32.to_le_bytes());
+                        v.extend_from_slice(&40u32.to_le_bytes());
+                        v.extend_from_slice(&(w as i32).to_le_bytes());
+                        v.extend_from_slice(&(-(h as i32)).to_le_bytes()); // yukarıdan aşağı
+                        v.extend_from_slice(&1u16.to_le_bytes());
+                        v.extend_from_slice(&32u16.to_le_bytes());
+                        v.extend_from_slice(&[0; 24]);
+                        for p in b.as_slice() {
+                            v.extend_from_slice(&[p.b, p.g, p.r, 255]);
+                        }
+                        let _ = std::fs::write(&yol, v);
+                    }
+                    Err(e) => {
+                        let _ = std::fs::write(format!("{yol}.hata.txt"), e.to_string());
+                    }
+                }
+            }
+            std::process::exit(0);
         });
     }
 

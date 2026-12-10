@@ -387,6 +387,102 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Modun kendi kurucusu açılır: Install'a bas, sonra Set up audio ile Spotify'ı duyulmayan ayrı bir ses çıkışına ver. ViceHook gerekir (Kerosene ile gelir). WKTT istasyonunun yerine geçer; data.rpf ve ttdb_ui.ttpf'i yedekleyip yamalar (~1,3 GB boş alan). Kaldırırken aslı geri konur.",
         uyari_en: "Opens the mod's own setup: press Install, then Set up audio to route Spotify to a separate silent output. Needs ViceHook (comes with Kerosene). Takes the WKTT station slot; backs up and patches data.rpf and ttdb_ui.ttpf (~1.3 GB free space). Uninstall restores the originals.",
     },
+    ModTanim {
+        id: "vicemon",
+        ad: "ViceMon",
+        yazar: "PEVsufferer",
+        repo: "PEVsufferer/ViceMon",
+        besleme_env: "RAMPA_MOD_VICEMON_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "HUD",
+        kategori: 2,
+        renk_hex: "#00f5d4",
+        yer: Yer::BinDir,
+        aciklama_tr: "Oyunun içinde sol üstte küçük performans göstergesi: fps, kare süresi, takılmalar ve VRAM. İstersen FrameView biçiminde CSV kıyas kaydı tutar; ayarları karşılaştırmak için birebir.",
+        aciklama_en: "A small performance HUD in the top-left of the game: fps, frame time, stutters and VRAM. Can record FrameView-style CSV benchmarks to compare settings.",
+        uyari_tr: "VISE eklentisidir: önce VISE'i kur. Yalnız kare zamanlarını ve VRAM sayaçlarını okur, oyuna dokunmaz.",
+        uyari_en: "A VISE plugin: install VISE first. Reads only frame timings and VRAM counters; changes nothing in the game.",
+    },
+    ModTanim {
+        id: "vicecam",
+        ad: "ViceCam",
+        yazar: "PEVsufferer",
+        repo: "PEVsufferer/ViceCam",
+        besleme_env: "RAMPA_MOD_VICECAM_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "F3",
+        kategori: 1,
+        renk_hex: "#ff2e93",
+        yer: Yer::BinDir,
+        aciklama_tr: "Serbest kamera: haritada uç, fotoğraf çek, oyuncuyu kameranın olduğu yere ışınla. Kayıtlı noktalar arasında otomatik tur atar, aynı rotayla kıyas yapmak için birebir. Klavye ve kol aynı anda çalışır.",
+        aciklama_en: "Free camera: fly over the map, take shots, teleport the player to the camera. Auto-tours saved waypoints, handy for same-route benchmarks. Keyboard and controller work together.",
+        uyari_tr: "VISE eklentisidir: önce VISE'i kur. Menü F3; tuşlar ViceCam.ini'den değişir.",
+        uyari_en: "A VISE plugin: install VISE first. Menu on F3; rebind keys in ViceCam.ini.",
+    },
+    ModTanim {
+        id: "flyingcars",
+        ad: "Flying Cars",
+        yazar: "iMex6K",
+        repo: "iMex6K/FlyingCarsGTAVI",
+        besleme_env: "RAMPA_MOD_UCAN_BESLEME",
+        lisans: "MIT",
+        tus: "Ctrl+Shift+U",
+        kategori: 1,
+        renk_hex: "#ffb347",
+        yer: Yer::BinDir,
+        aciklama_tr: "San Andreas'ın uçan araba hilesi: arabayla havalan, hıza göre kalkış, yatış ve kayma. Telefonda CJ'yi ara ya da Ctrl+Shift+U; kolda yön tuşu kombinasyonu.",
+        aciklama_en: "The San Andreas flying cars cheat: take off in any car, with speed-based lift, banking and sliding. Call CJ on the phone or press Ctrl+Shift+U; D-pad combo on controller.",
+        uyari_tr: "VISE eklentisidir (Luau script + eklenti): önce VISE'i kur. Oyun sürümü 1.0.2.1 olmalı; başka sürümde yalnız uçuş çalışır.",
+        uyari_en: "A VISE plugin (Luau script + plugin): install VISE first. Needs game build 1.0.2.1; on others only the flying works.",
+    },
+    ModTanim {
+        id: "quicksilver",
+        ad: "QuicksilverVI",
+        yazar: "ApolloVulpez",
+        repo: "ApolloVulpez/QuicksilverVI",
+        besleme_env: "RAMPA_MOD_QUICKSILVER_BESLEME",
+        lisans: "MIT",
+        tus: "E",
+        kategori: 1,
+        renk_hex: "#7cc8ff",
+        yer: Yer::BinDir,
+        aciklama_tr: "Quicksilver gücü: zamanı 0,05x'e yavaşlatır, Jason ve Lucia gerçek hızda koşar. İsteğe bağlı iz, ağır kütle, dokununca savurma ve duvarı yarıp geçme.",
+        aciklama_en: "Quicksilver powers: slows time to 0.05x while Jason and Lucia keep real-time speed. Optional trail, heavy mass, touch ragdoll and smash-through.",
+        uyari_tr: "VISE eklentisidir: önce VISE'i kur. Yavaş çekim E; tuş oyunda başka işe yarıyorsa quicksilver.ini'den değiştir. Oyun sürümü 1.0.2.1.",
+        uyari_en: "A VISE plugin: install VISE first. Slow motion on E; if the game uses that key, change it in quicksilver.ini. Game build 1.0.2.1.",
+    },
+    ModTanim {
+        id: "achievements",
+        ad: "Başarımlar",
+        yazar: "Sumo1433",
+        repo: "Sumo1433/larp-achievements",
+        besleme_env: "RAMPA_MOD_BASARIM_BESLEME",
+        lisans: "MIT",
+        tus: "F11",
+        kategori: 1,
+        renk_hex: "#7dffb0",
+        yer: Yer::ModsDir,
+        aciklama_tr: "Xbox'taki gibi başarımlar: oyun bir başarımı saydığında altta sesli bildirim çıkar. F11 listesi neyi ne zaman aldığını ve başkalarının yüzde kaçının aldığını gösterir.",
+        aciklama_en: "Xbox-style achievements: a toast with sound when the game counts one. The F11 list shows what you got and when, and how many others have it.",
+        uyari_tr: "Tek DLL, başka mod istemez. Simgeler modla gelmez (Rockstar'ın çizimi); yerlerinde modun amblemi görünür.",
+        uyari_en: "One DLL, needs no other mod. Icons don't ship with it (Rockstar art); the mod's emblem shows in their place.",
+    },
+    ModTanim {
+        id: "larpfpv",
+        ad: "LarpFPV",
+        yazar: "Printathan",
+        repo: "Printathan/LarpFPV",
+        besleme_env: "RAMPA_MOD_FPV_BESLEME",
+        lisans: "GPL-3.0",
+        tus: "F4",
+        kategori: 1,
+        renk_hex: "#ffd23f",
+        yer: Yer::ModsDir,
+        aciklama_tr: "FPV drone: gerçek Betaflight uçuş kontrolcüsüyle simüle edilmiş dört pervaneli drone'u kolla ya da EdgeTX kumandayla uçur. Analog/dijital görüntü, Betaflight OSD, pervane ve motor sesi.",
+        aciklama_en: "FPV drone: fly a simulated quad with a real Betaflight flight controller, on a gamepad or an EdgeTX radio. Analog/digital video, Betaflight OSD, prop and motor sound.",
+        uyari_tr: "Tek başına çalışır (mods klasöründen yüklenir). Ayarlar oyunda F4; F4'ü Open All Interiors da kullanır.",
+        uyari_en: "Runs on its own (loads from the mods folder). Settings in game on F4; Open All Interiors also uses F4.",
+    },
 ];
 
 pub const XESS_REPO: &str = "intel/xess";
@@ -443,7 +539,7 @@ pub fn uyumsuz_mfg_kapat(h: &ModHedef) -> Vec<&'static str> {
 
 /// VISE'in bin\plugins ya da bin\scripts klasöründen yüklediği modlar (VISE kurulu değilse kurulmaz).
 pub fn vise_eklentisi(id: &str) -> bool {
-    matches!(id, "custom_radio" | "open_interiors" | "modmee")
+    matches!(id, "custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver")
 }
 
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
@@ -831,6 +927,12 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "dlss5" => &["OptiScaler.ini", "fakenvapi.ini"],
         "x3gps" => &["x3gps.ini"],
         "custom_radio" => &["plugins/gta6-custom-radio/radio.ini"],
+        "vicecam" => &["plugins/ViceCam.ini", "ViceCam.ini"],
+        "vicemon" => &["plugins/ViceMon.ini", "ViceMon.ini"],
+        "flyingcars" => &["plugins/FlyingCars/FlyingCars.ini"],
+        "quicksilver" => &["quicksilver.ini"],
+        "achievements" => &["achievements/config.ini", "config.ini"],
+        "larpfpv" => &["LarpFPV/mods/larp_fpv.toml"],
         _ => &[],
     };
     for rel in adaylar {
@@ -1590,6 +1692,34 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
         // VISE eklentileri: zip'in (varsa ilk klasörü atılarak) plugins/ ya da scripts/ ağacı; kaynak, görsel, belge atlanır
         "custom_radio" | "modmee" => vise_agaci(&norm, "plugins/"),
         "open_interiors" => vise_agaci(&norm, "scripts/"),
+        // ViceMon / ViceCam: zip kökünde tek .asi → bin\plugins
+        "vicemon" | "vicecam" => {
+            let r = guvenli_yol(&norm)?;
+            let ad = r.rsplit('/').next()?;
+            ad.to_ascii_lowercase().ends_with(".asi").then(|| format!("plugins/{ad}"))
+        }
+        // Flying Cars: bin/plugins/* + bin/scripts/FlyingCars.luau
+        "flyingcars" => vise_agaci(&norm, "plugins/").or_else(|| vise_agaci(&norm, "scripts/")),
+        // QuicksilverVI: plugins/quicksilver.asi + kökte quicksilver.ini (bin\quicksilver.ini)
+        "quicksilver" => {
+            if norm.eq_ignore_ascii_case("quicksilver.ini") || norm.to_ascii_lowercase().ends_with("/quicksilver.ini") {
+                Some("quicksilver.ini".into())
+            } else {
+                vise_agaci(&norm, "plugins/")
+            }
+        }
+        // Başarımlar: mods/Achievements.dll + mods/achievements/*; simge indiren .bat atlanır
+        "achievements" => {
+            let rel = norm.strip_prefix("mods/")?;
+            let r = guvenli_yol(rel)?;
+            (!r.to_ascii_lowercase().ends_with(".bat")).then_some(r)
+        }
+        // LarpFPV: Larp/mods/LarpFPV.dll + Larp/mods/LarpFPV/* (lisanslar, README atlanır)
+        "larpfpv" => {
+            let lc = norm.to_ascii_lowercase();
+            let pos = lc.find("mods/")?;
+            guvenli_yol(&norm[pos + 5..])
+        }
         "delusionfix" => {
             // Yalnız bin/larp.exe ve bin/shader-replace/* (options.ini, bindings.ini, SDL3, D3D12, saves, cache korunur)
             let rel = norm.strip_prefix("bin/")?;
@@ -1656,6 +1786,13 @@ fn kullanici_ayari_mi(rel: &str) -> bool {
         || lc == "x3gps.ini"
         || lc.ends_with("gta6-custom-radio/radio.ini")
         || lc.ends_with("gta6-custom-radio/youtube.txt")
+        || lc == "plugins/vicecam.ini"
+        || lc == "plugins/vicecamwaypoints.ini"
+        || lc == "plugins/vicemon.ini"
+        || lc == "plugins/flyingcars/flyingcars.ini"
+        || lc == "quicksilver.ini"
+        || lc == "achievements/config.ini"
+        || lc == "larpfpv/mods/larp_fpv.toml"
 }
 
 /// OptiScaler.ini'de larp uyumlu güvenli ön-ayarlar (Agility SDK'ya dokunmaz, Insert menüsü açık).
@@ -3594,6 +3731,31 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert_eq!(zip_hedef(m, "plugins/modmee_core/modmee_core.dll").as_deref(), Some("plugins/modmee_core/modmee_core.dll"));
         assert_eq!(zip_hedef(m, "source/src/plugin.cpp"), None);
         assert_eq!(zip_hedef(m, "assets/banner.png"), None);
+        // 10.12 PortWatch modları: gerçek zip içerikleriyle
+        let b = |id: &str| bul(id).unwrap();
+        assert_eq!(zip_hedef(b("vicemon"), "ViceMon.asi").as_deref(), Some("plugins/ViceMon.asi"));
+        assert_eq!(zip_hedef(b("vicemon"), "LICENSE"), None);
+        assert_eq!(zip_hedef(b("vicecam"), "ViceCam.asi").as_deref(), Some("plugins/ViceCam.asi"));
+        assert_eq!(zip_hedef(b("vicecam"), "THIRD_PARTY_NOTICES.md"), None);
+        let f = b("flyingcars");
+        assert_eq!(zip_hedef(f, "bin/plugins/FlyingCars.asi").as_deref(), Some("plugins/FlyingCars.asi"));
+        assert_eq!(zip_hedef(f, "bin/plugins/FlyingCars/FlyingCars.ini").as_deref(), Some("plugins/FlyingCars/FlyingCars.ini"));
+        assert_eq!(zip_hedef(f, "bin/scripts/FlyingCars.luau").as_deref(), Some("scripts/FlyingCars.luau"));
+        assert_eq!(zip_hedef(f, "README.de.md"), None);
+        let q = b("quicksilver");
+        assert_eq!(zip_hedef(q, "plugins/quicksilver.asi").as_deref(), Some("plugins/quicksilver.asi"));
+        assert_eq!(zip_hedef(q, "quicksilver.ini").as_deref(), Some("quicksilver.ini"));
+        let a = b("achievements");
+        assert_eq!(zip_hedef(a, "mods/Achievements.dll").as_deref(), Some("Achievements.dll"));
+        assert_eq!(zip_hedef(a, "mods/achievements/list.tsv").as_deref(), Some("achievements/list.tsv"));
+        assert_eq!(zip_hedef(a, "mods/get-icons.bat"), None);
+        assert_eq!(zip_hedef(a, "README.md"), None);
+        let v = b("larpfpv");
+        assert_eq!(zip_hedef(v, "Larp/mods/LarpFPV.dll").as_deref(), Some("LarpFPV.dll"));
+        assert_eq!(zip_hedef(v, "Larp/mods/LarpFPV/mods/larp_fpv.toml").as_deref(), Some("LarpFPV/mods/larp_fpv.toml"));
+        assert_eq!(zip_hedef(v, "licenses/GPL-3.0.txt"), None);
+        assert!(kullanici_ayari_mi("LarpFPV/mods/larp_fpv.toml") && kullanici_ayari_mi("quicksilver.ini"));
+        assert!(vise_eklentisi("vicemon") && !vise_eklentisi("achievements"));
         // VISE yoksa VISE eklentisi kurulmaz, x3GPS kurulur
         let kok = std::env::temp_dir().join(format!("rampa-test-vise-sart-{}", std::process::id()));
         let h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };

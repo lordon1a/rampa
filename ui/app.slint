@@ -124,6 +124,7 @@ export component AppWindow inherits Window {
     in property <string> oyun-klasoru;
     in property <string> larp-klasoru;
     in property <string> onbellek;
+    in property <bool> onbellek-bos;
     in property <bool> oturum-var;
     in property <float> o-fps;
     in property <int> o-donma;
@@ -916,44 +917,51 @@ export component AppWindow inherits Window {
                 prf-ta := TouchArea { mouse-cursor: pointer; clicked => { profil-mesaj = ""; profil-pencere = true; } }
             }
 
-            // durum hapları kalktı (09.12 Yiğit); yerine belirgin "Port değiştir" (üst çip ve paket kartındaki düğme kalktı)
-            port-gb := Rectangle {
-                // OYNA düğmesinin tam altında, onunla aynı genişlikte kısa hap; OYNA ile kartlar arasında ortada (09.12 Yiğit: "kısalt")
-                // İngilizce'de PLAY dar: sürüm/"other port" yazısı kesilmesin diye en az yazı + düğme kadar
-                x: 0; y: 401px; height: 40px; width: min(420px, max(oyna-tus.width, psurum.preferred-width + pgb.width + 34px));
+            // Port + Kayıtlar tek şerit (10.12 Yiğit: "simetrik durmuyor"): alttaki ilk iki kartın tam üstünde
+            // (ekranda 40 → 834 px), ortadaki ayraç iki kartın arasına denk gelir; iki yarı aynı düzende.
+            // Kapsayıcı ekranda x 64, y 104'te: şerit x -24 (ekran 40), y 396 (ekran 500 → 552, kartlar 566'da)
+            serit := Rectangle {
+                x: -24px; y: 396px; width: 794px; height: 52px;
                 opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 520ms; }
-                border-radius: 20px; background: T.oyuk;
-                border-width: 1px; border-color: pga.has-hover ? #ff8ab4aa : T.cizgi;
-                animate border-color { duration: 150ms; }
-                psurum := Text { x: 16px; width: pgb.x - self.x - 8px; height: parent.height; vertical-alignment: center; overflow: elide;
-                    text: port-ozel ? @tr("başka port") : surum; color: white; font-size: 13px; font-weight: 700; }
+                border-radius: 16px; background: @linear-gradient(180deg, #160c27 0%, #0e0819 100%);
+                border-width: 1px; border-color: #ffffff1f;
+                drop-shadow-blur: 22px; drop-shadow-offset-y: 8px; drop-shadow-color: #00000090;
+                // sol yarı: port
+                Rectangle { x: 14px; y: 11px; width: 30px; height: 30px; border-radius: 9px; background: #ff6a9a22;
+                    Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M4 8 L18 8 M14 4 L18 8 L14 12 M20 16 L6 16 M10 12 L6 16 L10 20";
+                        stroke: #ff8ab4; stroke-width: 2.2px; stroke-line-cap: round; stroke-line-join: round; fill: transparent; } }
+                Text { x: 55px; y: 8px; width: pgb.x - self.x - 10px; text: port-ozel ? @tr("başka port") : surum;
+                    color: white; font-size: 13.5px; font-weight: 700; overflow: elide; }
+                Rectangle { x: 55px; y: 32px; width: 7px; height: 7px; border-radius: 3.5px;
+                    background: larp-yeni != "" ? T.amber : T.yesil; drop-shadow-blur: 7px; drop-shadow-color: self.background; }
+                Text { x: 67px; y: 27px; width: pgb.x - self.x - 10px; color: T.metin3; font-size: 11.5px; overflow: elide;
+                    text: paket-araniyor ? @tr("paketler aranıyor…") : port-ozel ? @tr("yalnız başlatma")
+                        : larp-yeni != "" ? @tr("{} çıktı", larp-yeni) : @tr("güncel · son sürüm"); }
                 pgb := Rectangle {
-                    x: parent.width - self.width - 5px; y: (parent.height - self.height) / 2; height: 30px; width: pgt.preferred-width + 26px;
-                    border-radius: 15px;
+                    x: 388px - self.width - 9px; y: 10px; height: 32px; width: 112px; border-radius: 16px;
                     background: pga.pressed ? @linear-gradient(90deg, #e0205f 0%, #e86a30 100%)
                         : pga.has-hover ? @linear-gradient(90deg, #ff4585 0%, #ff9450 100%) : @linear-gradient(90deg, #ff2d75 0%, #ff8040 100%);
-                    pgt := Text { text: paket-araniyor ? @tr("Aranıyor…") : @tr("Port değiştir"); color: white; font-size: 12.5px; font-weight: 700; }
+                    drop-shadow-blur: 12px; drop-shadow-color: #ff2d7555;
+                    Text { text: paket-araniyor ? @tr("Aranıyor…") : @tr("Port değiştir"); color: white; font-size: 12.5px; font-weight: 700; }
+                    pga := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
                 }
-                pga := TouchArea { mouse-cursor: pointer; clicked => { paket-degistir(); } }
-            }
-            // Kayıtlar hapı (10.12: paket kartının en altında gözden kaçıyordu)
-            kay-gb := Rectangle {
-                x: port-gb.width + 14px; y: 401px; height: 40px;
-                width: min(470px, kgt.preferred-width + kgo.preferred-width + 90px);
-                opacity: yuklendi ? 1 : 0; animate opacity { duration: 600ms; delay: 560ms; }
-                border-radius: 20px; background: kga.has-hover ? #ffb84d1c : T.oyuk;
-                border-width: 1px; border-color: kga.has-hover ? #ffb84dcc : #ffb84d66;
-                animate background, border-color { duration: 150ms; }
-                Path { x: 16px; y: 11px; width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24;
-                    commands: "M3 3 L16 3 L21 8 L21 21 L3 21 Z M7 3 L7 8 L15 8 L15 3 M7 21 L7 14 L17 14 L17 21";
-                    stroke: T.amber; stroke-width: 1.8px; stroke-line-join: round; fill: transparent; }
-                kgt := Text { x: 44px; width: self.preferred-width; height: parent.height; vertical-alignment: center;
-                    text: @tr("Kayıtlar"); color: white; font-size: 13px; font-weight: 700; }
-                kgo := Text { x: kgt.x + kgt.width + 10px; width: parent.width - self.x - 34px; height: parent.height; vertical-alignment: center; overflow: elide;
-                    text: kayit-ozet; color: T.metin3; font-size: 12px; }
-                Path { x: parent.width - 24px; y: 15px; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24;
-                    commands: "M9 5 L16 12 L9 19"; stroke: kga.has-hover ? white : T.amber; stroke-width: 2.8px; stroke-line-cap: round; fill: transparent; }
-                kga := TouchArea { mouse-cursor: pointer; clicked => { kayit-ac(); } }
+                // ayraç: iki kartın arasındaki 18 px boşluğun ortası
+                Rectangle { x: 396px; y: 12px; width: 1px; height: parent.height - 24px; background: #ffffff16; }
+                // sağ yarı: kayıtlar
+                Rectangle { x: 406px + 14px; y: 11px; width: 30px; height: 30px; border-radius: 9px; background: #ffc46b1f;
+                    Path { width: 15px; height: 15px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M3 3 L16 3 L21 8 L21 21 L3 21 Z M7 3 L7 8 L15 8 L15 3 M7 21 L7 14 L17 14 L17 21";
+                        stroke: T.amber; stroke-width: 2px; stroke-line-join: round; fill: transparent; } }
+                Text { x: 406px + 55px; y: 8px; width: kgb.x - self.x - 10px; text: @tr("Kayıtlar"); color: white; font-size: 13.5px; font-weight: 700; }
+                Text { x: 406px + 55px; y: 27px; width: kgb.x - self.x - 10px; text: kayit-ozet; color: T.metin3; font-size: 11.5px; overflow: elide; }
+                kgb := Rectangle {
+                    x: parent.width - self.width - 9px; y: 10px; height: 32px; width: 112px; border-radius: 16px;
+                    background: kga.has-hover ? #ffc46b2a : #ffc46b12; border-width: 1px; border-color: kga.has-hover ? #ffc46bcc : #ffc46b66;
+                    animate background, border-color { duration: 150ms; }
+                    Text { text: @tr("Kayıtları aç"); color: #ffd99a; font-size: 12.5px; font-weight: 700; }
+                    kga := TouchArea { mouse-cursor: pointer; clicked => { kayit-ac(); } }
+                }
             }
         }
 
@@ -1056,7 +1064,9 @@ export component AppWindow inherits Window {
             surum: surum; port-ozel: port-ozel; oyun-klasoru: oyun-klasoru; larp-klasoru: larp-klasoru; onbellek: onbellek; kayit-ozet: kayit-ozet;
             paket-degistir => { root.paket-degistir(); }
             klasor-ac(k) => { root.klasor-ac(k); }
+            onbellek-bos: onbellek-bos;
             onbellek-temizle => { root.onbellek-temizle(); }
+            onbellek-aktar => { root.onbellek-aktar(); }
             kayit-ac => { root.kayit-ac(); }
         }
         OturumKart {

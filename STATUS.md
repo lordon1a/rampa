@@ -1,5 +1,21 @@
 # Rampa — STATUS
 
+## 10.12 öğleden sonra (v0.6.52 adayı, YAYINLANMADI)
+- **Oyna paket kartı (mor tema, taslak E onaylı):** Port + Kayıtlar tek şerit (ekran x 40→834, ortadaki ayraç kartların arasında),
+  "larp paketi" → "Kurulum" (Oyun / Port / Önbellek; boşsa sarı "ilk açılışta derlenir" + Aktar). Sade tema DEĞİŞMEDİ (Yiğit: "sadedeki
+  tasarımı seviyorum"). Derlendi; iki temada ekran görüntüsü ALINMADI (Yiğit oyun oynuyordu, ekranına pencere açılmaz; sorup alınacak).
+- **PortWatch sıralaması:** eskiden oturumda bir kez çekiliyordu (uygulama açık kaldıkça donuyordu). Şimdi sekme açılınca 10 dk'dan
+  eskiyse + 10 dk'da bir arka planda yenilenir. Not: 10.12 13:36 UTC'de canlı community.json (12:22 UTC) Rampa ile birebir aynıydı;
+  VODKA 5. (86,3). Sitede "VODKA birinci" nerede görüldü, bilinmiyor (Yiğit'ten ekran görüntüsü).
+- **PortWatch'tan 6 mod (data/mods.json):** ViceMon, ViceCam, Flying Cars, QuicksilverVI (VISE eklentileri), Başarımlar, LarpFPV
+  (mods klasörü). Kapaklar ui/img/mod_{vicemon,vicecam,ucan,quicksilver,basarim,fpv}.png. Elenenler: hdr-larp (ReShade ister),
+  ViceNET/AI NPCs (exe + whisper), vise-skate/gamesub/kontrolcü simgeleri (kurucu exe/betik), VImenu/larp-trainer (Menyoo/Kerosene var),
+  vicki-mod (yalnız Darner), Meritline/Manual-6 (sürüm yok).
+
+## Park
+- **Rampa web sitesi (10.12 Yiğit: "three js ile aşırı iyi, aklında olsun"):** sonra; önce taslak görseller.
+
+
 ## Arayüz yenilemesi (08.12, Yiğit: "yabancı kullanıcıya hazır, çok dil, ayarlar tuşu, slop görüntüyü at, kaymaları düzelt")
 Hepsini Claude yapar (Yiğit: "codex'e verme"). Sıra: v0.6.30 (sığdırma + kesin hatalar + çok dil altyapısı) → Ayarlar
 sayfası (dişli, TR/EN hapının yerine) → yeni görünüm için 2-3 tasarım örneği, Yiğit onayı → çeviriler → yeni tasarım sayfa sayfa.
