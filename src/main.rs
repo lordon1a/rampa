@@ -1657,6 +1657,34 @@ fn kayit_degistir(ui: &AppWindow, al: impl FnOnce(&std::path::Path) -> Result<(k
 /// Aynı portun önceki klasöründe kalan Türkçe yama ve modlar şu anki klasöre gelir (yenisinde olana dokunulmaz).
 /// Port güncellemesi yeni klasöre kurulur; 10.12'ye kadar VODKA güncellemesi bunları taşımıyordu (0.5.0'da Türkçe
 /// yama yoktu). Her paket klasörü için bir kez, yalnız aynı üst klasördeki aynı tür paketlere bakılır (disk taranmaz).
+/// Açılışta mod kayıtlarını dosyalarla karşılaştırır, çelişeni düzeltir (modlar::doktor); oyun açıkken dokunmaz.
+fn acilis_doktoru(ui: &AppWindow) {
+    if larp_acik() {
+        return;
+    }
+    let h = {
+        let d = durum();
+        let dd = d.borrow();
+        modlar::hedef_bul(dd.paket.as_ref(), &dd.ayar)
+    };
+    let Some(h) = h else { return };
+    let duzeltilen = modlar::doktor(&h);
+    if duzeltilen.is_empty() {
+        return;
+    }
+    if let Some(dir) = ayar::veri_dir() {
+        let simdi = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let satir = format!("{} doktor: {}\n", gecmis::tarih(simdi), duzeltilen.join(" · "));
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("doktor.log")).and_then(|mut f| {
+            use std::io::Write;
+            f.write_all(satir.as_bytes())
+        });
+    }
+    ui.set_bildirim(t!("Rampa kendini denetledi: {}.", "Rampa checked itself: {}.", duzeltilen.join("; ")).into());
+    let d = durum();
+    modlar_yaz(ui, &d.borrow());
+}
+
 fn ayni_port_devral(ui: &AppWindow) {
     // v2: kapalı modların ayar dosyaları da (10.12 eziogg OptiScaler.ini düzeltmesi) her klasörde bir kez daha bakılır
     let Some(liste) = ayar::veri_dir().map(|d| d.join("devralinan-v2.txt")) else { return };
@@ -7386,6 +7414,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ram_yaz(&ui);
                 eklenti_kurtar(&ui);
                 ayni_port_devral(&ui);
+                acilis_doktoru(&ui);
                 // eksik VODKA runtime'ları açılışta kendiliğinden indirilmez (10.12: güncelleme sonrası açılan yeni exe'nin
                 // gizli PowerShell + indirme yapması Defender'da Trojan:Win32/Bearfoos.B!ml sezgisine düştü); Sistem'deki
                 // "Eksikleri kur" ve VODKA kurulumu kullanıcı basınca yapar

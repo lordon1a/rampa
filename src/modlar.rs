@@ -1030,6 +1030,43 @@ pub fn paylasim_onar(h: &ModHedef) -> bool {
     fs::rename(&yol, pasif_yol_mod(&yol, sahip.id)).is_ok()
 }
 
+/// Açılış doktoru (10.12 Yiğit: "Rampa kendi kendini döndürebilsin"): oyun kapalıyken her açılışta mod kayıtlarını
+/// dosyaların gerçek durumuyla karşılaştırır. Dar ve güvenli: dosya taşımaz (dxgi onarımı hariç, o da mevcut
+/// `paylasim_onar`), yalnız çelişen açık/kapalı kaydını düzeltir. Döner: yapılan düzeltmeler (oyuncuya ve loga).
+///   1. dxgi.dll yuvasında kapalı kartın dosyası yerindeyse kendi kapalı kopyasına alınır (`paylasim_onar`).
+///   2. Kaydı "açık" diyen ama yüklenebilir dosyalarının hiçbiri yerinde olmayan, hepsinin kapalı kopyası duran mod
+///      gerçekte kapalıdır: kaydı kapalı yapılır (kart doğru anahtarı gösterir, Rampa yanlış "açık" sanmaz).
+pub fn doktor(h: &ModHedef) -> Vec<String> {
+    let mut v = Vec::new();
+    if paylasim_onar(h) {
+        v.push(t!("dxgi.dll yuvası düzeltildi (kapalı modun dosyası yerinde kalmıştı)", "fixed the dxgi.dll slot (a disabled mod's file was still in place)"));
+    }
+    for t in KATALOG.iter() {
+        let yol = iz_yolu(t, h);
+        let Some(mut iz) = fs::read_to_string(&yol).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok()) else { continue };
+        if iz.pasif {
+            continue;
+        }
+        let kok = hedef_kok(t, h);
+        let dll: Vec<&String> = iz.dosyalar.iter().filter(|r| yuklenebilir_mi(r)).collect();
+        if dll.is_empty() {
+            continue;
+        }
+        let hepsi_kapali = dll.iter().all(|rel| {
+            let a = kok.join(rel.as_str());
+            let a_bu = a.is_file() && dxgi_bu_kartin_mi(t.id, rel, &a);
+            !a_bu && kapali_kopya(t, rel, &a).is_some()
+        });
+        if hepsi_kapali {
+            iz.pasif = true;
+            if fs::write(&yol, serde_json::to_string_pretty(&iz).unwrap_or_default()).is_ok() {
+                v.push(t!("{} kapalıydı ama açık görünüyordu: kaydı düzeltildi", "{} was off but showed as on: fixed its record", t.ad));
+            }
+        }
+    }
+    v
+}
+
 fn yuklenebilir_mi(rel: &str) -> bool {
     let lc = rel.to_ascii_lowercase();
     lc.ends_with(".dll") || lc.ends_with(".asi")
@@ -4472,5 +4509,28 @@ mod gercek_eziogg {
         super::ac_kapa(ez, &h, true).unwrap();
         let me = super::bul("menyoo").unwrap();
         println!("eziogg pasif={} menyoo pasif={}", super::durum(ez, &h).pasif, super::durum(me, &h).pasif);
+    }
+}
+
+#[cfg(test)]
+mod doktor_test {
+    use super::*;
+    #[test]
+    fn acik_gorunen_kapali_mod_duzelir_digerine_dokunulmaz() {
+        let (d, h) = test_bin("doktor");
+        let (me, ez) = (bul("menyoo").unwrap(), bul("eziogg_xemfg").unwrap());
+        // eziogg açık ve dosyası yerinde; Menyoo'nun kaydı "açık" ama dosyası kapalı kopyada
+        fs::write(d.join("dxgi.dll"), b"MZ OptiScaler 0.9.5 proxy dll").unwrap();
+        fs::write(d.join("winmm.dll"), b"MZ mfg").unwrap();
+        iz_yaz_test(ez, &h, &["dxgi.dll", "winmm.dll"], false);
+        fs::write(pasif_yol_mod(&d.join("dxgi.dll"), "menyoo"), b"MZ menyoo dx12 overlay").unwrap();
+        iz_yaz_test(me, &h, &["dxgi.dll"], false);
+        let v = doktor(&h);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!(durum(me, &h).pasif, "Menyoo kaydı kapalı oldu");
+        assert!(!durum(ez, &h).pasif, "eziogg açık kaldı");
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll", "dosyalara dokunulmadı");
+        assert!(doktor(&h).is_empty(), "ikinci kez bir şey yapmaz");
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -1,0 +1,41 @@
+# Rampa bekçisi (araclar/bekci.py): Rampa'nın kurduğu port ve modlara yeni sürüm gelince öncekiyle karşılaştırır,
+# Discord'a kısa rapor yazar. Yapay zekâ yok. Durum GitHub önbelleğinde tutulur (depoya commit atılmaz).
+# Discord adresi depo sırrı BEKCI_WEBHOOK'ta (yoksa rapor yalnız bu görevin çıktısına yazılır).
+name: bekci
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bekci
+  cancel-in-progress: false
+
+jobs:
+  bekci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Önceki durum
+        uses: actions/cache/restore@v4
+        with:
+          path: bekci_durum.json
+          key: bekci-${{ github.run_id }}
+          restore-keys: bekci-
+      - name: Bekçi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEKCI_WEBHOOK: ${{ secrets.BEKCI_WEBHOOK }}
+          BEKCI_DURUM: bekci_durum.json
+        run: python3 araclar/bekci.py
+      - name: Durumu sakla
+        if: always() && hashFiles('bekci_durum.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: bekci_durum.json
+          key: bekci-${{ github.run_id }}
