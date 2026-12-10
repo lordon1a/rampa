@@ -382,7 +382,7 @@ fn tema(cfg: &serde_json::Value) -> String {
     v.join(";")
 }
 
-/// VODKA başlatıcısının Play'de verdiği ortam (`prepare_command`, v0.4.6).
+/// VODKA başlatıcısının Play'de verdiği ortam (`prepare_command`, v0.5.1 ile satır satır karşılaştırıldı 10.12).
 pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, String)> {
     let yol = |q: &Path| q.display().to_string();
     let oyun = oyun_dir(dir);
@@ -398,8 +398,13 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     let dlss = runtime_dir(dir, o, "dlss", "nvngx_dlss.dll").unwrap_or_else(|| dir.join("dlss"));
     let fsr = runtime_dir(dir, o, "fsr", "amd_fidelityfx_loader_dx12.dll").unwrap_or_else(|| dir.join("fsr"));
     let sl = runtime_dir(dir, o, "streamline", "sl.interposer.dll");
+    // 0.5.0: Intel XeSS (SR + FG) runtime'ı
+    let xess = runtime_dir(dir, o, "xess", "libxess.dll")
+        .or_else(|| runtime_dir(dir, o, "xess", "libxess_fg.dll"))
+        .unwrap_or_else(|| dir.join("xess"));
     v.push(("LARP_DLSS_PATH".into(), yol(&dlss)));
     v.push(("LARP_FSR_PATH".into(), yol(&fsr)));
+    v.push(("LARP_XESS_PATH".into(), yol(&xess)));
     if let Some(s) = &sl {
         v.push(("LARP_STREAMLINE_DIR".into(), yol(s)));
     }
@@ -409,7 +414,19 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
         v.push(("LARP_MNK_BINDINGS".into(), yol(&b)));
     }
     v.push(("LARP_OVERLAY_THEME".into(), tema(cfg)));
-    if evet(cfg, "useMfgUnlocker", true) && sl.is_some() {
+    // 0.5.0: oyun içinde kare üretici XeSS ve 2x-4x seçiliyse MFG Unlocker yerine XeSS FG (başlatıcı da böyle yapar)
+    let oyun_ayari = data_dir(dir).join("7952987A").join("settings.ini");
+    let xess_fg = crate::grafik::deger(&oyun_ayari, "frame_generator").eq_ignore_ascii_case("xess")
+        .then(|| match crate::grafik::deger(&oyun_ayari, "frame_generation").to_ascii_lowercase().as_str() {
+            "2x" => Some("2"),
+            "3x" => Some("3"),
+            "4x" => Some("4"),
+            _ => None,
+        })
+        .flatten();
+    if let Some(n) = xess_fg {
+        v.push(("LARP_XESS_FG".into(), n.into()));
+    } else if evet(cfg, "useMfgUnlocker", true) && sl.is_some() {
         let elle = secenek(cfg, "mfgUnlocker").and_then(|p| p.as_str()).filter(|s| !s.is_empty()).map(PathBuf::from);
         let mfg = elle.or_else(|| {
             std::iter::once(dir.join("mfg").join("MFGUnlocker.dll"))
@@ -442,9 +459,30 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
         v.push(("LARP_OWNED".into(), sahip.join(",")));
     }
     v.push(("LARP_RT".into(), metin(cfg, "rt", "hardware")));
-    v.push(("LARP_SUBRENDER_WORKERS".into(), sayi(cfg, "subrenderWorkers").unwrap_or_else(|| "8".into())));
+    // 0.5.0: başlatıcı 5-8'e sıkıştırır (eski ayardaki 4 ya da 16 sessizce 5'e düşüyordu)
+    let isci = secenek(cfg, "subrenderWorkers").and_then(|v| v.as_u64()).unwrap_or(8).clamp(5, 8);
+    v.push(("LARP_SUBRENDER_WORKERS".into(), isci.to_string()));
     v.push(("LARP_LAZY_PIPELINES".into(), if evet(cfg, "lazyPipelines", false) { "1" } else { "0" }.into()));
     v.push(("LARP_PERF_OVERLAY".into(), if evet(cfg, "perfOverlay", false) { "1" } else { "0" }.into()));
+    v.push(("LARP_ULTRAWIDE".into(), if evet(cfg, "ultrawide", false) { "1" } else { "0" }.into()));
+    if !evet(cfg, "allowTearing", true) {
+        v.push(("LARP_NO_TEARING".into(), "1".into()));
+    }
+    // DualSense (0.4.14): açıkken verilmez, yalnız PlayStation kolu takılıyken devreye girer
+    if !evet(cfg, "dsTriggers", true) {
+        v.push(("LARP_DS_TRIGGERS".into(), "0".into()));
+    }
+    if !evet(cfg, "dsHaptics", true) {
+        v.push(("LARP_DS_HAPTICS".into(), "0".into()));
+    }
+    let guc = metin(cfg, "dsTriggerStrength", "strong");
+    if matches!(guc.as_str(), "strong" | "medium" | "weak" | "off") {
+        v.push(("LARP_DS_TRIGGER_STRENGTH".into(), guc));
+    }
+    let isik = metin(cfg, "dsLightbar", "dynamic");
+    if isik != "dynamic" && !isik.is_empty() {
+        v.push(("LARP_DS_LIGHTBAR".into(), isik));
+    }
     if let Some(b) = sayi(cfg, "mipBias") {
         v.push(("LARP_MIP_BIAS".into(), b));
     }
@@ -583,6 +621,37 @@ mod test {
         assert_eq!(bul("LARP_OVERLAY_THEME").as_deref(), Some("ember"));
         assert_eq!(bul("LARP_MNK_BINDINGS"), None, "oyun klasöründe bindings.ini yok: verilmez, yazılmaz");
         assert!(!oyun.join("bindings.ini").exists());
+        // 0.5.x: XeSS yolu her zaman, ultrawide/tearing/DualSense varsayılanları başlatıcıyla aynı
+        assert_eq!(bul("LARP_XESS_PATH"), Some(paket.join("xess").display().to_string()));
+        assert_eq!(bul("LARP_ULTRAWIDE").as_deref(), Some("0"));
+        assert_eq!(bul("LARP_NO_TEARING"), None);
+        assert_eq!(bul("LARP_DS_TRIGGERS"), None);
+        assert_eq!(bul("LARP_DS_TRIGGER_STRENGTH").as_deref(), Some("strong"));
+        assert_eq!(bul("LARP_DS_LIGHTBAR"), None);
+        assert_eq!(bul("LARP_XESS_FG"), None);
+        // oyun içinde XeSS 3x seçilince MFG Unlocker yerine XeSS FG; tearing kapalı, işçi 16 -> 8, kol ayarları
+        let ini = ev.join("data").join("7952987A");
+        fs::create_dir_all(&ini).unwrap();
+        fs::write(ini.join("settings.ini"), "[picture]\r\nframe_generator = xess\r\nframe_generation = 3x\r\n").unwrap();
+        let mut cfg2 = cfg.clone();
+        let l = cfg2["launch"].as_object_mut().unwrap();
+        for (k, d) in [("allowTearing", serde_json::json!(false)), ("subrenderWorkers", serde_json::json!(16)), ("ultrawide", serde_json::json!(true)),
+                       ("dsTriggers", serde_json::json!(false)), ("dsHaptics", serde_json::json!(false)), ("dsLightbar", serde_json::json!("off")),
+                       ("dsTriggerStrength", serde_json::json!("weak"))] {
+            l.insert(k.into(), d);
+        }
+        let v2 = baslatici_ortami(&paket, &cfg2);
+        let bul2 = |k: &str| v2.iter().find(|(a, _)| a == k).map(|(_, d)| d.clone());
+        assert_eq!(bul2("LARP_XESS_FG").as_deref(), Some("3"));
+        assert_eq!(bul2("LARP_MFG_UNLOCKER"), None, "XeSS FG varken MFG Unlocker verilmez");
+        assert_eq!(bul2("LARP_NO_TEARING").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_SUBRENDER_WORKERS").as_deref(), Some("8"));
+        assert_eq!(bul2("LARP_ULTRAWIDE").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_DS_TRIGGERS").as_deref(), Some("0"));
+        assert_eq!(bul2("LARP_DS_HAPTICS").as_deref(), Some("0"));
+        assert_eq!(bul2("LARP_DS_TRIGGER_STRENGTH").as_deref(), Some("weak"));
+        assert_eq!(bul2("LARP_DS_LIGHTBAR").as_deref(), Some("off"));
+        fs::remove_dir_all(ev.join("data")).unwrap();
         let a = argumanlar(&oyun, &ayar(&paket), true, false);
         assert_eq!(&a[2..5], ["--execute", "--console", "series-x"]);
         assert!(a.windows(2).any(|w| w == ["--stream-budget", "3000"]));

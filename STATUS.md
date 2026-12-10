@@ -980,3 +980,7 @@ Sırada:
 - Kurulumda aynı içerikli dosya için sahte .rampa-yedek açılmaz; paylaşılan yuvada başka modun dosyası onun kapalı kopyasına gider.
 - VODKA 0.5.0 kendi MFG Unlocker + XeSS FG getiriyor: XeMFG kartları açıksa uyarı.
 - Kanıtlanmamış: kullanıcıdaki takılmanın kesin sebebi (yavaş/kopan bağlantıda sessiz curl tahmini).
+
+## 10.12 21:20 — v0.6.57 (VODKA 0.5.1 kontrolü)
+- Kanıtlı: 0.5.1 zip'inde yalnız vodka.exe, vodka-launcher.exe, CHANGELOG değişti; get-runtimes.ps1 ve shader-replace aynı. Exe değişkenlerinden Rampa'nın kullandığı hiçbiri kalkmadı.
+- Kanıtlı: Rampa'nın VODKA ortamında eksikler vardı (process.rs v0.5.1 ile karşılaştırma): LARP_XESS_PATH, LARP_XESS_FG (oyun içi frame_generator=xess + 2x-4x → MFG yerine), LARP_NO_TEARING, LARP_ULTRAWIDE, LARP_DS_* (0.4.14'ten beri), subrender 5-8 sıkıştırma. Eklendi, testli.
