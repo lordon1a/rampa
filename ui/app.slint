@@ -1587,7 +1587,7 @@ export component AppWindow inherits Window {
         property <[{ ad: string, alt: string, gpu: string, renk: color, harf: string }]> portlar: [
             { ad: "larp", alt: @tr("Resmi larp. Rampa'nın tam desteği: hazır ayarlar, fps tahmini, Türkçe yama, rapor ve otomatik güncelleme."), gpu: "NVIDIA", renk: #ff6a9a, harf: "L" },
             { ad: "larp-amd", alt: @tr("larp'ın AMD Radeon sürümü: FSR 4 / 3.1 ve FSR kare üretimi."), gpu: "AMD", renk: #ffb84d, harf: "A" },
-            { ad: "Gimzzy", alt: @tr("Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Zip'i kendin indirip seçersin."), gpu: "NVIDIA", renk: #9fd4ff, harf: "G" },
+            { ad: "Gimzzy", alt: @tr("Gimzzy'nin larp paketi: F10 menüsü, hava durumu düzeltmesi, kendi ses ve bellek düzeltmeleri. Rampa resmi sunucusundan indirip kurar, yeni sürümü kendisi getirir."), gpu: "NVIDIA", renk: #9fd4ff, harf: "G" },
             { ad: "SAS-CNF", alt: @tr("AMD ve NVIDIA'da çalışan CNF portu, kendi başlatıcı ayarlarıyla."), gpu: "AMD · NVIDIA", renk: #52f2b8, harf: "S" },
             { ad: "larp-dilih", alt: @tr("DualSense desteği, DLSS ve bellek düzeltmeleri, eziogg ile 6x'e kadar kare üretimi."), gpu: "NVIDIA", renk: #b88cff, harf: "D" },
             { ad: "VODKA", alt: @tr("Hız odaklı CNF çatalı: kendi kare üretimi, ses düzeltmeleri ve HDR10 ayarları."), gpu: "NVIDIA", renk: #ffd25e, harf: "V" },
@@ -1742,7 +1742,7 @@ export component AppWindow inherits Window {
             }
             BuyukTus {
                 x: parent.width - self.width - 30px; y: parent.height - 60px; height: 44px; yazi: 14px;
-                metin: ps.sec == 6 ? @tr("EXE SEÇ") : ps.sec == 2 ? @tr("ZIP SEÇ VE KUR")
+                metin: ps.sec == 6 ? @tr("EXE SEÇ")
                     : ps.b.kurulu ? (ps.b.surum != "" ? @tr("SON SÜRÜMÜ İNDİR · {}", ps.b.surum) : @tr("SON SÜRÜMÜ İNDİR"))
                     : (ps.b.surum != "" ? @tr("İNDİR VE KUR · {}", ps.b.surum) : @tr("İNDİR VE KUR"));
                 tik => {

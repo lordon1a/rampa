@@ -471,6 +471,10 @@ fn mod_simge(id: &str) -> &'static str {
         "achievements" => "M7 4 L17 4 L17 10 A5 5 0 0 1 7 10 Z M7 6 L3 6 A4 4 0 0 0 7 11 M17 6 L21 6 A4 4 0 0 1 17 11 M12 15 L12 19 M8 21 L16 21",
         // LarpFPV: drone
         "larpfpv" => "M9 9 L15 9 L15 15 L9 15 Z M9 9 L5 5 M15 9 L19 5 M9 15 L5 19 M15 15 L19 19 M3 5 L7 5 M17 5 L21 5 M3 19 L7 19 M17 19 L21 19",
+        // vise-skate: kaykay (tahta + iki teker)
+        "vise_skate" => "M3 10 C3 8.5 4 8 5 8 L19 8 C20 8 21 8.5 21 10 C21 11.5 20 12 19 12 L5 12 C4 12 3 11.5 3 10 Z M8 12 L8 14 M16 12 L16 14 M8 16 A1.6 1.6 0 1 0 8.01 16 M16 16 A1.6 1.6 0 1 0 16.01 16",
+        // VI-Stance: alçak araba + tekerlek eğimi
+        "vi_stance" => "M2 15 L4 11 L9 10 L12 7 L17 7 L20 10 L22 11 L22 15 Z M6 15 L5 19 M8 15 L9 19 M16 15 L15 19 M18 15 L19 19",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -567,6 +571,8 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "quicksilver" => 19,
                 "achievements" => 20,
                 "larpfpv" => 21,
+                "vise_skate" => 22,
+                "vi_stance" => 23,
                 _ => 0,
             },
             ad: t.ad.into(),
@@ -643,7 +649,7 @@ fn mod_grubu(id: &str, kategori: i32) -> (i32, i32) {
         (_, 4) => (4, 0),
         (_, 3) => (3, 0),
         ("vise", _) => (1, 0),
-        ("custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver", _) => (1, 1),
+        ("custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver" | "vise_skate" | "vi_stance", _) => (1, 1),
         ("kerosene", _) => (2, 0),
         ("spotify_radio", _) => (2, 1),
         _ => (0, 0),
@@ -927,6 +933,7 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
     };
 
     let z = ui.as_weak();
+    let port_adi = hedef.port_ad.clone();
     std::thread::spawn(move || {
         let surum = match on_surum {
             Some(s) => Ok(s),
@@ -1096,7 +1103,13 @@ fn topluluk_mod_kur(ui: &AppWindow, id: String) {
             let mut sl_ekle = false;
             match sonuc {
                 Ok(()) => {
-                    let msg = if t.id == "delusionfix" {
+                    let msg = if t.id == modlar::SKATE_ID {
+                        t!(
+                            "vise-skate kurulum sihirbazı açıldı ({}): Skate 3 ISO'nu seç, İndirilecekleri al, Install'a bas. İlk sefer 15-25 dk sürer; bitince kart kurulu görünür.",
+                            "vise-skate setup wizard opened ({}): pick your Skate 3 ISO, get the downloads, press Install. The first run takes 15-25 min; the card shows installed when done.",
+                            port_adi
+                        )
+                    } else if t.id == "delusionfix" {
                         t!(
                             "{} {} kuruldu (orijinal larp.exe yedeklendi). İlk açılışta shader'lar bir kez yeniden derlenir.",
                             "{} {} installed (original larp.exe backed up). Shaders will rebuild once on first launch.",
@@ -4197,7 +4210,7 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
                 if larp_sabit_mi(&dd) {
                     hata = t!("larp {} sabit", "larp pinned to {}",
                               dd.ayar.larp_sabit.clone().unwrap_or_default());
-                } else if !dd.ayar.oto_larp_gunc && !sas {
+                } else if !dd.ayar.oto_larp_gunc {
                     hata = t!("oto güncelleme kapalı", "auto-update off");
                 }
             }
@@ -4212,7 +4225,9 @@ fn gunc_denetle(ui: &AppWindow, taze: bool) {
             // otomatik güncelleme: önce Rampa (yenisi açılınca larp'a kendisi bakar), sonra resmi larp
             if rampa_var && !ui.get_rampa_hazir() {
                 dd.oto_rampa = true;
-            } else if !rampa_var && !sas && !gimzzy && !dilih && dd.ayar.port != Port::Ozel && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
+            // 10.12 Yiğit: "her portun güncel olmasına dikkat et": Gimzzy, larp-dilih ve SAS-CNF de kendiliğinden
+            // güncellenir (larp_guncelle her portu kendi deposundan yeni klasöre kurar, ayar/kayıt/mod taşınır)
+            } else if !rampa_var && !dilih_bozuk && dd.ayar.port != Port::Ozel && !ui.get_larp_yeni().is_empty() && dd.ayar.oto_larp_gunc && !larp_sabit_mi(&dd) {
                 dd.oto_larp = true;
             } else if !rampa_var && dilih_bozuk && !ui.get_larp_yeni().is_empty() && !dd.dilih_onarim_denendi {
                 // Rampa'nın kendi hatasıyla bozulan dilih kendiliğinden onarılır (yeni klasör, ayarlar taşınır);

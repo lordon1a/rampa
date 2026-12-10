@@ -180,6 +180,38 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_en: "Bootstrapped through Rampa's shared xinput1_4.dll loader; works alongside Turkish Patch, Kerosene and keyboard prompts.",
     },
     ModTanim {
+        id: "vise_skate",
+        ad: "vise-skate (Kaykay)",
+        yazar: "xdyujx",
+        repo: "xdyujx/vise-skate",
+        besleme_env: "RAMPA_MOD_SKATE_BESLEME",
+        lisans: "MIT",
+        tus: "LB",
+        kategori: 1,
+        renk_hex: "#3ee0a0",
+        yer: Yer::BinDir,
+        aciklama_tr: "Skate 3'ün kaykay fiziği GTA VI hikâye modunda: rampalar, rayda kayma, düşüşler ve Skate 3 sesleri. Oyunda kolda LB'ye basılı tut, kaykay kartı açılır.",
+        aciklama_en: "Skate 3 skateboarding in GTA VI story mode: ramps, grinds, bails and Skate 3 sounds. Hold LB on a controller in game for the skate card.",
+        uyari_tr: "Kendi Skate 3 (Xbox 360) ISO'n ve oyun kolu gerekir; dosyaları senin oyunlarından bilgisayarında üretir. Kur, modun kurulum sihirbazını açar: ISO'yu seç, Install'a bas (ilk sefer 15-25 dk, ~5 GB). Hangi portu seçtiysen ona kurulur; önce VISE.",
+        uyari_en: "Needs your own Skate 3 (Xbox 360) ISO and a controller; it builds its files from your games on your PC. Install opens the mod's setup wizard: pick the ISO, press Install (15-25 min the first time, ~5 GB). It goes into the port you selected; VISE first.",
+    },
+    ModTanim {
+        id: "vi_stance",
+        ad: "VI-Stance",
+        yazar: "embrayage",
+        repo: "embrayage/VI-Stance",
+        besleme_env: "RAMPA_MOD_STANCE_BESLEME",
+        lisans: "MIT",
+        tus: "F6",
+        kategori: 1,
+        renk_hex: "#ff6fb5",
+        yer: Yer::BinDir,
+        aciklama_tr: "Arabanın ön ve arka yüksekliğini, iz genişliğini ve kamberini ayrı ayrı ayarla (stance). Ayar plaka ve modele göre kaydedilir, arabadan inince de kalır.",
+        aciklama_en: "Set front and rear ride height, track width and camber separately (stance). Profiles are saved per model and plate and stay after you get out.",
+        uyari_tr: "VISE eklentisi, deneme sürümü (alpha). Oyunda F6 ile açılır; panel açıkken oyun girişi kilitlenir. Rampa, vise.ini'de gereken enable_overlay ve enable_luau_watch'ı açar.",
+        uyari_en: "VISE plugin, alpha build. Opens with F6 in game; gameplay input is locked while the panel is open. Rampa turns on enable_overlay and enable_luau_watch in vise.ini.",
+    },
+    ModTanim {
         id: "x3gps",
         ad: "x3GPS",
         yazar: "Alexr03",
@@ -539,7 +571,7 @@ pub fn uyumsuz_mfg_kapat(h: &ModHedef) -> Vec<&'static str> {
 
 /// VISE'in bin\plugins ya da bin\scripts klasöründen yüklediği modlar (VISE kurulu değilse kurulmaz).
 pub fn vise_eklentisi(id: &str) -> bool {
-    matches!(id, "custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver")
+    matches!(id, "custom_radio" | "open_interiors" | "modmee" | "vicemon" | "vicecam" | "flyingcars" | "quicksilver" | "vise_skate" | "vi_stance")
 }
 
 pub fn bul(id: &str) -> Option<&'static ModTanim> {
@@ -933,6 +965,8 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
         "quicksilver" => &["quicksilver.ini"],
         "achievements" => &["achievements/config.ini", "config.ini"],
         "larpfpv" => &["LarpFPV/mods/larp_fpv.toml"],
+        "vise_skate" => &["plugins/vise-skate.ini"],
+        "vi_stance" => &["vise.ini"],
         _ => &[],
     };
     for rel in adaylar {
@@ -961,6 +995,9 @@ pub fn ayar_dosyasi(t: &ModTanim, h: &ModHedef) -> Option<PathBuf> {
 pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     if t.id == crate::spotify::ID {
         return spotify_durum(t, h);
+    }
+    if t.id == SKATE_ID {
+        return skate_durum(t, h);
     }
     if t.id == "truekeys" {
         let Some(oyun_dir) = h.oyun_dir.as_ref().filter(|d| d.join("game_scarlett_master.exe").is_file()) else {
@@ -1442,7 +1479,7 @@ pub fn oto_guncellenir_mi(t: &ModTanim, d: &ModDurum, son_tag: &str) -> bool {
         return false;
     }
     // Spotify Radio'nun güncellemesi kurucuda kullanıcının tıklamasını ister: kendiliğinden açılmaz
-    if t.id == "delusionfix" || t.id == crate::spotify::ID || d.surum == elle_surum() {
+    if t.id == "delusionfix" || t.id == crate::spotify::ID || t.id == SKATE_ID || d.surum == elle_surum() {
         return false;
     }
     crate::indir::yeni_mi(son_tag, &d.surum)
@@ -1698,6 +1735,8 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
             let ad = r.rsplit('/').next()?;
             ad.to_ascii_lowercase().ends_with(".asi").then(|| format!("plugins/{ad}"))
         }
+        // VI-Stance: plugins/vi-stance.asi + plugins/vi-stance/ (ui şablonu, belgeler)
+        "vi_stance" => vise_agaci(&norm, "plugins/"),
         // Flying Cars: bin/plugins/* + bin/scripts/FlyingCars.luau
         "flyingcars" => vise_agaci(&norm, "plugins/").or_else(|| vise_agaci(&norm, "scripts/")),
         // QuicksilverVI: plugins/quicksilver.asi + kökte quicksilver.ini (bin\quicksilver.ini)
@@ -2177,6 +2216,9 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
     if t.id == crate::spotify::ID {
         return spotify_kur(t, arsiv_yol, h, surum);
     }
+    if t.id == SKATE_ID {
+        return skate_kur(t, arsiv_yol, h, surum);
+    }
 
     if t.id == "streamline" {
         let _ = fs::remove_dir_all(h.bin_dir.join("streamline.kapali"));
@@ -2478,7 +2520,52 @@ pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<
     };
     let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
     fs::write(iz_yolu(t, h), json).map_err(|e| e.to_string())?;
+    if t.id == "vi_stance" {
+        // VI-Stance'ın paneli VISE'in resmi Luau arayüzüyle çizilir: overlay ve betik izleme açık olmalı
+        let ini = h.bin_dir.join("vise.ini");
+        let eski = fs::read_to_string(&ini).unwrap_or_default();
+        let yeni = vise_ini_ac(&eski, &["enable_overlay", "enable_luau_watch"]);
+        if yeni != eski {
+            fs::write(&ini, yeni).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(())
+}
+
+/// vise.ini'nin [vise] bölümünde verilen anahtarları `true` yapar; diğer satırlara (kullanıcının ayarlarına) dokunmaz.
+pub fn vise_ini_ac(metin: &str, anahtarlar: &[&str]) -> String {
+    let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut satirlar: Vec<String> = metin.lines().map(String::from).collect();
+    let bolum = satirlar.iter().position(|l| l.trim().eq_ignore_ascii_case("[vise]"));
+    let bolum = match bolum {
+        Some(i) => i,
+        None => {
+            satirlar.insert(0, "[vise]".into());
+            0
+        }
+    };
+    let son = satirlar.iter().enumerate().skip(bolum + 1).find(|(_, l)| l.trim_start().starts_with('[')).map_or(satirlar.len(), |(i, _)| i);
+    let mut ekle = Vec::new();
+    for a in anahtarlar {
+        let bul = (bolum + 1..son).find(|&i| {
+            let l = satirlar[i].trim_start();
+            !l.starts_with(';') && !l.starts_with('#') && l.split('=').next().is_some_and(|k| k.trim().eq_ignore_ascii_case(a))
+        });
+        match bul {
+            Some(i) => satirlar[i] = format!("{a} = true"),
+            None => ekle.push(format!("{a} = true")),
+        }
+    }
+    let mut yer = son;
+    while yer > bolum + 1 && satirlar[yer - 1].trim().is_empty() {
+        yer -= 1;
+    }
+    for (k, s) in ekle.into_iter().enumerate() {
+        satirlar.insert(yer + k, s);
+    }
+    let mut out = satirlar.join(nl);
+    out.push_str(nl);
+    out
 }
 
 fn eski_dosyalari_sil(t: &ModTanim, h: &ModHedef, ayarlari_koru: bool) -> Result<(), String> {
@@ -2550,6 +2637,134 @@ fn dlss5_kaldirma_sonucu(basarili: bool, cikti: &str, hata: &str) -> Result<(), 
 }
 
 /// Rampa'nın kurduğu modu iz dosyasından tek tek temizleyip kaldırır.
+// ---- vise-skate (10.12 Yiğit: "tüm portlara uyumlu launchera getir") ----
+// Mod hazır dosya değil, kurulum sihirbazıdır: oyuncunun kendi Skate 3 ISO'sundan verileri üretip (15-25 dk) VISE
+// eklentisi olarak `LarpBin`'e kurar. Rampa zip'i kendi veri klasörüne açar ve sihirbazı seçili portun bin klasörü ve
+// oyun klasörüyle başlatır (VISE_SKATE_* ortam değişkenleri setup.config.ps1'i ezer). Üretilen veri sürümler ve
+// portlar arasında ortak kalır: başka porta kurmak ya da güncellemek yalnız kopyalama adımını tekrarlar.
+pub const SKATE_ID: &str = "vise_skate";
+const SKATE_ASI: &str = "plugins/vise-skate.asi";
+
+fn skate_veri() -> Option<PathBuf> {
+    crate::ayar::veri_dir().map(|d| d.join("vise-skate"))
+}
+
+/// Sihirbazın ortam değişkenleri: kurulacak bin, oyun klasörü ve sürümler arası ortak üretim klasörleri.
+pub fn skate_ortam(h: &ModHedef, veri: &Path) -> Vec<(String, String)> {
+    let mut v = vec![
+        ("VISE_SKATE_LarpBin".to_string(), h.bin_dir.display().to_string()),
+        ("VISE_SKATE_GeneratedDir".to_string(), veri.join("generated").display().to_string()),
+        ("VISE_SKATE_BackupDir".to_string(), veri.join("yedek").display().to_string()),
+        ("VISE_SKATE_SkateDataDir".to_string(), veri.join("skate-data").display().to_string()),
+    ];
+    if let Some(o) = h.oyun_dir.as_ref().filter(|o| o.join("game_scarlett_master.exe").is_file()) {
+        v.push(("VISE_SKATE_GameDir".to_string(), o.display().to_string()));
+    }
+    v
+}
+
+fn skate_durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
+    let asi = h.bin_dir.join(SKATE_ASI);
+    let pasif = !asi.is_file() && pasif_yol(&asi).is_file();
+    let iz: Option<Iz> = fs::read_to_string(iz_yolu(t, h)).ok().and_then(|m| serde_json::from_str(&m).ok());
+    if asi.is_file() || pasif {
+        return ModDurum {
+            kurulu: true,
+            pasif,
+            surum: iz.map(|k| k.surum).unwrap_or_else(elle_surum),
+            cakisma: String::new(),
+            ayar_dosyasi: ayar_dosyasi(t, h),
+            paketin: false,
+        };
+    }
+    let cakisma = if !h.bin_dir.join("vise_core.dll").is_file() {
+        t!(
+            "Bu bir VISE eklentisi: önce Modlar'dan VISE'i kur (ya da kapalıysa aç).",
+            "This is a VISE plugin: install VISE from Mods first (or turn it on if it is off)."
+        )
+    } else {
+        String::new()
+    };
+    ModDurum { cakisma, ..Default::default() }
+}
+
+/// Zip'i Rampa'nın veri klasörüne açar (port bin'ine Rampa dosyası girmez), sihirbazı başlatır. Sihirbaz bitene dek
+/// kart "kurulu değil" kalır; bitince `plugins\vise-skate.asi` görünür.
+fn skate_kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    let veri = skate_veri().ok_or_else(|| t!("Rampa'nın veri klasörü bulunamadı.", "Rampa's data folder was not found."))?;
+    let ad: String = surum.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    let dir = veri.join(format!("surum-{ad}"));
+    let gecici = veri.join(format!("surum-{ad}.acilis"));
+    let _ = fs::remove_dir_all(&gecici);
+    fs::create_dir_all(&gecici).map_err(|e| e.to_string())?;
+    let f = fs::File::open(arsiv_yol).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| t!("Zip açılamadı: {e}", "Could not open the zip: {e}"))?;
+    for i in 0..z.len() {
+        let mut g = z.by_index(i).map_err(|e| e.to_string())?;
+        if g.is_dir() {
+            continue;
+        }
+        let Some(rel) = guvenli_yol(g.name()) else { continue };
+        let hedef = gecici.join(&rel);
+        if let Some(p) = hedef.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut o = fs::File::create(&hedef).map_err(|e| e.to_string())?;
+        std::io::copy(&mut g, &mut o).map_err(|e| e.to_string())?;
+    }
+    let gui = gecici.join("files").join("setup-gui.ps1");
+    if !gui.is_file() {
+        let _ = fs::remove_dir_all(&gecici);
+        return Err(t!("vise-skate zip'inde files\\setup-gui.ps1 yok; sürüm düzeni değişmiş olabilir.",
+                      "No files\\setup-gui.ps1 in the vise-skate zip; the release layout may have changed."));
+    }
+    let _ = fs::remove_dir_all(&dir);
+    fs::rename(&gecici, &dir).map_err(|e| e.to_string())?;
+    // eski sürüm klasörleri (üretilen veri ayrı klasörde, korunur)
+    if let Ok(o) = fs::read_dir(&veri) {
+        for e in o.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("surum-") && e.path() != dir {
+                let _ = fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let _ = fs::create_dir_all(veri.join("generated"));
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
+        .arg(dir.join("files").join("setup-gui.ps1"))
+        .args(["-Mode", "Player"])
+        .current_dir(dir.join("files"))
+        .stdin(std::process::Stdio::null());
+    for (k, v) in skate_ortam(h, &veri) {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
+    cmd.spawn().map_err(|e| t!("Kurulum sihirbazı açılamadı: {e}", "Could not open the setup wizard: {e}"))?;
+    let iz = Iz { surum: surum.to_string(), dosyalar: vec![SKATE_ASI.to_string()], pasif: false };
+    let _ = fs::write(iz_yolu(t, h), serde_json::to_string_pretty(&iz).unwrap_or_default());
+    Ok(())
+}
+
+/// install.ps1'in koyduğu her şey: eklenti, ini, plugins\skate, mods\stream\vise_skate. Üretilen veri Rampa'da kalır.
+fn skate_kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
+    let b = &h.bin_dir;
+    let asi = b.join(SKATE_ASI);
+    for p in [asi.clone(), pasif_yol(&asi), b.join("plugins/vise-skate.ini")] {
+        if p.is_file() {
+            fs::remove_file(&p).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (game may be running): {e}"))?;
+        }
+    }
+    for d in [b.join("plugins/skate"), b.join("mods/stream/vise_skate")] {
+        if d.is_dir() {
+            fs::remove_dir_all(&d).map_err(|e| t!("Silinemedi (oyun açık olabilir): {e}", "Could not delete (game may be running): {e}"))?;
+        }
+    }
+    let _ = fs::remove_file(iz_yolu(t, h));
+    Ok(())
+}
+
 fn spotify_durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
     let Some(kok) = crate::spotify::larp_koku(&h.bin_dir) else {
         return ModDurum {
@@ -2650,6 +2865,9 @@ fn spotify_kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
 pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
     if t.id == crate::spotify::ID {
         return spotify_kaldir(t, h);
+    }
+    if t.id == SKATE_ID {
+        return skate_kaldir(t, h);
     }
     if t.id == "streamline" {
         let sl = h.bin_dir.join("streamline");
@@ -2771,6 +2989,11 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
     // Kaldırılınca boş kalan mods klasörüne dokunmayız; yalnız modun log dosyaları temizlenir
     if t.id == "protagonist_swap" {
         let _ = fs::remove_file(h.mods_dir.join("protagonist-swap.log"));
+    }
+    if t.id == "vi_stance" {
+        // eklentinin açılışta ürettiği arayüz betiği kalırsa VISE onu arka uçsuz yükler; profiller (plugins\vi-stance\profiles) kalır
+        let _ = fs::remove_file(h.bin_dir.join("scripts/vi_stance.luau"));
+        let _ = fs::remove_file(h.bin_dir.join("scripts/.data/vi_stance.json"));
     }
     Ok(())
 }
@@ -3756,6 +3979,21 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert_eq!(zip_hedef(v, "licenses/GPL-3.0.txt"), None);
         assert!(kullanici_ayari_mi("LarpFPV/mods/larp_fpv.toml") && kullanici_ayari_mi("quicksilver.ini"));
         assert!(vise_eklentisi("vicemon") && !vise_eklentisi("achievements"));
+        assert!(vise_eklentisi("vise_skate") && vise_eklentisi("vi_stance"));
+        // VI-Stance: vise.ini anahtarları açılır, kullanıcının diğer ayarları ve başka bölüm korunur
+        let ini = "[vise]\r\ntick_hz = 60\r\nenable_luau_watch = false\r\n\r\n[other]\r\nx = 1\r\n";
+        let y = vise_ini_ac(ini, &["enable_overlay", "enable_luau_watch"]);
+        assert_eq!(y, "[vise]\r\ntick_hz = 60\r\nenable_luau_watch = true\r\nenable_overlay = true\r\n\r\n[other]\r\nx = 1\r\n");
+        assert_eq!(vise_ini_ac("", &["enable_overlay"]), "[vise]\nenable_overlay = true\n");
+        let st = bul("vi_stance").unwrap();
+        assert_eq!(zip_hedef(st, "plugins/vi-stance.asi").as_deref(), Some("plugins/vi-stance.asi"));
+        assert_eq!(zip_hedef(st, "plugins/vi-stance/ui/vi_stance.luau").as_deref(), Some("plugins/vi-stance/ui/vi_stance.luau"));
+        // vise-skate: sihirbaza seçili portun bin'i ve ortak üretim klasörü verilir
+        let h = ModHedef { bin_dir: PathBuf::from(r"D:\\P\\bin"), mods_dir: PathBuf::from(r"D:\\P\\mods"), oyun_dir: None, port_ad: "VODKA".into(), rampa_yukleyici: true };
+        let o = skate_ortam(&h, Path::new(r"C:\\R\\vise-skate"));
+        assert!(o.iter().any(|(k, v)| k == "VISE_SKATE_LarpBin" && v == r"D:\\P\\bin"));
+        assert!(o.iter().any(|(k, v)| k == "VISE_SKATE_GeneratedDir" && v.ends_with("generated")));
+        assert!(!o.iter().any(|(k, _)| k == "VISE_SKATE_GameDir"));
         // VISE yoksa VISE eklentisi kurulmaz, x3GPS kurulur
         let kok = std::env::temp_dir().join(format!("rampa-test-vise-sart-{}", std::process::id()));
         let h = ModHedef { bin_dir: kok.join("bin"), mods_dir: kok.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };

@@ -1,5 +1,17 @@
 # Rampa — STATUS
 
+## 10.12 19:20 — v0.6.55 hazırlığı
+- vise-skate (xdyujx): Rampa zip'i %LOCALAPPDATA%\Rampa veri\vise-skate\surum-* klasörüne açar, modun setup-gui.ps1 sihirbazını
+  VISE_SKATE_LarpBin=<seçili portun bin>, GameDir, GeneratedDir/SkateDataDir (sürümler/portlar arası ortak) ile başlatır.
+  Kurulu = bin\plugins\vise-skate.asi. Kaldır: asi, ini, plugins\skate, mods\stream\vise_skate. Oto güncellenmez (sihirbaz açar).
+  Skate 3 ISO + kol gerekir; ilk kurulum 15-25 dk. Kanıtlanmadı: sihirbazın oyunda çalışması (Yiğit dener).
+- VI-Stance (embrayage): VISE eklentisi, yalnız ön sürüm yayınlıyor -> indir::son_surum 404'te listeden en yeniyi alır.
+  Kurunca vise.ini [vise] enable_overlay/enable_luau_watch = true (diğer satırlar korunur). F6.
+- After-Hours-Save-Lab EKLENMEDİ: NotHGM/save-garage'ın (429 yıldız, GPL, imzalı SHA256SUMS) yeniden adlandırılmış kopyası,
+  11 günlük tek repolu hesap, exe kaynağa eşlenemiyor; anahtar/relay sunucularına bağlanıyor. Öneri: orijinal Save Garage.
+- Gimzzy: paket seçicide "ZIP SEÇ VE KUR" yazısı kaldırıldı (zaten Gitea'dan otomatik iniyordu, v0.6.53).
+- Oto güncelleme artık her portta (Gimzzy, dilih, SAS da); ayar adı "Portu kendiliğinden güncelle".
+
 ## 10.12 öğleden sonra (v0.6.52 adayı, YAYINLANMADI)
 - **Oyna paket kartı (mor tema, taslak E onaylı):** Port + Kayıtlar tek şerit (ekran x 40→834, ortadaki ayraç kartların arasında),
   "larp paketi" → "Kurulum" (Oyun / Port / Önbellek; boşsa sarı "ilk açılışta derlenir" + Aktar). Sade tema DEĞİŞMEDİ (Yiğit: "sadedeki

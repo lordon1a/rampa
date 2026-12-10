@@ -234,6 +234,23 @@ pub fn son_surum(repo: &str, besleme_env: &str) -> Result<Surum, String> {
         // 404: depo ya da sürümü kaldırılmış (10.12 Discord: World Smith'in yazarı hesabını sildi, kart eski önbellekten
         // "Son sürüm v2026.12.09" gösterip olmayan zip'i indirmeye çalışıyordu). Eski önbellek kullanılmaz, silinir.
         Err(ureq::Error::Status(404, _)) => {
+            // /releases/latest yalnız ön sürümü olan depoda da 404 verir (10.12 VI-Stance: hepsi "-alpha"): listeden
+            // taslak olmayan en yenisi alınır; depo gerçekten yoksa liste de 404 döner
+            if onbellek.is_some() {
+                let liste = ajan()
+                    .get(&format!("https://api.github.com/repos/{repo}/releases?per_page=5"))
+                    .set("Accept", "application/vnd.github+json")
+                    .call()
+                    .ok()
+                    .and_then(|y| y.into_json::<Vec<Surum>>().ok())
+                    .and_then(|v| v.into_iter().find(|s| !s.draft && !s.assets.is_empty()));
+                if let Some(s) = liste {
+                    if let Some(p) = &onbellek {
+                        api_onbellek_yaz(p, &s);
+                    }
+                    return Ok(s);
+                }
+            }
             if let Some(p) = &onbellek {
                 let _ = fs::remove_file(p);
             }
