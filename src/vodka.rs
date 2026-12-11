@@ -632,8 +632,26 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     if let Some(g) = sayi(cfg, "dstorageCacheGb") {
         v.push(("LARP_DSTORAGE_CACHE_GB".into(), g));
     }
+    // 0.5.5 (process.rs prepare_command): Settings → Graphics "Hide Compiling Pipelines Banner", Advanced "Texture
+    // Retention Cache Budget (MiB)", Game & Paths "Game Language" ("auto" verilmez: oyun Windows'un dilini okur, önceki
+    // sürümlerdeki gibi; başlatıcı listede olmayan dili açılışta "auto"ya çevirir)
+    if evet(cfg, "hidePipelineBanner", false) {
+        v.push(("LARP_HIDE_PIPELINE_BANNER".into(), "1".into()));
+    }
+    if let Some(m) = sayi(cfg, "keptMipsMb") {
+        v.push(("LARP_KEPT_MIPS_MB".into(), m));
+    }
+    let dil = metin(cfg, "gameLanguage", "auto");
+    if OYUN_DILLERI.contains(&dil.as_str()) && dil != "auto" {
+        v.push(("LARP_GAME_LANGUAGE".into(), dil));
+    }
     v
 }
+
+/// VODKA 0.5.5 başlatıcısının `SUPPORTED_GAME_LANGUAGES`'i (config.rs).
+const OYUN_DILLERI: &[&str] = &[
+    "auto", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "es-MX", "pt-BR", "pt-PT", "ru-RU", "pl-PL", "ko-KR", "zh-CN", "zh-TW",
+];
 
 /// Başlatıcının `run` argümanları; konsol ve intro Rampa'daki seçimden.
 pub fn argumanlar(oyun: &Path, cfg: &serde_json::Value, series_x: bool, intro: bool) -> Vec<String> {
@@ -781,7 +799,8 @@ mod test {
         for (k, d) in [("allowTearing", serde_json::json!(false)), ("subrenderWorkers", serde_json::json!(16)), ("ultrawide", serde_json::json!(true)),
                        ("dsTriggers", serde_json::json!(false)), ("dsHaptics", serde_json::json!(false)), ("dsLightbar", serde_json::json!("off")),
                        ("dsTriggerStrength", serde_json::json!("weak")), ("vsync", serde_json::json!(true)), ("weatherFix", serde_json::json!(true)), ("asyncCompute", serde_json::json!(false)),
-                       ("rt", serde_json::json!("off"))] {
+                       ("rt", serde_json::json!("off")), ("hidePipelineBanner", serde_json::json!(true)), ("keptMipsMb", serde_json::json!(1024)),
+                       ("gameLanguage", serde_json::json!("de-DE"))] {
             l.insert(k.into(), d);
         }
         let v2 = baslatici_ortami(&paket, &cfg2);
@@ -795,6 +814,12 @@ mod test {
         assert_eq!(bul("LARP_VSYNC"), None);
         assert_eq!(bul("LARP_WEATHER_FIX"), None);
         assert_eq!(bul("LARP_ASYNC_COMPUTE"), None, "varsayılan açık: verilmez");
+        assert_eq!(bul2("LARP_HIDE_PIPELINE_BANNER").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_KEPT_MIPS_MB").as_deref(), Some("1024"));
+        assert_eq!(bul2("LARP_GAME_LANGUAGE").as_deref(), Some("de-DE"));
+        for k in ["LARP_HIDE_PIPELINE_BANNER", "LARP_KEPT_MIPS_MB", "LARP_GAME_LANGUAGE"] {
+            assert_eq!(bul(k), None, "0.5.5 varsayılanında {k} verilmez");
+        }
         assert_eq!(bul2("LARP_MFG_UNLOCKER"), None, "XeSS FG varken MFG Unlocker verilmez");
         assert_eq!(bul2("LARP_NO_TEARING").as_deref(), Some("1"));
         assert_eq!(bul2("LARP_SUBRENDER_WORKERS").as_deref(), Some("8"));

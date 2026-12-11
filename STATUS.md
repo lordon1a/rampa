@@ -1068,3 +1068,9 @@ Sırada:
 - Yiğit kararı (11.12): "Oyunun değerine bırak". VODKA'da Rampa artık frame_rate yazmaz; Grafik → Kare sınırı VODKA'da "Oyunun kendi · 30 fps / 30 / 40 / 60"; options.ini'ye yazılmaz. Öteki portlar paketin kendi başlatıcısı gibi (değişmedi). Klasik göstergesi: resmi larp'ta Rampa'nın yazdığı frame_rate sayılmaz (Taban::kare_paketten), VODKA'da sayılır. VODKA Klasik'i Rampa'nın options.ini akış bütçesini de sıfırlar. Mevcut dosyalarındaki 60'a dokunulmadı.
 - Kanıt: 205 test; gizli ekran (geçici VODKA data, RAMPA_VODKA_EV): "Oyunun kendi · 30 fps", Klasik SEÇİLİ.
 - 0.6.71 kanıt: 0.6.70→0.6.71 canlı güncelleme hash e79de2fe. Sirius repo açma 2. kez denetimde durdu (Create Public Surface); Yiğit'in izin modu/kuralı bekleniyor.
+
+## 11.12 11:45 — v0.6.72 (VODKA 0.5.5)
+- Bekçi 0.5.4→0.5.5: başlatıcıya LARP_HIDE_PIPELINE_BANNER (hidePipelineBanner), LARP_GAME_LANGUAGE (gameLanguage, "auto" verilmez; oyun Windows dilini okur, kernel.rs), LARP_KEPT_MIPS_MB (keptMipsMb) geldi. Rampa aynısını verir (vodka.rs + test). autoMinimize başlatıcının penceresi, Rampa'nın kendi küçülmesi var.
+- Oyun tarafı: warm-manifest (varsayılan açık), mouselook'ta LARP_MOUSE_RAW_THREAD duruyor (0.6.70 TrueKeys düzeltmesi geçerli), mods.rs 16:10 çözünürlükte ultrawide yamaları kendiliğinden. Hazırlık çıktısı (PROGRESS/prepared) değişmedi.
+- Not: ilk açılış ~5-7 dk tek seferlik (%92 önbellek korunur); Rampa'nın sürüm başı hazırlığı bunu oyundan önce yapar.
+- 205 test.
