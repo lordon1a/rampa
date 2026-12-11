@@ -1098,3 +1098,4 @@ Sırada:
 - Çözüm: indirme `indirilen\rampa\<pid>\`; kurulunca klasör silinir; açılışta 6 saatten eski artıklar temizlenir; dosya kaybolduysa mevcut exe'ye hiç dokunulmaz, açık mesaj ("kapatıp aç, yeniden iner").
 - Kural: canlı güncelleme testinde test sürecine ayrı LOCALAPPDATA verilir (eski sürümler ortak klasörü kullanmaya devam ediyor).
 - Kanıt: test `her_surec_kendi_klasorune_indirir_kayip_dosya_acik_mesaj`, 207/207.
+- 0.6.75 kanıt: 0.6.74→0.6.75 canlı güncelleme hash d16e7869 (test ayrı LOCALAPPDATA ile, Yiğit'in indirme klasörüne dokunmadı). Not: Menyoo mods modunda eziogg'un MFG paneli görünmüyor (Yiğit doğruladı); version.dll denemesi VODKA klasöründe, görev: ../DEEPSEEK_GOREV_menyoo_version.md
