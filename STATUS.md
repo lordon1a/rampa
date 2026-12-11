@@ -1080,3 +1080,4 @@ Sırada:
 - Yiğit isteği: VODKA'daki gibi ana ekranda çözünürlük, iki temada, her port. Grafik → Çözünürlük (ek_cozunurluk, LARP_RESOLUTION) ile aynı ayar; main.rs cozunurluk_yaz (grafik_yaz başında) + on_coz_sec. "Otomatik (3840×2160 · Series X)/(1920×1080 · Series S)" VODKA 0.5.5 etiketi gibi.
 - Gün batımı: Profil kutusu iki satır (Profil + Çözünürlük, 248 px, koyu zemin); sade: Oyuncu çipinin solunda "Çözünürlük: …" çipi. Liste: oyna.slint CozunurlukListe (PopupWindow). Başka portta gizli/—.
 - Ekran testi: RAMPA_TEST_COZ=1 listeyi açık başlatır. Gizli ekranla iki tema, açık/kapalı görüldü.
+- 0.6.73 kanıt: 0.6.72→0.6.73 canlı güncelleme hash d9c8db18.
