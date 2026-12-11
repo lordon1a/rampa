@@ -467,6 +467,37 @@ component Segment inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { tik(); } }
 }
 
+// Çözünürlük listesi (ana ekranın iki temasında açılır pencere): ilki "Otomatik (… · Series X)" tam satır, gerisi iki sütun
+export component CozunurlukListe inherits Rectangle {
+    in property <[string]> secenekler;
+    in property <int> secili;
+    callback sec(int);
+    property <length> sutun: (self.width - 20px) / 2;
+    property <int> satir: Math.ceil((secenekler.length - 1) / 2);
+    width: 336px;
+    height: 44px + 32px + satir * 32px + 10px;
+    border-radius: T.sade ? 8px : 16px; background: T.modal; border-width: 1px; border-color: T.modal-cizgi;
+    drop-shadow-blur: 24px; drop-shadow-offset-y: 10px; drop-shadow-color: #000000a0;
+    Text { x: 16px; y: 14px; text: @tr("Çözünürlük"); color: T.vurgu-yazi; font-size: 11.5px; font-weight: 700; letter-spacing: 0.6px; }
+    Text { x: 104px; y: 14px; width: parent.width - self.x - 14px; text: @tr("oyunun çıkış boyutu · her port"); color: T.silik; font-size: 11px;
+        horizontal-alignment: right; overflow: elide; }
+    for s[i] in secenekler: Rectangle {
+        x: i == 0 ? 10px : 10px + Math.mod(i - 1, 2) * root.sutun;
+        y: i == 0 ? 40px : 40px + 32px + Math.floor((i - 1) / 2) * 32px;
+        width: i == 0 ? root.width - 20px : root.sutun - 4px; height: 30px;
+        border-radius: T.sade ? 5px : 9px;
+        background: i == root.secili ? (T.sade ? #3a3a3a : #ff3d7826) : sta.has-hover ? (T.sade ? #2f2f2f : #ffffff10) : transparent;
+        border-width: i == root.secili ? 1px : 0px; border-color: T.sade ? #505050 : #ff8ab455;
+        animate background { duration: 120ms; }
+        Text { x: 10px; width: parent.width - 30px; height: parent.height; vertical-alignment: center; overflow: elide; text: s;
+            font-size: 12.5px; font-weight: i == root.secili ? 600 : 400;
+            color: i == root.secili ? (T.sade ? white : T.pembe-acik) : sta.has-hover ? T.metin : T.metin2; }
+        if i == root.secili: Text { x: parent.width - 20px; height: parent.height; vertical-alignment: center; text: "✓";
+            color: T.sade ? #ffb3c4 : T.pembe-acik; font-size: 12px; }
+        sta := TouchArea { mouse-cursor: pointer; clicked => { root.sec(i); } }
+    }
+}
+
 export component OyunAyarKart inherits Rectangle {
     in property <bool> port-ozel;
     in property <bool> series-x;
@@ -483,6 +514,12 @@ export component OyunAyarKart inherits Rectangle {
     in property <string> onayar-mesaj;
     // oyuncu profili (Varsayılan ya da adı)
     in property <string> profil-ad;
+    // çözünürlük (Grafik → Çözünürlük'ün aynısı)
+    in property <[string]> coz-secenekler;
+    in property <int> coz-secili;
+    in property <string> coz-deger;
+    in property <bool> coz-test;
+    callback coz-sec(int);
     callback profil-ac();
     callback konsol-sec(bool);
     callback onayar-sec(int);
@@ -502,8 +539,26 @@ export component OyunAyarKart inherits Rectangle {
                 tik => { konsol-sec(i == 1); }
             }
         }
-        Text { x: root.etiket-w + 356px; width: max(0px, oyc.x - self.x - 12px); height: parent.height; vertical-alignment: center; overflow: elide;
+        Text { x: root.etiket-w + 356px; width: max(0px, (port-ozel ? oyc.x : coz.x) - self.x - 12px); height: parent.height; vertical-alignment: center; overflow: elide;
             text: vram-not != "" ? vram-not : @tr("8–10 GB kartta Series S, 12 GB ve üstünde Series X."); color: T.sonuk; font-size: 12px; }
+        // çözünürlük: oyuncu çipinin solunda, aynı biçim (tıkla → liste)
+        coz := Rectangle {
+            x: oyc.x - self.width - 8px; y: 8px; height: 30px; width: min(220px, cozt.preferred-width + 42px); border-radius: 6px;
+            visible: !port-ozel;
+            property <bool> test-ac: root.coz-test;
+            changed test-ac => { if test-ac { cozp.show(); } }
+            background: coza.has-hover ? #3a3a3a : #2d2d2d; border-width: 1px; border-color: coza.has-hover ? #5a5a5a : #474747;
+            animate background { duration: 140ms; }
+            cozt := Text { x: 12px; width: parent.width - 42px; height: parent.height; vertical-alignment: center; overflow: elide;
+                text: @tr("Çözünürlük: {}", coz-deger); color: #f0f0f0; font-size: 12.5px; }
+            Path { x: parent.width - 24px; y: 10px; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24; commands: "M5 9 L12 16 L19 9";
+                stroke: #c8c8c8; stroke-width: 2.6px; fill: transparent; stroke-line-cap: round; }
+            coza := TouchArea { mouse-cursor: pointer; clicked => { cozp.show(); } }
+            cozp := PopupWindow {
+                x: parent.width - 336px; y: parent.height + 6px; width: 336px; height: cozl.height;
+                cozl := CozunurlukListe { secenekler: coz-secenekler; secili: coz-secili; sec(i) => { coz-sec(i); } }
+            }
+        }
         // oyuncu profili: sağa yaslı çip ("Kim oynuyor?" penceresini açar)
         oyc := Rectangle {
             x: parent.width - self.width; y: 8px; height: 30px; width: min(230px, oyct.preferred-width + 42px); border-radius: 6px;

@@ -1074,3 +1074,9 @@ Sırada:
 - Oyun tarafı: warm-manifest (varsayılan açık), mouselook'ta LARP_MOUSE_RAW_THREAD duruyor (0.6.70 TrueKeys düzeltmesi geçerli), mods.rs 16:10 çözünürlükte ultrawide yamaları kendiliğinden. Hazırlık çıktısı (PROGRESS/prepared) değişmedi.
 - Not: ilk açılış ~5-7 dk tek seferlik (%92 önbellek korunur); Rampa'nın sürüm başı hazırlığı bunu oyundan önce yapar.
 - 205 test.
+- 0.6.72 kanıt: 0.6.71→0.6.72 canlı güncelleme hash 75942486. VODKA 0.5.5 hazırlığı Yiğit'te: 11:39:11 PROGRESS 0, ~1 dk sıfırda, 11:41:45 1664 (VODKA'nın kendi davranışı; başlatıcı process.rs aynı komut/ortam, yalnız PROGRESS/programs/containers satırlarını okur).
+
+## 11.12 12:25 — v0.6.73 (ana ekranda çözünürlük seçici)
+- Yiğit isteği: VODKA'daki gibi ana ekranda çözünürlük, iki temada, her port. Grafik → Çözünürlük (ek_cozunurluk, LARP_RESOLUTION) ile aynı ayar; main.rs cozunurluk_yaz (grafik_yaz başında) + on_coz_sec. "Otomatik (3840×2160 · Series X)/(1920×1080 · Series S)" VODKA 0.5.5 etiketi gibi.
+- Gün batımı: Profil kutusu iki satır (Profil + Çözünürlük, 248 px, koyu zemin); sade: Oyuncu çipinin solunda "Çözünürlük: …" çipi. Liste: oyna.slint CozunurlukListe (PopupWindow). Başka portta gizli/—.
+- Ekran testi: RAMPA_TEST_COZ=1 listeyi açık başlatır. Gizli ekranla iki tema, açık/kapalı görüldü.

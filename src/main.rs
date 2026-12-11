@@ -2043,7 +2043,28 @@ fn hazir_kayit_al(ui: &AppWindow, i: usize) {
 }
 
 /// Hazır ayar kartları, tahmin, gerekçe, ana ve tüm ayarlar.
+/// Ana ekrandaki çözünürlük seçicisi (iki temada): Grafik → Çözünürlük'ün (`ek_cozunurluk`, LARP_RESOLUTION) aynısı,
+/// her portta. "Otomatik" konsol profiline göre oyunun kendi çıkış boyutunu söyler (VODKA 0.5.5 başlatıcısındaki gibi).
+fn cozunurluk_yaz(ui: &AppWindow, d: &Durum) {
+    let Some(e) = secenek::bul("ek_cozunurluk") else { return };
+    let simdi = d.ayar.ek.get(e.id).map(String::as_str).unwrap_or("default");
+    let oto = if d.ayar.series_x {
+        t!("Otomatik (3840×2160 · Series X)", "Automatic (3840×2160 · Series X)")
+    } else {
+        t!("Otomatik (1920×1080 · Series S)", "Automatic (1920×1080 · Series S)")
+    };
+    let adlar: Vec<String> = e.degerler.iter().enumerate()
+        .map(|(i, v)| if i == 0 { oto.clone() } else if dil::en() { v.2.to_string() } else { v.1.to_string() })
+        .collect();
+    let i = e.degerler.iter().position(|v| v.0 == simdi).unwrap_or(0);
+    let kisa = if i == 0 { t!("Otomatik", "Automatic") } else { adlar[i].split(" (").next().unwrap_or(&adlar[i]).to_string() };
+    ui.set_coz_secenekler(model(adlar.into_iter().map(SharedString::from).collect()));
+    ui.set_coz_secili(i as i32);
+    ui.set_coz_deger(kisa.into());
+}
+
 fn grafik_yaz(ui: &AppWindow, d: &Durum) {
+    cozunurluk_yaz(ui, d);
     let h = donanim(d);
     let sinir = kare_siniri(d);
     let simdi = onayar_simdi(d);
@@ -6243,6 +6264,22 @@ fn main() -> Result<(), slint::PlatformError> {
         dd.ayar.yaz();
         grafik_yaz(&ui, &dd);
     });
+    // ana ekrandaki çözünürlük seçicisi: Grafik'teki ayarın aynısı (ortam değişkeni, oyun açıkken de yazılabilir)
+    bagla!(on_coz_sec, |ui, i| {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        let Some(e) = secenek::bul("ek_cozunurluk") else { return };
+        let Some(p) = dd.paket.as_ref().map(|p| Paket { dir: p.dir.clone() }) else { return };
+        let Some(v) = e.degerler.get(i.max(0) as usize) else { return };
+        let sonuc = secenek::yaz(&p, &mut dd.ayar, e, v.0);
+        dd.ayar.yaz();
+        let ad = if v.0 == "default" { t!("Otomatik", "Automatic") } else { secenek::deger_adi(e, v.0).to_string() };
+        ui.set_bildirim(match sonuc {
+            Ok(()) => t!("Çözünürlük: {ad}. Oyunu bir sonraki açışında geçerli.", "Resolution: {ad}. Applies the next time you start the game."),
+            Err(er) => t!("Yazılamadı: {er}", "Could not write: {er}"),
+        }.into());
+        grafik_yaz(&ui, &dd);
+    });
     bagla!(on_onayar_sec, |ui, i| { onayar_uygula(&ui, i as usize); });
     bagla!(on_klasik_sec, |ui| { klasik_uygula(&ui); });
     bagla!(on_onbellek_temizle, |ui| { onbellek_temizle_sor(&ui); });
@@ -7480,6 +7517,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 // ekran görüntüsü için: RAMPA_TEST_SAYFA=6 o sayfayla başlar
                 if let Some(n) = std::env::var("RAMPA_TEST_TK_SEKME").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_tk_sekme(n);
+                }
+                if std::env::var_os("RAMPA_TEST_COZ").is_some() {
+                    ui.set_coz_test(true);
                 }
                 if let Some(n) = std::env::var("RAMPA_TEST_SAYFA").ok().and_then(|v| v.parse::<i32>().ok()) {
                     ui.set_sayfa(n);
