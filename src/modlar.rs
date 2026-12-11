@@ -311,7 +311,9 @@ pub const KATALOG: &[ModTanim] = &[
         id: "worldsmith",
         ad: "World Smith Trainer",
         yazar: "worldsmithh",
-        repo: "worldsmithh/WorldSmithTrainerVI",
+        // 11.12: yazar deposunu sildi (worldsmithh/WorldSmithTrainerVI 404). Son sürüm (v2026.12.09) Yiğit'in
+        // yüklü kopyasından bu depoya kondu; Rampa artık buradan indirir.
+        repo: "lordon1a/rampa-modlar",
         besleme_env: "RAMPA_MOD_WORLDSMITH_BESLEME",
         lisans: "GPL-3.0",
         tus: "F8",

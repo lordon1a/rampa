@@ -1099,3 +1099,9 @@ Sırada:
 - Kural: canlı güncelleme testinde test sürecine ayrı LOCALAPPDATA verilir (eski sürümler ortak klasörü kullanmaya devam ediyor).
 - Kanıt: test `her_surec_kendi_klasorune_indirir_kayip_dosya_acik_mesaj`, 207/207.
 - 0.6.75 kanıt: 0.6.74→0.6.75 canlı güncelleme hash d16e7869 (test ayrı LOCALAPPDATA ile, Yiğit'in indirme klasörüne dokunmadı). Not: Menyoo mods modunda eziogg'un MFG paneli görünmüyor (Yiğit doğruladı); version.dll denemesi VODKA klasöründe, görev: ../DEEPSEEK_GOREV_menyoo_version.md
+
+## 11.12 14:00 — v0.6.76: World Smith kaynağı Rampa yedeğine taşındı
+- Sorun (Discord batın, Yiğit): World Smith kartında "GitHub şu an çok istek aldı, biraz sonra dene" ve mod kurulamıyor. Kontrol: `worldsmithh/WorldSmithTrainerVI` hem API'de hem web'de 404 — yazarın deposu silinmiş (10.12'de de 404 idi); kart 403 sınırı yüzünden "biraz sonra dene" gösteriyordu.
+- Çözüm: Yiğit'in VODKA klasöründeki yüklü kopya (`worldsmith.dll`, v2026.12.09, 13.206.016 bayt) `lordon1a/rampa-modlar` deposuna release asset olarak kondu (public; Rampa token kullanmıyor). Katalog repo'su oraya çevrildi; asset adı ve indirme yolu aynı (`worldsmith.dll`), sürüm v2026.12.09.
+- Kanıt: asset indirmesi HTTP 200, 13.206.016 bayt; 207/207 test.
+- Kanıtlanmadı: oyunda F8 menüsü; batın'da yeni kaynaktan kurulum (Rampa 0.6.76).
