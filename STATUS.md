@@ -1113,3 +1113,4 @@ Sırada:
 - Çözüm: Yiğit'in VODKA klasöründeki yüklü kopya (`worldsmith.dll`, v2026.12.09, 13.206.016 bayt) `lordon1a/rampa-modlar` deposuna release asset olarak kondu (public; Rampa token kullanmıyor). Katalog repo'su oraya çevrildi; asset adı ve indirme yolu aynı (`worldsmith.dll`), sürüm v2026.12.09.
 - Kanıt: asset indirmesi HTTP 200, 13.206.016 bayt; 207/207 test.
 - Kanıtlanmadı: oyunda F8 menüsü; batın'da yeni kaynaktan kurulum (Rampa 0.6.76).
+- 0.6.76 kanıt: 0.6.75→0.6.76 canlı güncelleme hash d37b690b (test ayrı LOCALAPPDATA ile).
