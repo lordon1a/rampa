@@ -1082,3 +1082,11 @@ Sırada:
 - Ekran testi: RAMPA_TEST_COZ=1 listeyi açık başlatır. Gizli ekranla iki tema, açık/kapalı görüldü.
 - 0.6.73 kanıt: 0.6.72→0.6.73 canlı güncelleme hash d9c8db18.
 - Park (11.12): TrueKeys gaz göstergesi (pressure_key = LAlt) Alt+Tab'da fareyle kayıp throttle %84'te kalabiliyor (Yiğit'in truekeys-run86.log 1079 sn). Tuşu Rampa'da değiştirme önerisi: Yiğit "şimdilik kalsın". Aynı log 0.6.70 fare düzeltmesini doğruladı (11.685 WM_INPUT).
+
+## 11.12 13:05 — v0.6.74: VODKA'da Menyoo + eziogg birlikte
+- Sorun (Yiğit): Menyoo ve eziogg VODKA'da aynı anda çalışmıyor. Sebep: ikisi de `dxgi.dll` olarak kuruluyordu, Rampa birini açınca ötekini kapatıyordu.
+- Çözüm: VODKA'da Menyoo `mods\MenyooDX12.dll` olarak kurulur. VODKA mods\ DLL'lerini oyun başlamadan kendisi yükler (vodka mods.rs); Menyoo v3.3.5'ten beri dxgi.dll dışı adla DXGI'yi kendisi kancalar ve menyooStuff\'u üst klasörde bulur (Menyoo CHANGELOG/INSTALL). dxgi.dll yuvası eziogg/OptiScaler/DLSS 5'e kalır.
+- Eski kurulum açılış doktorunda (ve Menyoo aç/kapa/kurulumunda) taşınır; yalnız içeriği "menyoo" olan dosyaya dokunur (Yiğit'in eziogg dxgi.dll'inde "menyoo" 0 kez, Menyoo kopyasında 79 kez).
+- Diğer portlar (larp, dilih, Gimzzy, SAS) değişmedi: orada Menyoo hâlâ dxgi.dll.
+- Kanıt: test `menyoo_vodkada_mods_klasorunden_eziogg_ile_birlikte` (taşıma, aç/kapa, kapalıyken güncelleme, kaldırma; eziogg'a dokunulmaz), 206/206.
+- Kanıtlanmadı: oyunda F7 ile Menyoo + Insert ile OptiScaler birlikte; Yiğit dener (log: menyooStuff\menyoo_proxy.log).

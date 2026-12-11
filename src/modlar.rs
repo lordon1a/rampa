@@ -160,8 +160,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "Klasik GTA Menyoo'nun saf Rust DX12 sürümü: 3D Object Spooner, 18 eğlence silahı, Post-FX stüdyosu ve araç/karakter menüsü.",
         aciklama_en: "Pure-Rust DirectX 12 Menyoo overlay: 3D Object Spooner, 18 Fun Guns, Post-FX studio and vehicle/ped menu.",
-        uyari_tr: "F7 ile açılır. bin\\dxgi.dll kullandığı için HelixSR FG ile aynı anda kurulmaz.",
-        uyari_en: "Opens with F7. Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG.",
+        uyari_tr: "F7 ile açılır. VODKA'da mods klasöründen yüklenir, eziogg / OptiScaler / DLSS 5 ile birlikte çalışır. Diğer portlarda bin\\dxgi.dll kullandığı için onlarla ve HelixSR FG ile aynı anda çalışmaz.",
+        uyari_en: "Opens with F7. On VODKA it loads from the mods folder and runs alongside eziogg / OptiScaler / DLSS 5. On other ports it uses bin\\dxgi.dll, so it cannot run alongside them or HelixSR FG.",
     },
     ModTanim {
         id: "vise",
@@ -288,8 +288,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "AMD, Intel ve NVIDIA kartlarda FSR 3.1/4, XeSS 2 ve DLSS arasında canlı geçiş + OptiFG ve Nukem kare üretimi (resmi OptiScaler).",
         aciklama_en: "Swap between FSR 3.1/4, XeSS 2 and DLSS live on AMD, Intel and NVIDIA + OptiFG & Nukem frame generation (official OptiScaler).",
-        uyari_tr: "Insert ile açılır. RTX 40/50 kartlarda larp zaten yerleşik DLSS + FG sunar (OptiScaler gerekmez). bin\\dxgi.dll kullandığı için HelixSR FG ve Menyoo DX12 ile aynı anda kurulmaz.",
-        uyari_en: "Opens with Insert. RTX 40/50 cards already have native DLSS + FG in larp (OptiScaler is not needed). Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG or Menyoo DX12.",
+        uyari_tr: "Insert ile açılır. RTX 40/50 kartlarda larp zaten yerleşik DLSS + FG sunar (OptiScaler gerekmez). bin\\dxgi.dll kullandığı için HelixSR FG ile aynı anda kurulmaz; Menyoo DX12 ile yalnız VODKA'da birlikte çalışır.",
+        uyari_en: "Opens with Insert. RTX 40/50 cards already have native DLSS + FG in larp (OptiScaler is not needed). Uses bin\\dxgi.dll so it cannot be installed alongside HelixSR FG; runs alongside Menyoo DX12 on VODKA only.",
     },
     ModTanim {
         id: "delusionfix",
@@ -400,8 +400,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::BinDir,
         aciklama_tr: "Deneysel DLSS 5 Neural Rendering (OptiScaler + nvngx_dlssnr.dll) tek tıkla tam kurulum. Ölçekleyici üstüne nöral detay ve ışık katmanı ekler; Insert ile açılır.",
         aciklama_en: "Experimental DLSS 5 Neural Rendering (OptiScaler + nvngx_dlssnr.dll) full one-click setup. Adds a neural detail/lighting pass on top of the upscaler; opens with Insert.",
-        uyari_tr: "nvngx_dlssnr.dll modelini kendisi indirip kurar (elle dosya aramak gerekmez). RTX 20–50, 12–16 GB+ VRAM önerilir. OptiScaler / HelixSR / eziogg / Menyoo DX12 ile aynı anda kurulmaz.",
-        uyari_en: "Downloads and installs nvngx_dlssnr.dll automatically (no manual file hunt). RTX 20–50 with 12–16 GB+ VRAM recommended. Cannot run alongside OptiScaler / HelixSR / eziogg / Menyoo DX12.",
+        uyari_tr: "nvngx_dlssnr.dll modelini kendisi indirip kurar (elle dosya aramak gerekmez). RTX 20–50, 12–16 GB+ VRAM önerilir. OptiScaler / HelixSR / eziogg ile (VODKA dışında Menyoo DX12 ile de) aynı anda kurulmaz.",
+        uyari_en: "Downloads and installs nvngx_dlssnr.dll automatically (no manual file hunt). RTX 20–50 with 12–16 GB+ VRAM recommended. Cannot run alongside OptiScaler / HelixSR / eziogg (nor Menyoo DX12 outside VODKA).",
     },
     ModTanim {
         id: "spotify_radio",
@@ -816,11 +816,63 @@ fn dxgi_karti(id: &str) -> bool {
     matches!(id, "menyoo" | "optiscaler" | "eziogg_xemfg" | "dlss5")
 }
 
+/// VODKA'da Menyoo DX12 dxgi.dll yuvasına girmez, `mods\MenyooDX12.dll` olur (11.12 Yiğit: "menyoo ve eziogg neden
+/// aynı anda çalışmıyo"): VODKA `mods\`'taki DLL'leri oyun başlamadan kendisi yükler; Menyoo (v3.3.5'ten beri)
+/// dxgi.dll'den başka bir adla yüklenince DXGI'yi kendisi kancalar ve `menyooStuff\`'u bir üst klasörde (exe'nin
+/// yanında) bulur. dxgi.dll yuvası OptiScaler / eziogg / DLSS 5'e kalır, ikisi birlikte çalışır.
+const MENYOO_MODS: &str = "mods/MenyooDX12.dll";
+
+fn menyoo_mods_modu(h: &ModHedef) -> bool {
+    h.port_ad == "VODKA" && h.mods_dir.parent() == Some(h.bin_dir.as_path())
+}
+
+/// `t` bu hedefte dxgi.dll yuvasını kullanıyor mu (VODKA'daki Menyoo kullanmaz).
+fn dxgi_yuvasinda(t: &ModTanim, h: &ModHedef) -> bool {
+    dxgi_karti(t.id) && !(t.id == "menyoo" && menyoo_mods_modu(h))
+}
+
+/// Kurulumda zip girdisinin hedef yolu: VODKA'da Menyoo'nun dxgi.dll'i `mods\MenyooDX12.dll` olur.
+fn kur_hedefi(t: &ModTanim, h: &ModHedef, raw: &str) -> Option<String> {
+    let rel = zip_hedef(t, raw)?;
+    Some(if t.id == "menyoo" && menyoo_mods_modu(h) && rel.eq_ignore_ascii_case("dxgi.dll") { MENYOO_MODS.into() } else { rel })
+}
+
+/// VODKA'daki eski Menyoo kurulumunu (`dxgi.dll`) `mods\MenyooDX12.dll`'e taşır, açık/kapalı durumu korunur. Yalnız
+/// içeriği Menyoo olan dosyaya dokunur: yuvadaki eziogg / OptiScaler yerinde kalır. Döner: taşındı mı.
+pub fn menyoo_modsa_tasi(h: &ModHedef) -> bool {
+    if !menyoo_mods_modu(h) {
+        return false;
+    }
+    let Some(t) = bul("menyoo") else { return false };
+    let iz_p = iz_yolu(t, h);
+    let Some(mut iz) = fs::read_to_string(&iz_p).ok().and_then(|m| serde_json::from_str::<Iz>(&m).ok()) else { return false };
+    let Some(i) = iz.dosyalar.iter().position(|d| d.eq_ignore_ascii_case("dxgi.dll")) else { return false };
+    let menyoo_mu = |p: &Path| fs::read(p).is_ok_and(|b| b.windows(6).any(|w| w.eq_ignore_ascii_case(b"menyoo")));
+    let eski = h.bin_dir.join("dxgi.dll");
+    let kaynak = if eski.is_file() && menyoo_mu(&eski) {
+        Some(eski.clone())
+    } else {
+        kapali_kopya(t, "dxgi.dll", &eski).filter(|k| menyoo_mu(k))
+    };
+    let Some(kaynak) = kaynak else { return false };
+    let yeni = h.bin_dir.join(MENYOO_MODS);
+    let hedef = if iz.pasif { pasif_yol(&yeni) } else { yeni.clone() };
+    if yeni.parent().is_some_and(|u| fs::create_dir_all(u).is_err()) {
+        return false;
+    }
+    let _ = fs::remove_file(&hedef);
+    if fs::rename(&kaynak, &hedef).is_err() {
+        return false;
+    }
+    iz.dosyalar[i] = MENYOO_MODS.into();
+    fs::write(&iz_p, serde_json::to_string_pretty(&iz).unwrap_or_default()).is_ok()
+}
+
 /// `t` kurulurken ya da açılırken Rampa'nın kendiliğinden kapatacağı, aynı yuvadaki açık Rampa kartı
 /// (dxgi.dll'i tutan kart ya da OptiScaler'la birlikte çalışmayan XeSS MFG Unlocker). Dosyaları silinmez, `.kapali`
 /// olur; kartın anahtarıyla geri açılır. eziogg zaten OptiScaler içerir: OptiScaler kartı onu kapatmaz (mesaj verir).
 pub fn yuva_rakibi(t: &ModTanim, h: &ModHedef) -> Option<&'static ModTanim> {
-    if !dxgi_karti(t.id) {
+    if !dxgi_yuvasinda(t, h) {
         return None;
     }
     if t.id != "menyoo" && xemfg_aktif(&h.bin_dir) {
@@ -1038,6 +1090,12 @@ pub fn paylasim_onar(h: &ModHedef) -> bool {
 ///      gerçekte kapalıdır: kaydı kapalı yapılır (kart doğru anahtarı gösterir, Rampa yanlış "açık" sanmaz).
 pub fn doktor(h: &ModHedef) -> Vec<String> {
     let mut v = Vec::new();
+    if menyoo_modsa_tasi(h) {
+        v.push(t!(
+            "Menyoo DX12 mods klasörüne taşındı: artık eziogg / OptiScaler ile birlikte çalışır",
+            "moved Menyoo DX12 to the mods folder: it now runs alongside eziogg / OptiScaler"
+        ));
+    }
     if paylasim_onar(h) {
         v.push(t!("dxgi.dll yuvası düzeltildi (kapalı modun dosyası yerinde kalmıştı)", "fixed the dxgi.dll slot (a disabled mod's file was still in place)"));
     }
@@ -1270,7 +1328,7 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         );
     } else if t.id == "xemfg" && optiscaler_aktif(&h.bin_dir) {
         cakisma = xemfg_optiscaler_uyarisi();
-    } else if dxgi_karti(t.id) {
+    } else if dxgi_yuvasinda(t, h) {
         // Aynı yuvadaki Rampa kartı (Menyoo/OptiScaler/eziogg/DLSS 5/XeSS MFG) engel değil: kurarken Rampa onu kapatır
         // (`yuvayi_bosalt`). Engel yalnız Rampa'nın kurmadığı, kapatamayacağı dosya.
         if crate::helix::durum(&h.bin_dir).kurulu {
@@ -1331,6 +1389,9 @@ fn delusionfix_pasif_dir(bin: &Path) -> PathBuf {
 
 /// Kurulu modu kaldırmadan geçici kapatıp açar (`.dll`/`.asi` ↔ `.kapali`, DelusionFix'te `larp.exe` yedek/pasif takası).
 pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
+    if t.id == "menyoo" {
+        menyoo_modsa_tasi(h);
+    }
     let iz_p = iz_yolu(t, h);
     if t.id == "vise" && !iz_p.is_file() {
         // elle kurulmuş VISE: çekirdeği, kendi yükleyicisi ve menü eklentileri birlikte .kapali olur / geri açılır
@@ -1475,7 +1536,7 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
             t.ad
         ));
     }
-    if acik && dxgi_karti(t.id) && iz.pasif {
+    if acik && dxgi_yuvasinda(t, h) && iz.pasif {
         // Aynı yuvadaki açık Rampa kartı kendiliğinden kapanır; kalan engel Rampa'nın kurmadığı dosya
         yuvayi_bosalt(t, h)?;
         if crate::helix::durum(&h.bin_dir).kurulu || h.bin_dir.join("dxgi.dll").exists() {
@@ -2395,6 +2456,10 @@ fn dlss5_gecici_kopya(kurucu: &Path) -> std::io::Result<PathBuf> {
 }
 
 pub fn kur(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(), String> {
+    if t.id == "menyoo" {
+        // eski VODKA kurulumu önce taşınır: güncellemenin eski dosya temizliği yuvadaki dxgi.dll'e dokunmasın
+        menyoo_modsa_tasi(h);
+    }
     let d = durum(t, h);
     if !(d.kurulu && d.pasif) {
         return kur_ic(t, arsiv_yol, h, surum);
@@ -2604,7 +2669,7 @@ fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(
     if tek_dll {
         // sürüm dosyası arşiv değil, DLL'in kendisi (World Smith'in eski sürümleri)
         let ad = arsiv_yol.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let Some(rel) = zip_hedef(t, &ad) else {
+        let Some(rel) = kur_hedefi(t, h, &ad) else {
             return Err(t!("{} için beklenmeyen dosya: {ad}", "Unexpected file for {}: {ad}", t.ad));
         };
         let b = fs::read(arsiv_yol).map_err(|e| t!("Dosya okunamadı: {e}", "Could not read the file: {e}"))?;
@@ -2620,7 +2685,7 @@ fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(
             if girdi.is_directory() {
                 return Ok(true);
             }
-            let Some(rel) = zip_hedef(t, girdi.name()) else {
+            let Some(rel) = kur_hedefi(t, h, girdi.name()) else {
                 // Atlanan girdiyi tüket (solid 7z blokları için şart)
                 let _ = std::io::copy(okuyucu, &mut std::io::sink());
                 return Ok(true);
@@ -2651,7 +2716,7 @@ fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(
             let mut g = z
                 .by_index(i)
                 .map_err(|e| t!("Zip okunamadı: {e}", "Could not read the zip: {e}"))?;
-            let Some(rel) = zip_hedef(t, g.name()) else {
+            let Some(rel) = kur_hedefi(t, h, g.name()) else {
                 continue;
             };
             let mut b = Vec::new();
@@ -4351,7 +4416,9 @@ fn test_bin(ad: &str) -> (PathBuf, ModHedef) {
     let d = std::env::temp_dir().join(format!("rampa-paylasim-{ad}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(d.join("mods")).unwrap();
-    let h = ModHedef { bin_dir: d.clone(), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "VODKA".into(), rampa_yukleyici: true };
+    // paylaşılan dxgi.dll yuvası testleri: VODKA dışı port (VODKA'da Menyoo yuvaya girmez, mods\'tan yüklenir:
+    // `menyoo_vodkada_mods_klasorunden_eziogg_ile_birlikte`)
+    let h = ModHedef { bin_dir: d.clone(), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "larp-dilih".into(), rampa_yukleyici: true };
     (d, h)
 }
 
@@ -4531,6 +4598,66 @@ mod doktor_test {
         assert!(!durum(ez, &h).pasif, "eziogg açık kaldı");
         assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), b"MZ OptiScaler 0.9.5 proxy dll", "dosyalara dokunulmadı");
         assert!(doktor(&h).is_empty(), "ikinci kez bir şey yapmaz");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn menyoo_vodkada_mods_klasorunden_eziogg_ile_birlikte() {
+        let d = std::env::temp_dir().join(format!("rampa-menyoo-vodka-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.clone(), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "VODKA".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&d).unwrap();
+        let opti = b"MZ OptiScaler 0.9.5 proxy dll".to_vec();
+        fs::write(d.join("dxgi.dll"), &opti).unwrap();
+        fs::write(d.join(".rampa-mod-eziogg_xemfg.json"), r#"{"surum":"v1","dosyalar":["dxgi.dll","OptiScaler.ini"],"pasif":false}"#).unwrap();
+        // eski kurulum: Menyoo dxgi.dll'di, eziogg açılınca kendi adlı kapalı kopyasına gitmişti (Yiğit'in VODKA'sı, 11.12)
+        fs::write(d.join("dxgi.dll.menyoo.kapali"), b"MZ menyoo dx12 v4.0.0").unwrap();
+        fs::write(d.join(".rampa-mod-menyoo.json"), r#"{"surum":"v4.0.0","dosyalar":["dxgi.dll","menyooStuff/menyooConfig.ini"],"pasif":true}"#).unwrap();
+        let m = bul("menyoo").unwrap();
+        let e = bul("eziogg_xemfg").unwrap();
+
+        let v = doktor(&h);
+        assert!(v.iter().any(|s| s.contains("Menyoo")), "{v:?}");
+        assert!(d.join("mods/MenyooDX12.dll.kapali").is_file());
+        assert!(!d.join("dxgi.dll.menyoo.kapali").exists());
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), opti, "eziogg'un dxgi.dll'i yerinde");
+        assert!(durum(m, &h).pasif);
+        assert!(durum(m, &h).cakisma.is_empty());
+        assert!(doktor(&h).is_empty(), "ikinci kez bir şey yapmaz");
+
+        // Menyoo açılınca eziogg kapanmaz, eziogg açılırken de Menyoo
+        assert!(yuva_rakibi(m, &h).is_none());
+        ac_kapa(m, &h, true).unwrap();
+        assert!(d.join("mods/MenyooDX12.dll").is_file());
+        assert!(!durum(e, &h).pasif, "eziogg açık kalır");
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), opti);
+        assert!(yuva_rakibi(e, &h).is_none());
+        assert!(xinput_yukleyici_gerekli(&h.bin_dir, &h.mods_dir));
+
+        // kapalıyken güncelleme: yeni sürüm mods\'a gelir, kapalı kalır, eziogg'a dokunulmaz
+        ac_kapa(m, &h, false).unwrap();
+        assert!(d.join("mods/MenyooDX12.dll.kapali").is_file());
+        let z = d.join("menyoo401.zip");
+        super::test::sahte_zip(&z, &[
+            ("Menyoo-DX12-v4.0.1-Windows-x64/dxgi.dll", b"MZ menyoo dx12 v4.0.1"),
+            ("Menyoo-DX12-v4.0.1-Windows-x64/menyooStuff/version.txt", b"v4.0.1"),
+        ]);
+        kur(m, &z, &h, "v4.0.1").unwrap();
+        assert_eq!(fs::read(d.join("mods/MenyooDX12.dll.kapali")).unwrap(), b"MZ menyoo dx12 v4.0.1");
+        assert!(!d.join("mods/MenyooDX12.dll").exists(), "kapalı mod kapalı kalır");
+        assert!(durum(m, &h).pasif);
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), opti);
+        assert!(!durum(e, &h).pasif);
+
+        // başka portta Menyoo hâlâ dxgi.dll
+        assert_eq!(kur_hedefi(m, &h, "Menyoo-DX12-v4.0.1-Windows-x64/dxgi.dll").as_deref(), Some("mods/MenyooDX12.dll"));
+        let larp = ModHedef { port_ad: "larp".into(), bin_dir: d.join("bin"), ..h.clone() };
+        assert_eq!(kur_hedefi(m, &larp, "Menyoo-DX12-v4.0.1-Windows-x64/dxgi.dll").as_deref(), Some("dxgi.dll"));
+        assert!(dxgi_yuvasinda(m, &larp));
+
+        kaldir(m, &h).unwrap();
+        assert!(!d.join("mods/MenyooDX12.dll.kapali").exists());
+        assert_eq!(fs::read(d.join("dxgi.dll")).unwrap(), opti, "kaldırmak eziogg'a dokunmaz");
         let _ = fs::remove_dir_all(&d);
     }
 }
