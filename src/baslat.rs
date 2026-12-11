@@ -1136,6 +1136,18 @@ pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String
     } else if son.contains("no game at") || (son.contains("game_scarlett_master.exe") && son.contains("not found")) {
         t!("Oyun dosyası bulunamadı. Oyna'ya bas, oyun klasörünü yeniden göster.",
            "The game file wasn't found. Press Play and point to the game folder again.")
+    } else if son.contains("rtsshooks") && (son.contains("exception 0xc0000005") || u32_kod == Some(0xC000_0005)) {
+        // 11.12 (VODKA 0.5.5 + eziogg OptiScaler/XeFG): RivaTuner'ın kancası XeFG'nin takas zincirinde d3d11.dll'de
+        // çöktü (yığın: libxess_fg → dxgi → RTSSHooks64 → d3d11). Kare üretimiyle birlikte RTSS bilinen bir çakışma.
+        t!("Oyun RivaTuner'ın (RTSS / MSI Afterburner) ekran katmanında çöktü; kare üretimiyle (OptiScaler, XeSS FG, DLSS FG) birlikte çakışıyor. RivaTuner'ı ve MSI Afterburner'ı tamamen kapat (sistem tepsisinden de) ve tekrar dene.",
+           "The game crashed in RivaTuner's (RTSS / MSI Afterburner) overlay; it clashes with frame generation (OptiScaler, XeSS FG, DLSS FG). Fully close RivaTuner and MSI Afterburner (including the system tray) and try again.")
+    } else if son.contains("dstorage: request failed")
+        && (son.contains("hr=0x8007000d") || son.contains("hr=0x80070017") || son.contains("hr=0x80070026"))
+    {
+        // 11.12 (VODKA 0.5.5): zlib açma isteği 0x8007000D (geçersiz veri) ile düştü, oyun boş tamponla devam edip
+        // larp-image+0x32cd692'de "write 0x18" ile çöktü. Genel 0xC0000005 metni (VRAM/mod) burada yanlış yönlendiriyordu.
+        t!("Oyun verisinin bir parçası açılamadı (DirectStorage, 0x8007000D) ve oyun hemen ardından kapandı. Oyun dosyaları eksik ya da bozuk olabilir: oyun klasörünü yeniden çıkar ya da indir. Dosyalar sağlamsa sorun portun açıcısında olabilir; başka bir port (ör. larp) dene ve Rapor'dan hata paketi gönder.",
+           "Part of the game data couldn't be unpacked (DirectStorage, 0x8007000D) and the game closed right after. The game files may be missing or damaged: unpack or download the game folder again. If the files are fine, the port's unpacker may be at fault; try another port (e.g. larp) and send a bug report from the Report page.")
     } else if u32_kod == Some(0xC000_0135) {
         t!("Gerekli bir DLL eksik (0xC0000135: D3D12Core.dll, Visual C++ veya DLSS/FSR). Sistem sayfasındaki kontrol satırından onar.",
            "A required DLL is missing (0xC0000135: D3D12Core.dll, Visual C++ or DLSS/FSR). Repair it from the System page checks.")
@@ -1897,6 +1909,20 @@ DXGI_ERROR_DEVICE_REMOVED
 ").unwrap();
         let pf = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
         assert!(pf.contains("page file") || pf.contains("sanal bellek"), "{pf}");
+        // gerçek kayıt (VODKA 0.5.5, 11.12): zlib açma hatası, ardından oyun kodunda 0xC0000005
+        fs::write(d.join("play.log"), "2026-12-11T15:06:33.845902Z  WARN larp_hle::modules::dstorage: dstorage: request failed: zlib options=0x1 offset=76025782272 source_size=20874 destination_size=65536 intermediate_size=0 tag=0 name=\"\" hr=0x8007000d
+larp: unhandled exception 0xc0000005 at larp-image-b99f876b74d4a77f.dll+0x32cd692 (write 0x18: nothing mapped there)
+").unwrap();
+        let ds = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
+        assert!(ds.contains("0x8007000D") && !ds.contains("VRAM"), "{ds}");
+        // gerçek kayıt (VODKA 0.5.5 + eziogg, 11.12): RTSS kancası XeFG takas zincirinde çöktü
+        fs::write(d.join("play.log"), "larp: first-chance exception 0xc0000005 at d3d11.dll+0x49fe1 (read 0xffffffffffffffff: outside the address space)
+  #0  d3d11.dll+0x49fe1
+  #2  RTSSHooks64.dll+0x44206
+  #9  libxess_fg.dll+0x21f965
+").unwrap();
+        let rt = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
+        assert!(rt.contains("RivaTuner"), "{rt}");
         fs::write(d.join("play.log"), "write failed: There is not enough space on the disk. (os error 112)
 ").unwrap();
         for satir in [
