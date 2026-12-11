@@ -340,24 +340,34 @@ pub fn yaz(paket_dir: &Path, d: &Duzen) -> std::io::Result<()> {
 /// larp'ın F10 "Kontrol modu" (`menu_style.ini` `controls`, settings.ini'nin yanında). Otomatikte larp, son
 /// 300 ms'de herhangi bir kol (sanal/hayalet kol da: ViGEm, Steam) kıpırdadıysa klavyeyi oyuna vermez; WASD
 /// yürümez, fare kamerası çalışır. Klavye seçene `mnk` yazılır (kol yine çalışır), kol seçende Rampa'nın
-/// yazdığı `mnk` kalkar. Kullanıcının F10'da kendi seçtiği başka bir değere dokunulmaz. Ortam değişkeni değil:
-/// o F10'da kilitlerdi. Değiştiyse true.
-pub fn kontrol_modu_yaz(settings: &Path, kol: bool) -> std::io::Result<bool> {
+/// yazdığı `mnk` kalkar. "İkisi birden"de değer açıkça `auto` yazılır: satırı silmek bazı sürümlerde
+/// varsayılan `mnk`ya düşüp gamepad'i susturuyordu (11.12 Discord: "gamepad çalışmıyor"). Kullanıcının
+/// F10'da kendi seçtiği başka bir değere dokunulmaz. Ortam değişkeni değil: o F10'da kilitlerdi.
+pub fn kontrol_modu_yaz(settings: &Path, kol: bool, karma: bool) -> std::io::Result<bool> {
     let menu = settings.with_file_name("menu_style.ini");
     let metin = fs::read_to_string(&menu).unwrap_or_default();
     let anahtar_mi = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("controls"));
     let mevcut = metin.lines().find(|l| anahtar_mi(l)).and_then(|l| l.split_once('=')).map(|(_, v)| v.trim().to_ascii_lowercase());
-    let yeni = match (kol, mevcut.as_deref()) {
-        (false, None | Some("")) => {
-            let mut m = metin.clone();
-            if !m.is_empty() && !m.ends_with('\n') {
-                m.push_str("\r\n");
-            }
-            m.push_str("controls = mnk\r\n");
-            m
+    let yeni = if karma {
+        if mevcut.as_deref() == Some("auto") {
+            return Ok(false);
         }
-        (true, Some("mnk")) => metin.lines().filter(|l| !anahtar_mi(l)).map(|l| format!("{l}\r\n")).collect(),
-        _ => return Ok(false),
+        let mut m: String = metin.lines().filter(|l| !anahtar_mi(l)).map(|l| format!("{l}\r\n")).collect();
+        m.push_str("controls = auto\r\n");
+        m
+    } else {
+        match (kol, mevcut.as_deref()) {
+            (false, None | Some("")) => {
+                let mut m = metin.clone();
+                if !m.is_empty() && !m.ends_with('\n') {
+                    m.push_str("\r\n");
+                }
+                m.push_str("controls = mnk\r\n");
+                m
+            }
+            (true, Some("mnk")) => metin.lines().filter(|l| !anahtar_mi(l)).map(|l| format!("{l}\r\n")).collect(),
+            _ => return Ok(false),
+        }
     };
     if let Some(d) = menu.parent() {
         fs::create_dir_all(d)?;
@@ -1166,15 +1176,24 @@ MenuMouse = 0
         let _ = fs::remove_dir_all(&d);
         let ayar = d.join("7952987A").join("settings.ini");
         let menu = ayar.with_file_name("menu_style.ini");
-        assert!(kontrol_modu_yaz(&ayar, false).unwrap());
+        assert!(kontrol_modu_yaz(&ayar, false, false).unwrap());
         assert!(fs::read_to_string(&menu).unwrap().contains("controls = mnk"));
-        assert!(!kontrol_modu_yaz(&ayar, false).unwrap(), "ikinci kez değişmez");
+        assert!(!kontrol_modu_yaz(&ayar, false, false).unwrap(), "ikinci kez değişmez");
         fs::write(&menu, "prompts = keys\r\ncontrols = mnk\r\n").unwrap();
-        assert!(kontrol_modu_yaz(&ayar, true).unwrap());
+        assert!(kontrol_modu_yaz(&ayar, true, false).unwrap());
         let m = fs::read_to_string(&menu).unwrap();
         assert!(m.contains("prompts = keys") && !m.contains("controls"), "kolda Rampa'nın mnk'si kalkar: {m}");
         fs::write(&menu, "controls = pad\r\n").unwrap();
-        assert!(!kontrol_modu_yaz(&ayar, false).unwrap(), "kullanıcının F10 seçimi korunur");
+        assert!(!kontrol_modu_yaz(&ayar, false, false).unwrap(), "kullanıcının F10 seçimi korunur");
+        // "İkisi birden": auto açıkça yazılır (satırı silmek gamepad'i susturuyordu)
+        fs::write(&menu, "prompts = keys\r\ncontrols = mnk\r\n").unwrap();
+        assert!(kontrol_modu_yaz(&ayar, false, true).unwrap());
+        let m = fs::read_to_string(&menu).unwrap();
+        assert!(m.contains("prompts = keys") && m.contains("controls = auto") && !m.contains("mnk"), "{m}");
+        assert!(!kontrol_modu_yaz(&ayar, false, true).unwrap(), "auto zaten yazılı");
+        fs::write(&menu, "controls = pad\r\n").unwrap();
+        assert!(kontrol_modu_yaz(&ayar, false, true).unwrap());
+        assert!(fs::read_to_string(&menu).unwrap().contains("controls = auto"));
         let _ = fs::remove_dir_all(d);
     }
 

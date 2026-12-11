@@ -3352,7 +3352,7 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         // klavyeyle oynayana larp'ın F10 Kontrol modu "klavye + fare": sanal/hayalet bir kol WASD'yi kapatamasın
         if !p.gimzzy() {
-            let _ = tus::kontrol_modu_yaz(&dosya, dd.ayar.kol || dd.ayar.karma);
+            let _ = tus::kontrol_modu_yaz(&dosya, dd.ayar.kol, dd.ayar.karma);
         }
         // Eski Rampa'nın elle yazdığı düşük değerler (lod_scale 0.25 …: çevre yüklenmiyordu) bir kez oyunun kendi değerine
         if grafik::eski_elle_temizle(&dosya) {
