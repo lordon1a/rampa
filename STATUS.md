@@ -1090,3 +1090,4 @@ Sırada:
 - Diğer portlar (larp, dilih, Gimzzy, SAS) değişmedi: orada Menyoo hâlâ dxgi.dll.
 - Kanıt: test `menyoo_vodkada_mods_klasorunden_eziogg_ile_birlikte` (taşıma, aç/kapa, kapalıyken güncelleme, kaldırma; eziogg'a dokunulmaz), 206/206.
 - Kanıtlanmadı: oyunda F7 ile Menyoo + Insert ile OptiScaler birlikte; Yiğit dener (log: menyooStuff\menyoo_proxy.log).
+- 0.6.74 kanıt: 0.6.73→0.6.74 canlı güncelleme hash 802a6f0b (yeni test ayarı C:\CLLL\.calisma\launcher\rampa_test_ayar ile).
