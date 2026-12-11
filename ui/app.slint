@@ -283,6 +283,7 @@ export component AppWindow inherits Window {
     callback grafik-kod-yapistir();
     // Tuşlar
     in property <bool> kol;
+    in property <bool> karma;
     in property <string> istem-metin;
     in property <bool> fare-1e1: true;
     in property <string> hassasiyet-metin;
@@ -295,7 +296,7 @@ export component AppWindow inherits Window {
     in property <string> tus-mesaj;
     in property <bool> tus-mesaj-hata;
     in property <bool> tus-varsayilan: true;
-    callback giris-sec(bool);
+    callback giris-sec(int);
     callback istem-degistir(int);
     callback tus-anahtar(string, bool);
     callback hassas(int);
@@ -1235,7 +1236,7 @@ export component AppWindow inherits Window {
     TuslarSayfa {
         opacity: sayfa == 3 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 3; yalniz-larp: port-ozel;
-        kol: kol; istem: istem-metin; fare-1e1: fare-1e1; hassasiyet: hassasiyet-metin; y-ters: y-ters; tekerlek-ters: tekerlek-ters;
+        kol: kol; karma: karma; istem: istem-metin; fare-1e1: fare-1e1; hassasiyet: hassasiyet-metin; y-ters: y-ters; tekerlek-ters: tekerlek-ters;
         arac-ortala: arac-ortala; klavye-surus: klavye-surus; gimzzy: paket-bindings; bindings-ad: paket-bindings-ad; tuslar: tuslar; dinle: tus-dinle; mesaj: tus-mesaj; mesaj-hata: tus-mesaj-hata; oyun-acik: oyun-acik;
         varsayilan: tus-varsayilan;
         cakisma-var: tus-cakisma;

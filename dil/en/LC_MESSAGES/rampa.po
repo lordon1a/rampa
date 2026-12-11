@@ -502,6 +502,12 @@ msgstr "Controller"
 msgid "Xbox · PlayStation"
 msgstr "Xbox · PlayStation"
 
+msgid "İkisi birden"
+msgstr "Both"
+
+msgid "son dokunduğun geçerli"
+msgstr "whichever you touched last"
+
 msgid "Oyunda görünen tuşlar"
 msgstr "Buttons shown in game"
 

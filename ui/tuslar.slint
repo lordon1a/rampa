@@ -12,6 +12,7 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> gorun;
     in property <bool> yalniz-larp;
     in property <bool> kol;
+    in property <bool> karma;                // klavye + fare ve kol birlikte
     in property <string> istem;              // ekranda okunuşu
     in property <bool> fare-1e1;
     in property <string> hassasiyet;
@@ -28,7 +29,7 @@ export component TuslarSayfa inherits Rectangle {
     in property <bool> oyun-acik;
     in property <bool> varsayilan;           // her şey Rampa varsayılanında mı
     in property <bool> cakisma-var;
-    callback giris-sec(bool);                // true: kol
+    callback giris-sec(int);                 // 0 klavye, 1 kol, 2 ikisi
     callback istem-degistir(int);
     callback anahtar(string, bool);          // "fare" | "y" | "tekerlek" | "arac"
     callback hassas(int);
@@ -68,23 +69,26 @@ export component TuslarSayfa inherits Rectangle {
             y: T.sade ? sb.alt + 18px : 150px; width: parent.width - 20px; height: 76px;
             opacity: gorun ? 1 : 0; animate opacity { duration: 500ms; delay: 150ms; }
             border-radius: T.sade ? 8px : 18px; background: T.oyuk; border-width: 1px; border-color: T.cizgi;
-            property <length> yw: (self.width - 12px) / 2;
+            property <length> yw: (self.width - 16px) / 3;
+            property <int> secim-i: karma ? 2 : kol ? 1 : 0;
             Rectangle {
-                x: kol ? parent.yw + 8px : 4px; y: 4px; width: parent.yw; height: 68px; border-radius: T.sade ? 6px : 14px;
+                x: 4px + parent.secim-i * (parent.yw + 4px); y: 4px; width: parent.yw; height: 68px; border-radius: T.sade ? 6px : 14px;
                 background: @linear-gradient(180deg, #ffffff1c 0%, #ffffff0c 100%); border-width: 1px; border-color: #ff8ab455;
                 animate x { duration: 420ms; easing: T.yay; }
             }
             for g[i] in [{ ad: @tr("Klavye + fare"), alt: @tr("önerilen · Rampa'nın düzeni"),
                            yol: "M3 7 L21 7 L21 17 L3 17 Z M6 10 L7 10 M9 10 L10 10 M12 10 L13 10 M15 10 L16 10 M18 10 L18 10 M7 14 L17 14" },
                          { ad: @tr("Oyun kolu"), alt: @tr("Xbox · PlayStation"),
-                           yol: "M7 8 L17 8 C20 8 22 13 21 17 C20 19 18 19 16 16 L8 16 C6 19 4 19 3 17 C2 13 4 8 7 8 Z M7 11 L7 13 M6 12 L8 12 M16 11.5 L16 11.5 M18 12.5 L18 12.5" }]: Rectangle {
+                           yol: "M7 8 L17 8 C20 8 22 13 21 17 C20 19 18 19 16 16 L8 16 C6 19 4 19 3 17 C2 13 4 8 7 8 Z M7 11 L7 13 M6 12 L8 12 M16 11.5 L16 11.5 M18 12.5 L18 12.5" },
+                         { ad: @tr("İkisi birden"), alt: @tr("son dokunduğun geçerli"),
+                           yol: "M2 6 L12 6 L12 12 L2 12 Z M4 9 L10 9 M14 13 L20 13 C22 13 23 17 22 19 C21 20 20 20 19 18 L15 18 C14 20 13 20 12 19 C11 17 12 13 14 13 Z" }]: Rectangle {
                 x: 4px + i * (parent.yw + 4px); y: 4px; width: parent.yw; height: 68px;
-                property <bool> secili: (i == 1) == kol;
+                property <bool> secili: i == parent.secim-i;
                 Path { x: 20px; y: 22px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24; commands: g.yol;
                     stroke: secili ? T.pembe-acik : T.sonuk; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent; }
                 Text { x: 58px; y: 14px; width: parent.width - 66px; overflow: elide; text: g.ad; font-size: 15px; font-weight: 700; color: secili ? white : T.metin3; }
                 Text { x: 58px; y: 36px; width: parent.width - 66px; overflow: elide; text: g.alt; font-size: 11.5px; color: secili ? T.pembe-acik : T.silik; }
-                TouchArea { mouse-cursor: pointer; clicked => { if !secili { giris-sec(i == 1); } } }
+                TouchArea { mouse-cursor: pointer; clicked => { if !secili { giris-sec(i); } } }
             }
         }
         // ayarlar

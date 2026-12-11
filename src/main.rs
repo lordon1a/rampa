@@ -2238,7 +2238,13 @@ fn istem_adi(s: &str) -> String {
 
 fn tus_ozet_yaz(ui: &AppWindow, d: &Durum) {
     let a = &d.ayar;
-    ui.set_girdi_ozet(if a.kol { t!("Oyun kolu", "Controller") } else { t!("Klavye + fare", "Keyboard + mouse") }.into());
+    ui.set_girdi_ozet(if a.kol {
+        t!("Oyun kolu", "Controller")
+    } else if a.karma {
+        t!("Klavye + fare ve kol", "Keyboard + mouse and controller")
+    } else {
+        t!("Klavye + fare", "Keyboard + mouse")
+    }.into());
     ui.set_fare_ozet(if a.kol {
         t!("Oyunda kol tuşları", "Controller prompts in game")
     } else if a.fare_1e1 {
@@ -2258,6 +2264,7 @@ fn tus_yaz(ui: &AppWindow, d: &Durum) {
     ui.set_paket_bindings_ad(d.paket.as_ref().map_or("Gimzzy", |p| if p.vodka() { "VODKA" } else if p.dilih() { "larp-dilih" } else if p.sas_cnf() { "SAS-CNF" } else { "Gimzzy" }).into());
     let a = &d.ayar;
     ui.set_kol(a.kol);
+    ui.set_karma(a.karma);
     ui.set_istem_metin(istem_adi(&a.istem).into());
     ui.set_fare_1e1(a.fare_1e1);
     let h = format!("{:.2}", d.tus.hassasiyet);
@@ -3342,7 +3349,7 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         // klavyeyle oynayana larp'ın F10 Kontrol modu "klavye + fare": sanal/hayalet bir kol WASD'yi kapatamasın
         if !p.gimzzy() {
-            let _ = tus::kontrol_modu_yaz(&dosya, dd.ayar.kol);
+            let _ = tus::kontrol_modu_yaz(&dosya, dd.ayar.kol || dd.ayar.karma);
         }
         // Eski Rampa'nın elle yazdığı düşük değerler (lod_scale 0.25 …: çevre yüklenmiyordu) bir kez oyunun kendi değerine
         if grafik::eski_elle_temizle(&dosya) {
@@ -6685,17 +6692,22 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---------- Tuşlar
-    bagla!(on_giris_sec, |ui, kol| {
+    // 0: klavye + fare, 1: oyun kolu, 2: ikisi birden (11.12 Discord: "hem klavye hem gamepad ile oynama yolu yok mu?")
+    bagla!(on_giris_sec, |ui, secim| {
         let d = durum();
         let mut dd = d.borrow_mut();
-        dd.ayar.kol = kol;
-        // kol seçilince konsol simgeleri (Xbox, zaten PS/auto değilse), klavyede klavye tuşları
-        if kol {
-            if dd.ayar.istem == "keys" {
-                dd.ayar.istem = "xbox".into();
+        dd.ayar.kol = secim == 1;
+        dd.ayar.karma = secim == 2;
+        // kol seçilince konsol simgeleri (Xbox, zaten PS/auto değilse), klavyede klavye tuşları, ikisinde
+        // larp'ın canlı otomatiği (son dokunulan girişin simgesi)
+        match secim {
+            1 => {
+                if dd.ayar.istem == "keys" {
+                    dd.ayar.istem = "xbox".into();
+                }
             }
-        } else {
-            dd.ayar.istem = "keys".into();
+            2 => dd.ayar.istem = "auto".into(),
+            _ => dd.ayar.istem = "keys".into(),
         }
         dd.ayar.yaz();
         tus_yaz(&ui, &dd);

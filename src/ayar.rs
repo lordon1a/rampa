@@ -20,6 +20,9 @@ pub struct Ayar {
     pub dil: Option<crate::dil::Dil>,
     /// Klavye + fare (varsayılan) ya da oyun kolu
     pub kol: bool,
+    /// İkisi birden: klavye + fare ve kol aynı oyunda (larp'ın otomatik kontrol modu, son kullanılan geçerli).
+    /// `kol` bununla birlikte hep false.
+    pub karma: bool,
     /// Oyunda gösterilen tuş simgeleri: keys (klavye tuşları), auto, xbox, playstation
     pub istem: String,
     /// Fare kamerayı 1:1 çevirsin (LARP_MOUSE_CAMERA=direct)
@@ -84,6 +87,7 @@ impl Default for Ayar {
             series_x: false,
             dil: None,
             kol: false,
+            karma: false,
             istem: "keys".into(),
             fare_1e1: true,
             intro: false,
@@ -148,7 +152,10 @@ impl Ayar {
                 "larp" if !v.is_empty() => self.larp = Some(PathBuf::from(v)),
                 "konsol" => self.series_x = v == "x",
                 "dil" => self.dil = crate::dil::Dil::kodtan(v),
-                "giris" => self.kol = v == "kol",
+                "giris" => {
+                    self.kol = v == "kol";
+                    self.karma = v == "ikisi";
+                }
                 "istem" if ["keys", "auto", "xbox", "playstation"].contains(&v) => self.istem = v.into(),
                 "fare" => self.fare_1e1 = v != "cubuk",
                 "intro" => self.intro = evet(v),
@@ -199,7 +206,7 @@ impl Ayar {
         if let Some(d) = self.dil {
             m += &format!("dil = {}\n", d.kod());
         }
-        m += &format!("giris = {}\n", if self.kol { "kol" } else { "klavye" });
+        m += &format!("giris = {}\n", if self.kol { "kol" } else if self.karma { "ikisi" } else { "klavye" });
         m += &format!("istem = {}\n", self.istem);
         m += &format!("fare = {}\n", if self.fare_1e1 { "1e1" } else { "cubuk" });
         m += &format!("intro = {}\n", if self.intro { "1" } else { "0" });
@@ -301,6 +308,16 @@ mod test {
         assert_eq!(b.dil, Some(crate::dil::Dil::PtBr));
         assert_eq!(b.istem, "playstation");
         assert_eq!(b.port, Port::Ozel);
+        assert!(!b.karma);
+        // ikisi birden: klavye + fare ve kol (kol false kalır)
+        let mut k = Ayar::default();
+        k.karma = true;
+        let mut c = Ayar::default();
+        c.ayristir(&k.metin());
+        assert!(c.karma && !c.kol);
+        let mut e = Ayar::default();
+        e.ayristir("giris = klavye\n");
+        assert!(!e.karma && !e.kol, "eski ayar dosyası klavyede kalır");
         assert_eq!(b.ozel_exe, a.ozel_exe);
         assert_eq!(b.ozel_arg, "--x 1");
         assert_eq!(b.oto_kapat, Some(true));
