@@ -54,7 +54,7 @@ pub fn kontrol() -> Result<Option<Surum>, String> {
 
 /// İndirir ve doğrular. Döner: doğrulanmış yeni exe'nin yolu (indirme klasöründe).
 pub fn indir_dogrula(s: &Surum, ilerleme: impl FnMut(u64, u64), iptal: impl Fn() -> bool) -> Result<PathBuf, String> {
-    let dir = indir::indirme_dir().join("rampa");
+    let dir = indirme_klasoru();
     let exe_v = s.assets.iter().find(|v| v.name == EXE).ok_or_else(|| t!("Sürümde rampa.exe yok.", "The release has no rampa.exe."))?;
     let imza_v = s.assets.iter().find(|v| v.name == IMZA).ok_or_else(|| t!("Sürümde imza yok.", "The release has no signature."))?;
     // imza her durumda aşağıda Ed25519 ile doğrulanır; özeti olmayan (sürüm sayfasından okunan) sürüm de bu yüzden güvenli
@@ -70,8 +70,21 @@ pub fn indir_dogrula(s: &Surum, ilerleme: impl FnMut(u64, u64), iptal: impl Fn()
     Ok(exe)
 }
 
+/// Güncellemenin indiği klasör, her Rampa sürecine ayrı (11.12 Yiğit: "Yeni sürüm yazılamadı ... os error 2"). Ortak
+/// klasörde açık iki Rampa aynı `rampa.exe`'yi indiriyordu: biri kendini güncelleyip dosyayı silince, "yeniden başlat"a
+/// basılmasını bekleyen öteki dosyayı bulamıyordu (ikinci süreç sürüm sonrası güncelleme testiydi).
+fn indirme_klasoru() -> PathBuf {
+    indir::indirme_dir().join("rampa").join(std::process::id().to_string())
+}
+
 /// Yeni exe'yi çalışanın yerine koyar. Başarılıysa çağıran yeni sürümü başlatıp kapanmalı.
 pub fn yerine_koy(yeni: &Path, mevcut: &Path) -> Result<(), String> {
+    if !yeni.is_file() {
+        return Err(t!(
+            "İndirilen güncelleme kayboldu (antivirüs ya da temizlik silmiş olabilir). Rampa'yı kapatıp aç, yeniden iner.",
+            "The downloaded update is gone (an antivirus or cleanup may have removed it). Close and reopen Rampa to download it again."
+        ));
+    }
     let eski = mevcut.with_file_name("rampa.old.exe");
     let _ = fs::remove_file(&eski);
     fs::rename(mevcut, &eski).map_err(|e| {
@@ -83,11 +96,15 @@ pub fn yerine_koy(yeni: &Path, mevcut: &Path) -> Result<(), String> {
         return Err(t!("Yeni sürüm yazılamadı: {e}", "Could not write the new version: {e}"));
     }
     let _ = fs::remove_file(yeni);
+    if let Some(u) = yeni.parent() {
+        let _ = fs::remove_dir(u);
+    }
     Ok(())
 }
 
 /// Açılışta: önceki güncellemeden kalan eski exe'yi sil.
 pub fn eskiyi_temizle() {
+    indirme_artiklarini_sil(&indir::indirme_dir().join("rampa"), std::time::Duration::from_secs(6 * 3600));
     if let Ok(exe) = std::env::current_exe() {
         let eski = exe.with_file_name("rampa.old.exe");
         if eski.exists() && eski != exe {
@@ -104,9 +121,57 @@ pub fn eskiyi_temizle() {
     }
 }
 
+/// Yarım kalmış güncellemelerin indirme artıkları: eski düzende ortak `rampa.exe`, yenide süreç klasörleri. Yalnız
+/// `yas`'tan eskiler silinir; o an açık başka bir Rampa'nın yeni indirdiği dosyaya dokunulmaz.
+fn indirme_artiklarini_sil(kok: &Path, yas: std::time::Duration) {
+    let Ok(rd) = fs::read_dir(kok) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let eski = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|g| g > yas);
+        if !eski {
+            continue;
+        }
+        if p.is_dir() {
+            let _ = fs::remove_dir_all(&p);
+        } else {
+            let _ = fs::remove_file(&p);
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn her_surec_kendi_klasorune_indirir_kayip_dosya_acik_mesaj() {
+        let k = indirme_klasoru();
+        assert!(k.ends_with(std::process::id().to_string()));
+        let d = std::env::temp_dir().join(format!("rampa-gunc-yer-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("indir")).unwrap();
+        let mevcut = d.join("Rampa.exe");
+        fs::write(&mevcut, b"eski").unwrap();
+        // başka bir süreç dosyayı silmiş: mevcut exe'ye dokunulmaz, açık mesaj
+        let e = yerine_koy(&d.join("indir").join("rampa.exe"), &mevcut).unwrap_err();
+        assert!(e.contains("kayboldu") || e.contains("gone"), "{e}");
+        assert_eq!(fs::read(&mevcut).unwrap(), b"eski");
+        assert!(!d.join("rampa.old.exe").exists());
+        // normal yol: yerine konur, indirme klasörü boşalıp silinir
+        fs::write(d.join("indir").join("rampa.exe"), b"yeni").unwrap();
+        yerine_koy(&d.join("indir").join("rampa.exe"), &mevcut).unwrap();
+        assert_eq!(fs::read(&mevcut).unwrap(), b"yeni");
+        assert!(!d.join("indir").exists());
+        // artık temizliği: yeni dosyaya dokunmaz, yaşlıyı siler
+        let kok = d.join("artik");
+        fs::create_dir_all(kok.join("1234")).unwrap();
+        fs::write(kok.join("rampa.exe"), b"x").unwrap();
+        indirme_artiklarini_sil(&kok, std::time::Duration::from_secs(3600));
+        assert!(kok.join("1234").exists() && kok.join("rampa.exe").exists());
+        indirme_artiklarini_sil(&kok, std::time::Duration::ZERO);
+        assert!(!kok.join("1234").exists() && !kok.join("rampa.exe").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
 
     /// Gerçek ağ: API'siz yol son sürümü bulur, imzalı exe gerçekten indirilir ve imzası tutar.
     #[test]

@@ -1091,3 +1091,10 @@ Sırada:
 - Kanıt: test `menyoo_vodkada_mods_klasorunden_eziogg_ile_birlikte` (taşıma, aç/kapa, kapalıyken güncelleme, kaldırma; eziogg'a dokunulmaz), 206/206.
 - Kanıtlanmadı: oyunda F7 ile Menyoo + Insert ile OptiScaler birlikte; Yiğit dener (log: menyooStuff\menyoo_proxy.log).
 - 0.6.74 kanıt: 0.6.73→0.6.74 canlı güncelleme hash 802a6f0b (yeni test ayarı C:\CLLL\.calisma\launcher\rampa_test_ayar ile).
+
+## 11.12 13:20 — v0.6.75: güncelleme indirmesi her Rampa sürecine ayrı klasör
+- Sorun (Yiğit, 0.6.73→0.6.74): "Yeni sürüm yazılamadı: Sistem belirtilen dosyayı bulamıyor (os error 2)".
+- Sebep: indirilen güncelleme ortak `%LOCALAPPDATA%\Rampa\indirilen\rampa\rampa.exe`'de "yeniden başlat"ı bekliyordu. Aynı anda açık ikinci Rampa (bu kez benim sürüm sonrası güncelleme testim) aynı dosyayı indirip kendini güncelledi ve dosyayı sildi. Rename geri alındı, Yiğit'in exe'si sağlam kaldı (0.6.73).
+- Çözüm: indirme `indirilen\rampa\<pid>\`; kurulunca klasör silinir; açılışta 6 saatten eski artıklar temizlenir; dosya kaybolduysa mevcut exe'ye hiç dokunulmaz, açık mesaj ("kapatıp aç, yeniden iner").
+- Kural: canlı güncelleme testinde test sürecine ayrı LOCALAPPDATA verilir (eski sürümler ortak klasörü kullanmaya devam ediyor).
+- Kanıt: test `her_surec_kendi_klasorune_indirir_kayip_dosya_acik_mesaj`, 207/207.

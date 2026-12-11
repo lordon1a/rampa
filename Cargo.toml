@@ -1,6 +1,6 @@
 [package]
 name = "rampa"
-version = "0.6.74"
+version = "0.6.75"
 edition = "2021"
 description = "larp için Türkçe başlatıcı (oyun dosyası içermez)"
 
