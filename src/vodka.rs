@@ -604,6 +604,10 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
     if evet(cfg, "vsync", false) {
         v.push(("LARP_VSYNC".into(), "1".into()));
     }
+    // 0.5.3: Settings → Advanced "Async Compute Queue" (varsayılan açık); kapalıyken LARP_ASYNC_COMPUTE=0
+    if !evet(cfg, "asyncCompute", true) {
+        v.push(("LARP_ASYNC_COMPUTE".into(), "0".into()));
+    }
     if evet(cfg, "weatherFix", false) {
         v.push(("LARP_WEATHER_FIX".into(), "1".into()));
     }
@@ -776,7 +780,7 @@ mod test {
         let l = cfg2["launch"].as_object_mut().unwrap();
         for (k, d) in [("allowTearing", serde_json::json!(false)), ("subrenderWorkers", serde_json::json!(16)), ("ultrawide", serde_json::json!(true)),
                        ("dsTriggers", serde_json::json!(false)), ("dsHaptics", serde_json::json!(false)), ("dsLightbar", serde_json::json!("off")),
-                       ("dsTriggerStrength", serde_json::json!("weak")), ("vsync", serde_json::json!(true)), ("weatherFix", serde_json::json!(true)),
+                       ("dsTriggerStrength", serde_json::json!("weak")), ("vsync", serde_json::json!(true)), ("weatherFix", serde_json::json!(true)), ("asyncCompute", serde_json::json!(false)),
                        ("rt", serde_json::json!("off"))] {
             l.insert(k.into(), d);
         }
@@ -786,9 +790,11 @@ mod test {
         assert_eq!(bul2("LARP_XESS_FG").as_deref(), Some(if intel_kart() { "3" } else { "2" }));
         assert_eq!(bul2("LARP_VSYNC").as_deref(), Some("1"));
         assert_eq!(bul2("LARP_WEATHER_FIX").as_deref(), Some("1"));
+        assert_eq!(bul2("LARP_ASYNC_COMPUTE").as_deref(), Some("0"), "0.5.3 Async Compute kapalı");
         assert_eq!(bul2("LARP_RT").as_deref(), Some("hardware"), "eski rt=off hardware olur");
         assert_eq!(bul("LARP_VSYNC"), None);
         assert_eq!(bul("LARP_WEATHER_FIX"), None);
+        assert_eq!(bul("LARP_ASYNC_COMPUTE"), None, "varsayılan açık: verilmez");
         assert_eq!(bul2("LARP_MFG_UNLOCKER"), None, "XeSS FG varken MFG Unlocker verilmez");
         assert_eq!(bul2("LARP_NO_TEARING").as_deref(), Some("1"));
         assert_eq!(bul2("LARP_SUBRENDER_WORKERS").as_deref(), Some("8"));

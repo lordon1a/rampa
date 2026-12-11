@@ -1047,3 +1047,9 @@ Sırada:
 ## 11.12 03:05 — v0.6.68 (Yiğit: shader penceresi "hiçbir ilerleme olmuyor gibi")
 - Ölçüm: VODKA sayacı ilk 1-2 dk 0'da (oyun dosyası taraması), sonra hızla ilerliyor (Yiğit'in makinesi 1:24'te 0, ~3 dk'da 13.248/25.985). Pencere: 0'dayken "başlıyor: ilk bir iki dakika sayı sıfırda durur, normal".
 - VODKA kalan süre vermiyordu (kalan_sn 0 → yanlış "bir dakikadan az kaldı"). Artık BILINMIYOR + Rampa hızdan hesaplar (kalan_tahmin, 20 sn sonra). 203 test geçti.
+- 0.6.68 kanıt: 0.6.67→0.6.68 canlı güncelleme hash cceb9588.
+
+## 11.12 03:27 — v0.6.69 (VODKA 0.5.3)
+- Bekçi 0.5.2→0.5.3: başlatıcı yeni LARP_ASYNC_COMPUTE veriyor. process.rs/config.rs diff'i: tek fark `asyncCompute` (varsayılan true, false → LARP_ASYNC_COMPUTE=0). runtimes/pcsetup/settings değişmedi. Rampa aynısını veriyor (vodka.rs + test).
+- Sürüm notu: ilk açılışta ~6.000 pipeline yeniden; Rampa'nın sürüm başı hazırlığı karşılar.
+- Darner "sonsuz yükleme" Discord cevabı: Darner docs/troubleshooting (nv-profile --mb 2048, warm-manifest-v1.bin, bozuk .rpf).
