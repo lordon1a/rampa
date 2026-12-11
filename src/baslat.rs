@@ -660,6 +660,18 @@ impl Oyun {
 /// VODKA'ya verilen LARP_* ortamı. Oyun da shader hazırlığı da bunu alır: VODKA başlatıcısında ikisi aynı
 /// `prepare_command`'dan geçer (pipeline önbelleği bu ayarlara bağlı; hazırlık farklı ortamla yapılırsa oyun
 /// pipeline'ları yine oynarken derler).
+/// TrueKeys fareyi oyun penceresine gelen WM_INPUT'tan okur (truekeys `camera.rs`, pencere kancası). VODKA 0.5.3'ün
+/// ayrı fare iş parçacığı (`mouselook.rs`, RIDEV_INPUTSINK ile gizli pencereye kayıt) ham fareyi oyun penceresinden
+/// alıyor: TrueKeys'te kamera fareyle dönmüyordu (11.12; truekeys-run.log "no WM_INPUT has reached the mod's window
+/// hook in 15 s"). VODKA'nın kendi kapatma anahtarı `LARP_MOUSE_RAW_THREAD=0`: fare 0.5.2'deki gibi oyun penceresine
+/// kaydedilir. Yalnız TrueKeys kuruluyken; öteki oyuncularda VODKA'nın varsayılanı kalır.
+pub fn truekeys_fare_ayari(ortam: &mut Vec<(String, String)>, truekeys: bool) {
+    if truekeys {
+        ortam.retain(|(k, _)| k != "LARP_MOUSE_RAW_THREAD");
+        ortam.push(("LARP_MOUSE_RAW_THREAD".into(), "0".into()));
+    }
+}
+
 pub fn vodka_ortam(p: &Paket, a: &Ayar) -> Vec<(String, String)> {
     let mut rampa = crate::secenek::ortam(a);
     // Rampa'nın otomatik derleyici sayısı yalnız açıkça seçildiyse (VODKA başlatıcısı vermez)
@@ -713,7 +725,8 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     if butce != "default" {
         vodka_butce_uygula(&mut args, &butce);
     }
-    let ortam = vodka_ortam(p, a);
+    let mut ortam = vodka_ortam(p, a);
+    truekeys_fare_ayari(&mut ortam, crate::modlar::truekeys_aktif(&oyun));
     eziogg_kare_uretimi(&p.ayar_dosyasi(), &p.bin());
     let tus_etkin = tus_simgesi_dll_hazirla(p, &ortam);
     let logs = p.log_dir();
@@ -2138,5 +2151,20 @@ mod eziogg_amd_test {
         super::eziogg_kare_uretimi_kart(&ayar, &bin, true);
         assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "dlss");
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod truekeys_fare_test {
+    #[test]
+    fn truekeys_varken_vodka_fare_is_parcacigi_kapanir() {
+        let mut o = vec![("LARP_X".to_string(), "1".to_string())];
+        super::truekeys_fare_ayari(&mut o, false);
+        assert!(!o.iter().any(|(k, _)| k == "LARP_MOUSE_RAW_THREAD"), "TrueKeys yokken VODKA'nın varsayılanı");
+        super::truekeys_fare_ayari(&mut o, true);
+        super::truekeys_fare_ayari(&mut o, true);
+        let v: Vec<_> = o.iter().filter(|(k, _)| k == "LARP_MOUSE_RAW_THREAD").collect();
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].1, "0");
     }
 }

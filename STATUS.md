@@ -1053,3 +1053,10 @@ Sırada:
 - Bekçi 0.5.2→0.5.3: başlatıcı yeni LARP_ASYNC_COMPUTE veriyor. process.rs/config.rs diff'i: tek fark `asyncCompute` (varsayılan true, false → LARP_ASYNC_COMPUTE=0). runtimes/pcsetup/settings değişmedi. Rampa aynısını veriyor (vodka.rs + test).
 - Sürüm notu: ilk açılışta ~6.000 pipeline yeniden; Rampa'nın sürüm başı hazırlığı karşılar.
 - Darner "sonsuz yükleme" Discord cevabı: Darner docs/troubleshooting (nv-profile --mb 2048, warm-manifest-v1.bin, bozuk .rpf).
+- 0.6.69 yayınlandı (11.12 ~04:05).
+
+## 11.12 04:15 — v0.6.70 (acil: TrueKeys + VODKA 0.5.3'te fare kamerası dönmüyor)
+- Kanıt: Yiğit'in truekeys-run85.log "no WM_INPUT has reached the mod's window hook in 15 s"; VODKA play.log "dedicated raw-input thread active". `LARP_MOUSE_RAW_THREAD` 0.5.2'de yok, 0.5.3'te var (mouselook.rs, RIDEV_INPUTSINK gizli pencere). TrueKeys fareyi oyun penceresinin WM_INPUT'undan okuyor.
+- Düzeltme: TrueKeys aktifken `LARP_MOUSE_RAW_THREAD=0` (VODKA'nın kendi kapatma anahtarı; fare 0.5.2'deki gibi oyun penceresine kaydedilir). baslat.rs `truekeys_fare_ayari` + test. 204 test geçti.
+- Kanıtlanmadı: oyunda deneme (Yiğit oynarken çalıştırmadım). Kanıt = güncellemeden sonraki ilk açılışta play.log.err "raw-input thread disabled" + truekeys-run.log'da WM_INPUT sayısı > 0.
+- VODKA 0.5.4: bekçi ✅; başlatıcıda yalnız PC Setup sayfa dosyası sürücü kontrolü değişti (Rampa'da o boş alan uyarısı yok). Fare kodu değişmedi. Önbellek %APPDATA%'da ortak, 0.5.4 "önbellek bozulmaz" diyor; Rampa'nın sürüm başı hazırlığı 0.5.4'te yine çalışır ama önbellekten gelir (süresi ölçülmedi).
