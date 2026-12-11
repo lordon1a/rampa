@@ -517,6 +517,22 @@ pub const KATALOG: &[ModTanim] = &[
         uyari_tr: "Tek başına çalışır (mods klasöründen yüklenir). Ayarlar oyunda F4; F4'ü Open All Interiors da kullanır.",
         uyari_en: "Runs on its own (loads from the mods folder). Settings in game on F4; Open All Interiors also uses F4.",
     },
+    ModTanim {
+        id: "dispatch_life",
+        ad: "Dispatch Life",
+        yazar: "HUKZSH",
+        repo: "HUKZSH/Dispatch-Life",
+        besleme_env: "RAMPA_MOD_DISPATCH_BESLEME",
+        lisans: "Kişisel",
+        tus: "F4",
+        kategori: 1,
+        renk_hex: "#ffcf5c",
+        yer: Yer::BinDir,
+        aciklama_tr: "Taksi, pizza, posta, kamyon ve araç teslimi: 5 iş, haritada işaretli 3 galeri ve aldığın araçlar için garaj. Tek dosya, menü F4.",
+        aciklama_en: "Taxi, pizza, mail, truck and car delivery: 5 jobs, 3 showrooms marked on the map and a garage for the cars you buy. One file, menu on F4.",
+        uyari_tr: "F4 ile açılır. Tüm larp portlarında bin\\hid.dll olarak kurulur; Menyoo DX12 ile birlikte çalışır. Oyun sürümüne bağlıdır: oyun güncellenince mod kendini kapatır ve güncelleme bekler. Yalnız NVIDIA'da test edildi. Kayıt ve log bin\\DispatchLife altında; kayıtlarını yedekle.",
+        uyari_en: "Opens with F4. Installs as bin\\hid.dll on every larp port; runs alongside Menyoo DX12. Tied to one game build: after a game update it turns itself off until updated. Tested on NVIDIA only. Save and log live in bin\\DispatchLife; back up your saves.",
+    },
 ];
 
 pub const XESS_REPO: &str = "intel/xess";
@@ -1853,6 +1869,19 @@ pub fn varlik<'a>(t: &ModTanim, s: &'a Surum) -> Option<&'a Varlik> {
             let n = v.name.to_ascii_lowercase();
             n.ends_with(".exe") && n.contains("dlss5oneclick")
         }),
+        "dispatch_life" => s
+            .assets
+            .iter()
+            .find(|v| {
+                let n = v.name.to_ascii_lowercase();
+                n.ends_with(".zip") && n.starts_with("dispatchlife")
+            })
+            .or_else(|| {
+                s.assets.iter().find(|v| {
+                    let n = v.name.to_ascii_lowercase();
+                    n.ends_with(".zip") && n.contains("dispatch")
+                })
+            }),
         "streamline" => crate::mfg::sl_varlik(s),
         _ => s.assets.iter().find(|v| v.name.to_ascii_lowercase().ends_with(".zip")),
     }
@@ -1981,6 +2010,14 @@ fn zip_hedef(t: &ModTanim, raw: &str) -> Option<String> {
                 "x3gps.ini" => Some("x3gps.ini".into()),
                 _ => None,
             }
+        }
+        "dispatch_life" => {
+            // zip'te hid.dll + README/LICENSE: bin'e yalnız hid.dll kurulur
+            let r = guvenli_yol(&norm)?;
+            r.rsplit('/')
+                .next()?
+                .eq_ignore_ascii_case("hid.dll")
+                .then(|| "hid.dll".into())
         }
         // VISE eklentileri: zip'in (varsa ilk klasörü atılarak) plugins/ ya da scripts/ ağacı; kaynak, görsel, belge atlanır
         "custom_radio" | "modmee" => vise_agaci(&norm, "plugins/"),
@@ -4257,6 +4294,46 @@ Q = VEH_PUSHBIKE_REAR_BRAKE\r\n";
         assert_eq!(fs::read(&k).unwrap(), b"MZ_KURUCU");
         let _ = fs::remove_dir_all(d);
         let _ = fs::remove_dir_all(&kok);
+    }
+
+    #[test]
+    fn dispatch_life_zip_ve_varlik() {
+        let dl = bul("dispatch_life").unwrap();
+        let surum = Surum {
+            tag_name: "v4.0.3".into(),
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            assets: vec![
+                Varlik { name: "DispatchLife-4.0.3.zip".into(), browser_download_url: "https://x/d".into(), size: 361046, digest: None },
+                Varlik { name: "source.tar.gz".into(), browser_download_url: "https://x/s".into(), size: 1, digest: None },
+            ],
+        };
+        assert_eq!(varlik(dl, &surum).unwrap().name, "DispatchLife-4.0.3.zip");
+        assert_eq!(zip_hedef(dl, "hid.dll").as_deref(), Some("hid.dll"));
+        assert_eq!(zip_hedef(dl, "README.txt"), None);
+        assert_eq!(zip_hedef(dl, "LICENSE.txt"), None);
+        assert_eq!(zip_hedef(dl, "DispatchLife-4.0.3/hid.dll").as_deref(), Some("hid.dll"));
+    }
+
+    #[test]
+    fn dispatch_life_hid_dll_kurulur() {
+        let d = std::env::temp_dir().join(format!("rampa-dispatch-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let h = ModHedef { bin_dir: d.join("bin"), mods_dir: d.join("mods"), oyun_dir: None, port_ad: "larp".into(), rampa_yukleyici: true };
+        fs::create_dir_all(&h.bin_dir).unwrap();
+        let t = bul("dispatch_life").unwrap();
+        let z = d.join("DispatchLife-4.0.3.zip");
+        sahte_zip(&z, &[("hid.dll", b"MZ_DISPATCH"), ("README.txt", b"readme"), ("LICENSE.txt", b"license")]);
+        kur(t, &z, &h, "v4.0.3").unwrap();
+        assert_eq!(fs::read(h.bin_dir.join("hid.dll")).unwrap(), b"MZ_DISPATCH");
+        assert!(!h.bin_dir.join("README.txt").exists());
+        assert!(!h.bin_dir.join("LICENSE.txt").exists());
+        let md = durum(t, &h);
+        assert!(md.kurulu && md.surum == "v4.0.3");
+        kaldir(t, &h).unwrap();
+        assert!(!h.bin_dir.join("hid.dll").exists() && !durum(t, &h).kurulu);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -500,6 +500,8 @@ fn mod_simge(id: &str) -> &'static str {
         "vise_skate" => "M3 10 C3 8.5 4 8 5 8 L19 8 C20 8 21 8.5 21 10 C21 11.5 20 12 19 12 L5 12 C4 12 3 11.5 3 10 Z M8 12 L8 14 M16 12 L16 14 M8 16 A1.6 1.6 0 1 0 8.01 16 M16 16 A1.6 1.6 0 1 0 16.01 16",
         // VI-Stance: alçak araba + tekerlek eğimi
         "vi_stance" => "M2 15 L4 11 L9 10 L12 7 L17 7 L20 10 L22 11 L22 15 Z M6 15 L5 19 M8 15 L9 19 M16 15 L15 19 M18 15 L19 19",
+        // Dispatch Life: iş aracı (taksi)
+        "dispatch_life" => "M4 15 L6 10 L9 8 L15 8 L18 10 L20 15 Z M5 15 L5 18 M19 15 L19 18 M7 16 A1.5 1.5 0 1 0 7.01 16 M17 16 A1.5 1.5 0 1 0 17.01 16 M9 6 L15 6 L15 8 L9 8 Z",
         _ => "M12 3 L21 12 L12 21 L3 12 Z",
     }
 }
@@ -604,6 +606,7 @@ fn modlar_yaz(ui: &AppWindow, d: &Durum) {
                 "larpfpv" => 21,
                 "vise_skate" => 22,
                 "vi_stance" => 23,
+                "dispatch_life" => 24,
                 _ => 0,
             },
             ad: t.ad.into(),
