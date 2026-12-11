@@ -1344,12 +1344,17 @@ fn donanim(d: &Durum) -> tahmin::Donanim {
 }
 
 fn kare_siniri(d: &Durum) -> f32 {
-    d.paket.as_ref().map(|p| kare_hizi(p).parse().unwrap_or(60.0)).unwrap_or(60.0)
+    d.paket.as_ref().map(|p| kare_hizi(p).parse().unwrap_or(if p.vodka() { VODKA_OYUN_KARE } else { 60.0 })).unwrap_or(60.0)
 }
 
 /// Kare sınırı. Resmi larp ve Gimzzy V4'te yeri settings.ini (F10 → Picture → Frame-rate cap): Rampa onu
 /// ortam değişkeniyle verirse larp F10'da kilitler. Gimzzy V2/V3'te options.ini (ortamla verilir).
+/// VODKA'da "default": oyunun kendi sınırı (title'ın 30'u; VODKA'nın seçenekleri 20/30/40/60).
 fn kare_hizi(p: &larp::Paket) -> String {
+    if p.vodka() {
+        let v = grafik::deger(&p.ayar_dosyasi(), "frame_rate");
+        return if ["20", "30", "40", "60"].contains(&v.as_str()) { v } else { "default".into() };
+    }
     let eski = baslat::secenekler(&p.dir).kare_hizi;
     if p.gimzzy() && !p.gimzzy_v4() {
         return eski;
@@ -1363,7 +1368,14 @@ fn kare_hizi(p: &larp::Paket) -> String {
     if gecerli.contains(&v.as_str()) { v } else { eski }
 }
 
+/// VODKA kendi başlatıcısında "default" bıraktığında oyunun kare sınırı (title 30 ile açılır).
+const VODKA_OYUN_KARE: f32 = 30.0;
+
 fn kare_yaz(p: &larp::Paket, v: &str) {
+    if p.vodka() {
+        let _ = grafik::yaz(&p.ayar_dosyasi(), &[("picture", "frame_rate", v.to_string())]);
+        return;
+    }
     if ["30", "40", "60"].contains(&v) {
         let _ = baslat::secenek_yaz(&p.dir, "frame_rate", v);
     }
@@ -2115,9 +2127,14 @@ fn grafik_yaz(ui: &AppWindow, d: &Durum) {
     let kare_satir = GrafikSatir {
         anahtar: "rampa_kare".into(),
         ad: t!("Kare sınırı", "Frame-rate cap").into(),
-        aciklama: t!("En fazla kaç fps. 60 bırak; laptop ısınıyorsa 40 ya da 30.", "The most fps allowed. Leave at 60; 40 or 30 if your laptop runs hot.").into(),
-        deger: format!("{kare} fps").into(),
-        farkli: kare != "60",
+        aciklama: if p.vodka() {
+            t!("En fazla kaç fps. Oyunun kendisi 30'da tutar, VODKA'nın başlatıcısı da değiştirmez. Akıcı oyun için 60 seç; laptop ısınıyorsa 40.",
+               "The most fps allowed. The game holds 30 by itself and VODKA's launcher leaves it. Pick 60 for smooth play; 40 if your laptop runs hot.")
+        } else {
+            t!("En fazla kaç fps. 60 bırak; laptop ısınıyorsa 40 ya da 30.", "The most fps allowed. Leave at 60; 40 or 30 if your laptop runs hot.")
+        }.into(),
+        deger: if kare == "default" { t!("Oyunun kendi · 30 fps", "Game's own · 30 fps") } else { format!("{kare} fps") }.into(),
+        farkli: if p.vodka() { kare != "default" } else { kare != "60" },
         baslik: false,
     };
     let satir = |s: &grafik::Satir| GrafikSatir {
@@ -3294,9 +3311,12 @@ fn oyunu_baslat(ui: &AppWindow) {
         }
         let Some(p) = dd.paket.as_ref() else { return };
         let dosya = p.ayar_dosyasi();
-        // Eski Rampa kare sınırını ortamla verirdi (F10'da kilitliydi): resmi larp ve Gimzzy V4'te dosyada
-        // yoksa bir kez oraya taşı, bundan sonra F10 değiştirir
-        if (!p.gimzzy() || p.gimzzy_v4()) && grafik::deger(&dosya, "frame_rate") == "default" {
+        // Kare sınırı paketin kendi başlatıcısındaki gibi: larp/dilih/SAS-CNF'nin launch.ps1'i options.ini'deki değeri
+        // (paketle gelen 60) LARP_FRAME_RATE ile verir, Gimzzy V4'ün launch.ps1'i settings.ini'deki "default"u options.ini
+        // değerine çevirir. Rampa bunu settings.ini'ye yazar (F10'da kilitlenmesin). VODKA'nın başlatıcısı bu ayara hiç
+        // dokunmaz (oyunun kendi sınırı, 30): Rampa 0.6.70'e kadar VODKA'ya da 60 yazıyordu, Klasik de seçili görünmez
+        // oluyordu (11.12 Yiğit: "oyunun değerine bırak"). VODKA'da yalnız oyuncu Grafik'ten ya da F10'dan seçerse yazılır.
+        if (!p.gimzzy() || p.gimzzy_v4()) && !p.vodka() && grafik::deger(&dosya, "frame_rate") == "default" {
             let _ = grafik::yaz(&dosya, &[("picture", "frame_rate", baslat::secenekler(&p.dir).kare_hizi)]);
         }
         // klavyeyle oynayana larp'ın F10 Kontrol modu "klavye + fare": sanal/hayalet bir kol WASD'yi kapatamasın
@@ -3889,6 +3909,10 @@ fn klasik_uygula(ui: &AppWindow) {
             let _ = baslat::secenek_yaz(&p.dir, k, v);
         }
     }
+    // VODKA paketinde options.ini yoktur, Rampa'nın akış bütçesi seçimiyle oluşur: Klasik VODKA'nın kendi bütçesine döner
+    if p.vodka() && p.dir.join("options.ini").is_file() {
+        let _ = baslat::secenek_yaz(&p.dir, "stream_budget", "default");
+    }
     match grafik::klasik_yaz(&p.ayar_dosyasi(), grafik::Taban::of(&p)) {
         Ok(()) => {
             let m = t!("Klasik seçildi: tüm grafik ve başlatma ayarları paketin kutudan çıktığı haline döndü. Önceki ayarların settings.ini.klasik-oncesi'nde.",
@@ -3962,13 +3986,16 @@ fn grafik_degistir(ui: &AppWindow, anahtar: &str, yon: i32) {
     if anahtar == "rampa_kare" {
         let sec: &[&str] = if p.gimzzy_v4() {
             &["30", "40", "60", "90", "120", "144"]
+        } else if p.vodka() {
+            &["default", "30", "40", "60"]
         } else {
             &["30", "40", "60"]
         };
         let v: Vec<String> = sec.iter().map(|s| s.to_string()).collect();
         let yeni = dondur(&v, &kare_hizi(p));
         kare_yaz(p, &yeni);
-        ui.set_grafik_mesaj(t!("Kare sınırı {yeni} fps. Oyunu bir sonraki açışında geçerli.", "Frame-rate cap {yeni} fps. Applies the next time you start the game.").into());
+        let ad = if yeni == "default" { t!("oyunun kendi (30 fps)", "the game's own (30 fps)") } else { format!("{yeni} fps") };
+        ui.set_grafik_mesaj(t!("Kare sınırı: {ad}. Oyunu bir sonraki açışında geçerli.", "Frame-rate cap: {ad}. Applies the next time you start the game.").into());
         ui.set_grafik_mesaj_hata(false);
         grafik_yaz(ui, &dd);
         return;

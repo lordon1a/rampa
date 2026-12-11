@@ -1060,3 +1060,10 @@ Sırada:
 - Düzeltme: TrueKeys aktifken `LARP_MOUSE_RAW_THREAD=0` (VODKA'nın kendi kapatma anahtarı; fare 0.5.2'deki gibi oyun penceresine kaydedilir). baslat.rs `truekeys_fare_ayari` + test. 204 test geçti.
 - Kanıtlanmadı: oyunda deneme (Yiğit oynarken çalıştırmadım). Kanıt = güncellemeden sonraki ilk açılışta play.log.err "raw-input thread disabled" + truekeys-run.log'da WM_INPUT sayısı > 0.
 - VODKA 0.5.4: bekçi ✅; başlatıcıda yalnız PC Setup sayfa dosyası sürücü kontrolü değişti (Rampa'da o boş alan uyarısı yok). Fare kodu değişmedi. Önbellek %APPDATA%'da ortak, 0.5.4 "önbellek bozulmaz" diyor; Rampa'nın sürüm başı hazırlığı 0.5.4'te yine çalışır ama önbellekten gelir (süresi ölçülmedi).
+- 0.6.70 kanıt: 0.6.69→0.6.70 canlı güncelleme hash 649fd9f6.
+
+## 11.12 04:50 — v0.6.71 (Klasik'te oyun ayarına dokunma denetimi; kare sınırı)
+- Denetim: Rampa'nın kendiliğinden yazdıkları — kare sınırı (frame_rate 60, her Oyna), Gimzzy tuş simgesi (TrueKeys çift simge), eziogg (kuruluysa + NVIDIA), onarımlar (Streamline DLL'siz fg_backend, eski Rampa düşük görüş değerleri), larp F10 kontrol modu mnk (klavye oyuncusu). Ayar dosyası dışı: NVIDIA heap, Windows GPU tercihi, larp/Gimzzy derleyici iş parçacığı. Uyumsuz grafik ayarında yalnız uyarı.
+- Kanıt: larp/dilih/SAS launch.ps1 + options.ini frame_rate=60 → LARP_FRAME_RATE (paketin kendisi 60); Gimzzy V4 launch.ps1 settings.ini "default"u options.ini değerine çevirir. VODKA başlatıcısı (main.ts settingValue, settings.rs save) frame_rate'e dokunmaz → oyunun 30'u.
+- Yiğit kararı (11.12): "Oyunun değerine bırak". VODKA'da Rampa artık frame_rate yazmaz; Grafik → Kare sınırı VODKA'da "Oyunun kendi · 30 fps / 30 / 40 / 60"; options.ini'ye yazılmaz. Öteki portlar paketin kendi başlatıcısı gibi (değişmedi). Klasik göstergesi: resmi larp'ta Rampa'nın yazdığı frame_rate sayılmaz (Taban::kare_paketten), VODKA'da sayılır. VODKA Klasik'i Rampa'nın options.ini akış bütçesini de sıfırlar. Mevcut dosyalarındaki 60'a dokunulmadı.
+- Kanıt: 205 test; gizli ekran (geçici VODKA data, RAMPA_VODKA_EV): "Oyunun kendi · 30 fps", Klasik SEÇİLİ.

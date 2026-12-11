@@ -467,14 +467,23 @@ fn satir_degerleri(m: &str) -> Vec<(String, String)> {
 pub struct Taban {
     pub gimzzy_v4: bool,
     pub dilih: bool,
+    pub vodka: bool,
 }
 
 impl Taban {
-    pub const GIMZZY_V4: Taban = Taban { gimzzy_v4: true, dilih: false };
-    pub const DILIH: Taban = Taban { gimzzy_v4: false, dilih: true };
+    pub const GIMZZY_V4: Taban = Taban { gimzzy_v4: true, dilih: false, vodka: false };
+    pub const DILIH: Taban = Taban { gimzzy_v4: false, dilih: true, vodka: false };
+    pub const VODKA: Taban = Taban { gimzzy_v4: false, dilih: false, vodka: true };
 
     pub fn of(p: &crate::larp::Paket) -> Taban {
-        Taban { gimzzy_v4: p.gimzzy_v4(), dilih: p.dilih() }
+        Taban { gimzzy_v4: p.gimzzy_v4(), dilih: p.dilih(), vodka: p.vodka() }
+    }
+
+    /// Kare sınırını paketin options.ini'si veriyor mu (resmi larp, larp-amd, SAS-CNF, Gimzzy V2/V3: launch.ps1
+    /// `LARP_FRAME_RATE`). Rampa o değeri her Oyna'da settings.ini'ye yazar; Klasik sayılırken ona bakılmaz.
+    /// VODKA'da (başlatıcısı dokunmaz) ve Gimzzy V4'te ([`GIMZZY_TAZE`]) sayılır.
+    fn kare_paketten(&self) -> bool {
+        !self.vodka && !self.gimzzy_v4
     }
 
     pub fn korunur(&self, k: &str) -> bool {
@@ -518,7 +527,11 @@ pub fn klasik_mi(dosya: &Path, taban: Taban) -> bool {
     let gimzzy_v4 = taban.gimzzy_v4;
     let Ok(m) = fs::read_to_string(dosya) else { return true };
     let satirlar = satir_degerleri(&m);
-    let sayilir = |k: &str| !ACILISTA_RAMPA.iter().any(|a| anahtar_eslesir(a, k)) && !taban.korunur(k);
+    let sayilir = |k: &str| {
+        !ACILISTA_RAMPA.iter().any(|a| anahtar_eslesir(a, k))
+            && !taban.korunur(k)
+            && !(taban.kare_paketten() && anahtar_eslesir("frame_rate", k))
+    };
     satirlar.iter().filter(|(k, _)| sayilir(k)).all(|(k, v)| v == taze_deger(k, gimzzy_v4))
         && (!gimzzy_v4
             || GIMZZY_TAZE.iter().filter(|(_, k, _)| sayilir(k)).all(|(_, k, v)| {
@@ -1024,6 +1037,21 @@ first_person = on
         assert!(m.contains("; ölçekleyici"), "yorumlar kalır");
         assert_eq!(fs::read_to_string(f.with_extension("ini.klasik-oncesi")).unwrap(), once, "önceki dosya yedekte");
         assert!(onayar_bul(&f, Kart::Rtx, 8.0).is_none(), "Klasik hiçbir hazır ayara benzemez");
+    }
+
+    #[test]
+    fn klasik_kare_siniri_paketin_baslaticisi_gibi() {
+        // Resmi larp: Rampa her Oyna'da options.ini'nin 60'ını yazar (launch.ps1 gibi): Klasik yine Klasik
+        let f = gecici("klasik-kare");
+        fs::write(&f, "[picture]\r\nupscaler = default\r\nframe_rate = default\r\n").unwrap();
+        klasik_yaz(&f, Taban::default()).unwrap();
+        yaz(&f, &[("picture", "frame_rate", "60".into())]).unwrap();
+        assert!(klasik_mi(&f, Taban::default()));
+        // VODKA: başlatıcısı kare sınırına dokunmaz; 60 yazılıysa oyunun kendi hali değil
+        assert!(!klasik_mi(&f, Taban::VODKA));
+        klasik_yaz(&f, Taban::VODKA).unwrap();
+        assert_eq!(deger(&f, "frame_rate"), "default");
+        assert!(klasik_mi(&f, Taban::VODKA));
     }
 
     #[test]
