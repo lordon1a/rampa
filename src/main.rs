@@ -3384,6 +3384,28 @@ fn oyunu_baslat(ui: &AppWindow) {
             ui.set_bildirim(t!("Test modu: oyun başlatılmadı.", "Test mode: the game was not started.").into());
             return;
         }
+        // RivaTuner / Afterburner + kare üretimi: oyun açılışta çöküyordu (11.12 Discord, VODKA 0.5.5 + OptiScaler).
+        // Önce Afterburner (RTSS'i yeniden açar), sonra RTSS; zorlamadan kapatılır, kapanmazsa oyuncuya söylenir.
+        let fg_mod = modlar::optiscaler_aktif(&bin) || modlar::eziogg_aktif(&bin) || modlar::xemfg_aktif(&bin);
+        if baslat::katman_kapatilmali(fg_mod, &grafik::deger(&dosya, "frame_generation")) {
+            let acik: Vec<(&str, &str)> = sistem::KATMANLAR.iter().rev().copied().filter(|(e, _)| sistem::surec_var(e)).collect();
+            if !acik.is_empty() {
+                for (e, _) in &acik {
+                    takilma::kapat(e);
+                }
+                std::thread::sleep(Duration::from_millis(500));
+                let kalan: Vec<&str> = acik.iter().filter(|(e, _)| sistem::surec_var(e)).map(|(_, ad)| *ad).collect();
+                if !kalan.is_empty() {
+                    ui.set_bildirim(t!("{} kapanmadı: kare üretimiyle birlikte oyunu açılışta çökertir. Sistem tepsisinden kapatıp tekrar Oyna'ya bas.",
+                                       "{} didn't close: together with frame generation it crashes the game at start. Close it from the system tray and press Play again.",
+                                       kalan.join(", ")).into());
+                    return;
+                }
+                let adlar = acik.iter().map(|(_, ad)| *ad).collect::<Vec<_>>().join(", ");
+                ui.set_bildirim(t!("{} kapatıldı: kare üretimiyle birlikte oyunu açılışta çökertiyor. Oyundan sonra yeniden açabilirsin.",
+                                   "Closed {}: together with frame generation it crashes the game at start. You can reopen it after playing.", adlar).into());
+            }
+        }
         // kaldığın kayıt: en son Oyna'da kullanılan kayıt (başka paket/Gimzzy) bu paketinkinden yeniyse gelir.
         // Oyuncu profili başına ayrı: bir profilin kaydı başkasınınkine hiç gelmez.
         crate::profil::hazirla(dd.paket.as_ref().unwrap());

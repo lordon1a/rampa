@@ -1,5 +1,13 @@
 # Rampa — STATUS
 
+## 11.12 — v0.6.77 hazır (imzalı yayın yayinla.ps1 ile Yiğit'in makinesinde)
+- Discord çökmeleri (VODKA 0.5.5): (1) dstorage zlib isteği hr=0x8007000d → oyun larp-image+0x32cd692'de "write 0x18"
+  çöküyordu; Rampa genel 0xC0000005 (VRAM/mod) diyordu. Artık "oyun verisi açılamadı: dosyaları yeniden çıkar / larp dene".
+  (2) eziogg OptiScaler+XeFG ile RTSSHooks64 d3d11.dll'de çöktü: çökme metni RivaTuner'ı söyler, ayrıca Oyna'da kare üretimi
+  (mod ya da oyun içi) açıksa RTSS/Afterburner zorlamadan kapatılır, kapanmazsa oyun açılmaz ve söylenir (baslat::katman_kapatilmali).
+  (3) 0x887A0005 (Kathrin): mevcut "GPU zaman aşımı" metni doğru, Rampa kaynaklı iz yok; play.log beklenir.
+- Testler (Linux, hizli): 196 geçti, 9 hata bu değişiklikten önce de aynı (Windows yolu/izinlerine bağlı testler).
+
 ## 10.12 20:25 — v0.6.55 YAYINDA (canlı güncelleme 0.6.54 -> 0.6.55 görünmez masaüstünde geldi, yayından ~2 dk sonra)
 - Paylaşılan mod dosyası hatası (Yiğit, VODKA: Menyoo açık görünüyor, dxgi.dll OptiScaler): iki mod aynı `.kapali` adını
   kullanıyor, ikinci kapatma birincinin kopyasını siliyordu. Artık paylaşılan dosya `<dosya>.<mod id>.kapali`'ya kapanır,

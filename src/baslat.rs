@@ -1091,6 +1091,13 @@ pub fn monitore_tasi(pid: u32, monitor_no: usize, cercevesiz: bool) {
 #[cfg(not(windows))]
 pub fn monitore_tasi(_pid: u32, _monitor_no: usize, _cercevesiz: bool) {}
 
+/// RivaTuner / MSI Afterburner Oyna'da kapatılsın mı: kare üretimi bir moddan (OptiScaler, eziogg, XeSS MFG) geliyorsa
+/// ya da oyun içinde açıksa. RTSS'in kancası kare üretiminin takas zincirine girip oyunu açılışta düşürüyor (11.12 VODKA
+/// 0.5.5 play.log: libxess_fg → dxgi → RTSSHooks64 → d3d11.dll 0xC0000005).
+pub fn katman_kapatilmali(fg_mod: bool, fg_ayar: &str) -> bool {
+    fg_mod || !matches!(fg_ayar.trim().to_ascii_lowercase().as_str(), "" | "off" | "default" | "0" | "false")
+}
+
 /// Oyun bitince ne oldu: kod 0 temiz (199: Gimzzy V4 F10 "Restart now"); değilse NTSTATUS çıkış kodu ve log sonundan sade açıklama.
 pub fn cikis_aciklama(kod: Option<i32>, log_dir: Option<&Path>) -> Option<String> {
     if matches!(kod, Some(0) | Some(199)) {
@@ -1923,6 +1930,10 @@ larp: unhandled exception 0xc0000005 at larp-image-b99f876b74d4a77f.dll+0x32cd69
 ").unwrap();
         let rt = cikis_aciklama(Some(0xC000_0005_u32 as i32), Some(&d)).unwrap();
         assert!(rt.contains("RivaTuner"), "{rt}");
+        // Oyna'da RTSS kapatma kuralı
+        assert!(katman_kapatilmali(true, "off"), "kare üretimi modu kurulu");
+        assert!(katman_kapatilmali(false, "4x") && katman_kapatilmali(false, "on"));
+        assert!(!katman_kapatilmali(false, "off") && !katman_kapatilmali(false, "default") && !katman_kapatilmali(false, ""));
         fs::write(d.join("play.log"), "write failed: There is not enough space on the disk. (os error 112)
 ").unwrap();
         for satir in [
