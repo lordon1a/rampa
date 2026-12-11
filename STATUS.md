@@ -1081,3 +1081,4 @@ Sırada:
 - Gün batımı: Profil kutusu iki satır (Profil + Çözünürlük, 248 px, koyu zemin); sade: Oyuncu çipinin solunda "Çözünürlük: …" çipi. Liste: oyna.slint CozunurlukListe (PopupWindow). Başka portta gizli/—.
 - Ekran testi: RAMPA_TEST_COZ=1 listeyi açık başlatır. Gizli ekranla iki tema, açık/kapalı görüldü.
 - 0.6.73 kanıt: 0.6.72→0.6.73 canlı güncelleme hash d9c8db18.
+- Park (11.12): TrueKeys gaz göstergesi (pressure_key = LAlt) Alt+Tab'da fareyle kayıp throttle %84'te kalabiliyor (Yiğit'in truekeys-run86.log 1079 sn). Tuşu Rampa'da değiştirme önerisi: Yiğit "şimdilik kalsın". Aynı log 0.6.70 fare düzeltmesini doğruladı (11.685 WM_INPUT).
