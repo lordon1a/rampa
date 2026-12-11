@@ -279,7 +279,8 @@ pub fn ilerleme_ayristir(satir: &str) -> Option<Ilerleme> {
     // VODKA prepare-shaders: `PROGRESS 812/4096` (yalnız shader çevirisi sayılır)
     if let Some(k) = satir.trim().strip_prefix("PROGRESS ") {
         let (y, t) = k.trim().split_once('/')?;
-        return Some(Ilerleme { yapilan: y.parse().ok()?, toplam: t.parse().ok()?, asama: "shaders".into(), kalan_sn: 0 });
+        // VODKA kalan süre vermez: BILINMIYOR, Rampa hızdan kendisi hesaplar (`kalan_tahmin`)
+        return Some(Ilerleme { yapilan: y.parse().ok()?, toplam: t.parse().ok()?, asama: "shaders".into(), kalan_sn: BILINMIYOR });
     }
     let p: Vec<&str> = satir.trim().split(' ').collect();
     if p.len() != 4 || p[0] != "progress" {
@@ -299,6 +300,20 @@ pub fn asama_adi(asama: &str) -> String {
 }
 
 /// Kalan süre (Prepare.Count): ilk ölçümde "süre hesaplanıyor", <1 dk, ~N dk, ~N sa.
+/// Kalan süre bilinmiyor (VODKA `PROGRESS a/b` yalnız sayı verir).
+pub const BILINMIYOR: u64 = u64::MAX;
+
+/// VODKA: kalan süre ilk çevrilen shader'dan bu yana geçen hızdan. `ilk` = (ilk ilerlemenin anı, o andaki sayı);
+/// 20 sn dolmadan ya da sayı kıpırdamadıysa tahmin yok.
+pub fn kalan_tahmin(yapilan: u64, toplam: u64, ilk: (std::time::Instant, u64)) -> u64 {
+    let gecen = ilk.0.elapsed().as_secs_f64();
+    let yeni = yapilan.saturating_sub(ilk.1);
+    if gecen < 20.0 || yeni == 0 {
+        return BILINMIYOR;
+    }
+    (toplam.saturating_sub(yapilan) as f64 / (yeni as f64 / gecen)) as u64
+}
+
 pub fn kalan_metni(i: &Ilerleme) -> String {
     if i.toplam > 0 && i.yapilan >= i.toplam && i.asama == "shaders" {
         // sayaç başlananları sayar: en ağır son shader'lar burada bitiyor. Boş önbellekte (ilk kurulum) birkaç dakika
@@ -308,7 +323,10 @@ pub fn kalan_metni(i: &Ilerleme) -> String {
     } else if i.toplam > 0 && i.yapilan >= i.toplam {
         t!("bitiyor", "finishing")
     } else if i.yapilan == 0 {
-        t!("süre hesaplanıyor", "working out the time left")
+        // VODKA oyun dosyasını tarar, sayaç ilk 1-2 dakika 0'da kalır (11.12 Yiğit: "hiçbir ilerleme olmuyor gibi")
+        t!("başlıyor: ilk bir iki dakika sayı sıfırda durur, normal", "starting: the count stays at zero for the first minute or two, that's normal")
+    } else if i.kalan_sn == BILINMIYOR {
+        t!("kalan süre hesaplanıyor", "working out the time left")
     } else if i.kalan_sn < 60 {
         t!("bir dakikadan az kaldı", "under a minute left")
     } else if i.kalan_sn < 5400 {
@@ -713,6 +731,13 @@ mod vodka_ilerleme_test {
     fn vodka_progress_satiri() {
         let i = super::ilerleme_ayristir("PROGRESS 812/4096").unwrap();
         assert_eq!((i.yapilan, i.toplam, i.asama.as_str()), (812, 4096, "shaders"));
+        assert_eq!(i.kalan_sn, super::BILINMIYOR, "VODKA kalan süre vermez: 'bir dakikadan az' yazılmasın");
+        assert!(!super::kalan_metni(&i).contains("dakikadan az") && !super::kalan_metni(&i).contains("under a minute"));
+        // 60 sn'de 1200 shader: 3496 kalan ~175 sn
+        let ilk = (std::time::Instant::now() - std::time::Duration::from_secs(60), 0);
+        let k = super::kalan_tahmin(1200, 4696, ilk);
+        assert!((170..=180).contains(&k), "{k}");
+        assert_eq!(super::kalan_tahmin(1200, 4696, (std::time::Instant::now(), 0)), super::BILINMIYOR, "20 sn dolmadan tahmin yok");
         assert!(super::ilerleme_ayristir("prepared     0/0 shaders").is_none());
         assert!(super::ilerleme_ayristir("progress 81641/83799 pipelines 34").is_some());
     }

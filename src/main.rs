@@ -272,6 +272,8 @@ thread_local! {
     static HAZIRLIK: RefCell<Option<HazirlikPencere>> = const { RefCell::new(None) };
     /// hazırlığın başlangıcı: pencerede geçen süre (ilerleme durgun görünse de çalıştığı anlaşılsın)
     static HAZIRLIK_BAS: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    /// VODKA kalan süre tahmini için ilk ilerlemenin anı ve sayısı
+    static HAZIRLIK_ILK: std::cell::Cell<Option<(Instant, u64)>> = const { std::cell::Cell::new(None) };
 }
 
 /// Hazırlık penceresini kurar (henüz göstermez): Rampa'nın görünümü ve dili, ortasına konum.
@@ -310,6 +312,7 @@ fn hazirlik_penceresi_kur(ui: &AppWindow) {
     ));
     HAZIRLIK.with(|h| *h.borrow_mut() = Some(w));
     HAZIRLIK_BAS.with(|b| b.set(Some(Instant::now())));
+    HAZIRLIK_ILK.with(|c| c.set(None));
 }
 
 fn hazirlik_goster() {
@@ -3442,6 +3445,19 @@ fn dilih_ilerleme(ui: &AppWindow, i: &dilih::Ilerleme) {
     if durum().borrow().on_derleme.is_none() {
         return;
     }
+    let mut i = i.clone();
+    if i.kalan_sn == dilih::BILINMIYOR && i.yapilan > 0 {
+        let ilk = HAZIRLIK_ILK.with(|c| match c.get() {
+            Some(v) if v.1 <= i.yapilan => v,
+            _ => {
+                let v = (Instant::now(), i.yapilan);
+                c.set(Some(v));
+                v
+            }
+        });
+        i.kalan_sn = dilih::kalan_tahmin(i.yapilan, i.toplam, ilk);
+    }
+    let i = &i;
     // "list": neyin değiştiğine bakıyor (çoğu zaman ~3 sn); dilih de penceresini bu aşamada açmaz
     if i.asama == "list" {
         return;
