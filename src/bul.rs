@@ -65,9 +65,21 @@ pub fn larp_zip_mi(zip: &Path) -> bool {
             && adlar.iter().any(|m| m.starts_with(&format!("{}shader-replace/", &n[..n.len() - "vodka.exe".len()])))
     });
     vodka || adlar.iter().any(|n| {
-        n.ends_with("bin/larp.exe")
-            && n.matches('/').count() <= 3
-            && adlar.contains(&format!("{}launch.ps1", &n[..n.len() - "larp.exe".len()]))
+        if !n.ends_with("bin/larp.exe") || n.matches('/').count() > 3 {
+            return false;
+        }
+        let bin = &n[..n.len() - "larp.exe".len()]; // ".../bin/"
+        let kok = &bin[..bin.len() - "bin/".len()]; // ".../"
+        adlar.contains(&format!("{bin}launch.ps1"))
+            // 1.2.6-rc / dilih 1.4: launch.ps1 yok, paket işareti bin\BUILD.txt ya da shader-replace
+            || adlar.contains(&format!("{bin}BUILD.txt"))
+            || adlar.iter().any(|m| m.starts_with(&format!("{bin}shader-replace/")))
+            || adlar.contains(&format!("{kok}BUILD.txt"))
+            || adlar.contains(&format!("{kok}configure.cmd"))
+            || adlar.contains(&format!("{kok}configure.ps1"))
+            || adlar.contains(&format!("{kok}options.ini"))
+            || adlar.contains(&format!("{kok}dilih-stable.exe"))
+            || adlar.contains(&format!("{kok}larp-launcher.exe"))
     })
 }
 
@@ -164,7 +176,10 @@ fn zip_surumu(zip: &Path) -> String {
                 None => "SAS-CNF".into(),
             });
         }
-        if adlar.iter().any(|n| n.replace('\\', "/").to_ascii_lowercase().ends_with("larp-launcher.exe")) {
+        if adlar.iter().any(|n| {
+            let n = n.replace('\\', "/").to_ascii_lowercase();
+            n.ends_with("larp-launcher.exe") || n.ends_with("dilih-stable.exe")
+        }) {
             let ad = zip.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             return Some(match crate::larp::sas_ad_surum(ad) {
                 Some(v) => format!("larp-dilih {v}"),
@@ -271,6 +286,23 @@ mod test {
             z.finish().unwrap();
         }
         assert!(!larp_zip_mi(&baska), "launch.ps1 yoksa larp değil");
+        // dilih 1.4: launch.ps1 yok, bin\BUILD.txt var
+        let dilih = d.join("dilih-stable-1.4.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&dilih).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            for (ad, veri) in [
+                ("dilih-stable/dilih-stable.exe", &b"MZ"[..]),
+                ("dilih-stable/bin/larp.exe", b"MZ.."),
+                ("dilih-stable/bin/BUILD.txt", b"dilih-stable 1.4\r\n"),
+            ] {
+                z.start_file(ad, o).unwrap();
+                z.write_all(veri).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        assert!(larp_zip_mi(&dilih), "dilih 1.4 zip'i taninmali");
+        assert_eq!(zip_surumu(&dilih), "larp-dilih v1.4");
         let _ = fs::remove_dir_all(d);
     }
 }

@@ -1508,6 +1508,7 @@ fn paket_yaz(ui: &AppWindow, d: &Durum) {
     }
     ui.set_series_x(d.ayar.series_x);
     ui.set_port_ozel(d.ayar.port == Port::Ozel);
+    ui.set_vodka_port(d.paket.as_ref().is_some_and(|p| p.vodka()));
     ui.set_ozel_exe(d.ayar.ozel_exe.as_ref().map(|p| p.display().to_string()).unwrap_or_default().into());
     ui.set_ozel_arg(d.ayar.ozel_arg.clone().into());
     ui.set_rampa_surum(format!("v{}", guncelle::SURUM).into());
@@ -1938,7 +1939,14 @@ fn eski_surum_kur(ui: &AppWindow, i: usize) {
         ui.set_bildirim(t!("Önce oyunu kapat.", "Close the game first.").into());
         return;
     }
+    if durum().borrow().indiriyor {
+        ui.set_bildirim(t!("Bir indirme zaten sürüyor.", "A download is already running.").into());
+        return;
+    }
     ui.set_eski_surum_pencere(false);
+    // Kurulum sihirbazı başka adımda açık kalmışsa eski sürüm indirmesi görünmüyordu (12.12 Discord:
+    // eski VODKA sürümü seçilince önceki sayfaya dönüyordu). İndirme akışı ilerleme sayfasını yeniden açar.
+    ui.set_kurulum(0);
     match ui.get_eski_surum_port() {
         // en yeni değilse sabitlenir: otomatik port güncellemesi seçilen eski sürümü hemen ezmesin (10.12 Discord:
         // "VODKA 5.0'ı seçiyorum ama 5.1 indiriyor")
@@ -6206,8 +6214,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(dir) => larp_ata(&ui, &dir),
                 None => {
                     ui.set_kurulum_hata(true);
-                    ui.set_kurulum_bilgi(t!("{} içinde larp yok (bin\\larp.exe). larp zip'ini açtığın klasörü seç ya da \"İndir\" ile kur.",
-                                            "No larp in {} (bin\\larp.exe). Pick the folder you unpacked larp into, or install it with \"Download\".", kisalt(&secilen)).into());
+                    // 12.12 Discord: antivirüs bin\larp.exe'yi silince Rampa "larp yok" diyordu; sebebini söyle.
+                    ui.set_kurulum_bilgi(t!("{} içinde larp yok (bin\\larp.exe). larp zip'ini açtığın klasörü seç ya da \"İndir\" ile kur. Dosya duruyorsa antivirüs karantinaya almış olabilir: geri al ve klasörü dışla.",
+                                            "No larp in {} (bin\\larp.exe). Pick the folder you unpacked larp into, or install it with \"Download\". If the file was there, your antivirus may have quarantined it: restore it and exclude the folder.", kisalt(&secilen)).into());
                     return;
                 }
             }

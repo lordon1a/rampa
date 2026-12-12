@@ -20,6 +20,7 @@ export component SistemSayfa inherits Rectangle {
     in property <bool> optimize-suruyor;
     in property <[Adim]> adimlar;
     in property <bool> larp-port: true;
+    in property <bool> vodka-port;
     in property <bool> oyun-acik;
     // güncellemeler & bakım
     in property <string> rampa-surum;
@@ -296,6 +297,14 @@ export component SistemSayfa inherits Rectangle {
                 simge: "M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 Z M10.5 3 L13.5 3 L14 5.5 L16.2 6.7 L18.5 5.8 L20 8.4 L18.2 10 L18.2 14 L20 15.6 L18.5 18.2 L16.2 17.3 L14 18.5 L13.5 21 L10.5 21 L10 18.5 L7.8 17.3 L5.5 18.2 L4 15.6 L5.8 14 L5.8 10 L4 8.4 L5.5 5.8 L7.8 6.7 L10 5.5 Z";
                 renk: #c9a6ff;
                 tik => { ayarlar-ac(); }
+            }
+            // VODKA launcher'ının Runtimes sayfasındaki "Install All Missing" gibi: eksik DLL/runtime'ları tek tıkla kur.
+            if vodka-port: Tus {
+                height: 32px;
+                metin: @tr("Gerekli DLL'ler");
+                simge: "M12 3 L12 15 M7 10 L12 15 L17 10 M5 19 L19 19";
+                renk: #ffd25e;
+                tik => { eylem("vodka_rt"); }
             }
         }
         if !gunc-suruyor: Text { x: 20px; y: 180px; width: parent.width - 40px; color: T.sonuk; font-size: 11px; wrap: word-wrap;

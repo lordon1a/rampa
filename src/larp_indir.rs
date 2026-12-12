@@ -326,6 +326,13 @@ pub fn dilih_ac(zip_yol: &Path, hedef: &Path, tag: &str) -> Result<usize, String
     if !tag.is_empty() {
         let _ = fs::write(hedef.join(".rampa-dilih-surum"), format!("{tag}\r\n"));
     }
+    // dilih 1.4: kökte dilih-stable.exe + bin\larp.exe, launch.ps1 yok. Yine de larp.exe gerçek olmalı.
+    if !crate::larp::larp_klasoru_mu(hedef) {
+        return Err(t!(
+            "Açılan zip'te bin\\larp.exe (ya da paket işareti) yok. larp-dilih zip'ini seç.",
+            "The unpacked zip has no bin\\larp.exe (or package marker). Pick the larp-dilih zip."
+        ));
+    }
     Ok(n)
 }
 
@@ -504,6 +511,34 @@ mod test {
         assert_eq!(a, [("v1.2.4-amd".to_string(), "larp-v1.2.4-amd-windows-amd-FULL.zip".to_string()),
                        ("v1.2.1".to_string(), "larp-v1.2.1-windows-amd-FULL.zip".to_string())]);
         assert!(ayni_surum("v1.2.3", "v1.2.3-amd.2") && ayni_surum("v1.2.4", "v1.2.4") && !ayni_surum("v1.2.3", "v1.2.4") && !ayni_surum("?", "v1.2.4"));
+    }
+
+    #[test]
+    fn dilih_14_launch_ps1_olmadan_acilir() {
+        let d = std::env::temp_dir().join(format!("rampa-dilih14zip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let zy = d.join("dilih-stable-1.4.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zy).unwrap());
+            let o: zip::write::SimpleFileOptions = Default::default();
+            for (ad, veri) in [
+                ("dilih-stable/dilih-stable.exe", &b"MZ_DILIH"[..]),
+                ("dilih-stable/CHANGELOG.md", b"# larp-dilih changelog\r\n\r\n## 1.4 (unreleased)\r\n"),
+                ("dilih-stable/bin/larp.exe", b"MZ_LARP"),
+                ("dilih-stable/bin/BUILD.txt", b"dilih-stable 1.4, package dilih-stable-1.4-203502f7f\r\n"),
+            ] {
+                z.start_file(ad, o).unwrap();
+                z.write_all(veri).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let hedef = d.join("dilih-stable-1.4");
+        assert_eq!(dilih_ac(&zy, &hedef, "v1.4").unwrap(), 4);
+        let p = crate::larp::Paket::ac(&hedef).unwrap();
+        assert!(p.dilih());
+        assert_eq!(p.surum(), "larp-dilih v1.4");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

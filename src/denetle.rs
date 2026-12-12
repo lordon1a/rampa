@@ -91,7 +91,10 @@ fn zip_adlari(zip: &Path) -> Result<Vec<String>, String> {
 fn paket_eksikleri(adlar: &[String], tur: &str) -> Vec<&'static str> {
     let var = |son: &str| {
         let son = son.to_ascii_lowercase();
-        adlar.iter().any(|n| *n == son || n.ends_with(&format!("/{son}")))
+        adlar.iter().any(|n| {
+            let n = n.to_ascii_lowercase();
+            n == son || n.ends_with(&format!("/{son}"))
+        })
     };
     let mut eksik = Vec::new();
     match tur {
@@ -109,9 +112,9 @@ fn paket_eksikleri(adlar: &[String], tur: &str) -> Vec<&'static str> {
             if !var("bin/larp.exe") {
                 eksik.push("bin/larp.exe");
             }
-            // Paket::ac bin\launch.ps1 ister; yoksa Rampa paketi hiç tanımaz
-            if !var("bin/launch.ps1") {
-                eksik.push("bin/launch.ps1");
+            // 1.2.6-rc / dilih 1.4 launch.ps1 göndermiyor; Paket::ac bin\BUILD.txt ile de tanır.
+            if !var("bin/launch.ps1") && !var("bin/BUILD.txt") {
+                eksik.push("bin/launch.ps1 (ya da bin/BUILD.txt)");
             }
         }
     }
@@ -284,7 +287,11 @@ mod test {
     fn paket_duzeni_eksikleri() {
         let ad = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(paket_eksikleri(&ad(&["larp/bin/larp.exe", "larp/bin/launch.ps1"]), "tam").is_empty());
-        assert_eq!(paket_eksikleri(&ad(&["gimzzylarpv4/bin/larp.exe", "gimzzylarpv4/play.cmd"]), "tam"), vec!["bin/launch.ps1"]);
+        assert!(paket_eksikleri(&ad(&["larp/bin/larp.exe", "larp/bin/BUILD.txt"]), "tam").is_empty());
+        assert_eq!(
+            paket_eksikleri(&ad(&["gimzzylarpv4/bin/larp.exe", "gimzzylarpv4/play.cmd"]), "tam"),
+            vec!["bin/launch.ps1 (ya da bin/BUILD.txt)"]
+        );
         assert!(paket_eksikleri(&ad(&["larp/bin/larp.exe"]), "update").is_empty());
         assert_eq!(paket_eksikleri(&ad(&["vodka/readme.txt"]), "vodka"), vec!["vodka.exe"]);
     }

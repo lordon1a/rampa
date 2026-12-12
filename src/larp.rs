@@ -54,12 +54,29 @@ pub fn surum_etiketi(surum: &str) -> &str {
     s
 }
 
+/// larp/dilih paket klasörü: bin\larp.exe gerçek bir PE ve yanında/üstünde paket işareti.
+/// 1.2.6-rc ve dilih 1.4 launch.ps1 göndermiyor; yalnız exe'ye bakmak da yetmez (boş klasör).
+pub fn larp_klasoru_mu(dir: &Path) -> bool {
+    let bin = dir.join("bin");
+    if !pe_mi(&bin.join("larp.exe")) {
+        return false;
+    }
+    bin.join("launch.ps1").is_file()
+        || bin.join("BUILD.txt").is_file()
+        || bin.join("shader-replace").is_dir()
+        || dir.join("BUILD.txt").is_file()
+        || dir.join("configure.cmd").is_file()
+        || dir.join("configure.ps1").is_file()
+        || dir.join("options.ini").is_file()
+        || dir.join("dilih-stable.exe").is_file()
+        || dir.join("larp-launcher.exe").is_file()
+}
+
 impl Paket {
-    /// Klasör larp paketi mi: bin\larp.exe ve bin\launch.ps1 olmalı. VODKA: kökte vodka.exe + shader-replace\.
+    /// Klasör larp paketi mi: bin\larp.exe + paket işareti (launch.ps1, BUILD.txt, shader-replace,
+    /// configure.cmd/ps1, options.ini ya da dilih-stable.exe). VODKA: kökte vodka.exe + shader-replace\.
     pub fn ac(dir: &Path) -> Option<Paket> {
-        let bin = dir.join("bin");
-        ((pe_mi(&bin.join("larp.exe")) && bin.join("launch.ps1").is_file()) || crate::vodka::klasoru(dir))
-            .then(|| Paket { dir: dir.to_path_buf() })
+        (larp_klasoru_mu(dir) || crate::vodka::klasoru(dir)).then(|| Paket { dir: dir.to_path_buf() })
     }
 
     /// VODKA (`skuza-oss/vodka`): bin\ yok, vodka.exe kökte; ortam ve yollar başlatıcısındaki gibi (bkz. vodka.rs).
@@ -96,6 +113,12 @@ impl Paket {
             }
             if let Some(ad) = self.dir.file_name().and_then(|n| n.to_str()) {
                 if let Some(v) = sas_ad_surum(ad) {
+                    return format!("larp-dilih {v}");
+                }
+            }
+            // dilih 1.4: "dilih-stable 1.4, package dilih-stable-1.4-..." (bin\BUILD.txt)
+            if let Ok(b) = fs::read_to_string(self.dir.join("bin").join("BUILD.txt")) {
+                if let Some(v) = b.lines().next().and_then(sas_ad_surum) {
                     return format!("larp-dilih {v}");
                 }
             }
@@ -201,13 +224,38 @@ impl Paket {
 
     /// Klasördeki BUILD.txt resmi larp'ın paketinden mi (larp-dilih kendisi "larp-dilih tester package …" yazar).
     pub fn dilih_bozuk_mu(dir: &Path) -> bool {
-        let Ok(b) = fs::read_to_string(dir.join("BUILD.txt")) else { return false };
-        let ilk = b.trim_start_matches('\u{feff}').lines().next().unwrap_or("").to_ascii_lowercase();
+        // dilih 1.4 BUILD.txt'yi bin\ altına taşıdı; eski paketler kökte tutuyor.
+        let oku = |p: &Path| {
+            fs::read_to_string(p)
+                .ok()
+                .and_then(|b| b.trim_start_matches('\u{feff}').lines().next().map(|l| l.to_string()))
+        };
+        let Some(b) = oku(&dir.join("BUILD.txt")).or_else(|| oku(&dir.join("bin").join("BUILD.txt"))) else {
+            return false;
+        };
+        let ilk = b.to_ascii_lowercase();
         !ilk.contains("dilih") && (ilk.starts_with("larpcity") || ilk.starts_with("larp v"))
     }
 
     pub fn dilih(&self) -> bool {
         dilih_klasoru(&self.dir)
+    }
+
+    /// dilih 1.4+: launcher dilih-stable.exe, kullanıcı verisi %LOCALAPPDATA%\dilih-stable altında.
+    fn dilih_yeni(&self) -> bool {
+        if !self.dilih() {
+            return false;
+        }
+        self.dir.join("dilih-stable.exe").is_file()
+            || fs::read_to_string(self.dir.join("bin").join("BUILD.txt"))
+                .ok()
+                .and_then(|b| {
+                    b.trim_start_matches('\u{feff}')
+                        .lines()
+                        .next()
+                        .map(|l| l.to_ascii_lowercase().starts_with("dilih-stable"))
+                })
+                .unwrap_or(false)
     }
 
     /// Gimzzy'nin exe'si ve launch.ps1'i: COPYRIGHT-GIMZZY.txt'li paket ya da CHANGES.txt'i "GIMZZY" diye başlayan
@@ -262,6 +310,12 @@ impl Paket {
             if let Some(d) = crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "data_dir") {
                 return d;
             }
+            // dilih 1.4: kayıtlar/Ayarlar %LOCALAPPDATA%\dilih-stable\data altında (paketin data\'sı yalnızca varsayılan)
+            if self.dilih_yeni() {
+                if let Some(d) = dilih_kullanici_dir() {
+                    return d.join("data");
+                }
+            }
         }
         self.ev_alti("data")
     }
@@ -270,6 +324,15 @@ impl Paket {
     pub fn log_dir(&self) -> PathBuf {
         if self.vodka() {
             return crate::vodka::log_dir(&self.dir);
+        }
+        // dilih 1.4: launcher logları %LOCALAPPDATA%\dilih-stable\launcher\logs altında
+        if self.dilih_yeni() {
+            if let Some(d) = std::env::var_os("LARP_LAUNCHER_DIR") {
+                return PathBuf::from(d).join("logs");
+            }
+            if let Some(d) = crate::dilih::yeni_dir() {
+                return d.join("logs");
+            }
         }
         self.ev_alti("logs")
     }
@@ -282,7 +345,19 @@ impl Paket {
         let yerel = self.dir.join("cache");
         if self.dilih() {
             // dilih başlatıcısının Folders → cache_dir'i (Rampa'nın ön derlemesi ve oyun aynı önbelleği kullansın)
-            return crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "cache_dir").unwrap_or(yerel);
+            if let Some(d) = crate::dilih::klasor(&crate::dilih::baslatici_ayar(), "cache_dir") {
+                return d;
+            }
+            // dilih 1.4 CacheDefault: paket cache'i eski sürümden dosya taşıyorsa o, yoksa kullanıcı klasörü.
+            if self.dilih_yeni() {
+                let dolu = fs::read_dir(&yerel).map(|mut r| r.next().is_some()).unwrap_or(false);
+                if !dolu {
+                    if let Some(d) = dilih_kullanici_dir() {
+                        return d.join("cache");
+                    }
+                }
+            }
+            return yerel;
         }
         if !self.gimzzy() {
             return yerel;
@@ -562,7 +637,7 @@ pub fn ara_sinirli(kok: &Path, derinlik: usize, sinir: usize, uyar: impl Fn(&Pat
     None
 }
 
-/// Seçilen klasörde ya da altında larp paketi (bin\larp.exe + bin\launch.ps1).
+/// Seçilen klasörde ya da altında larp paketi (bin\larp.exe + paket işareti; bkz. `larp_klasoru_mu`).
 pub fn larp_ara(kok: &Path) -> Option<PathBuf> {
     ara(kok, 3, |d| Paket::ac(d).is_some())
 }
@@ -617,6 +692,35 @@ mod test {
         // sonra kararlı sürüm kurulursa BUILD.txt yenidir, kalan TEST-BUILD.txt geçmez
         fs::write(k.join("BUILD.txt"), "LarpCity v1.3.1 (Windows NVIDIA)\r\n").unwrap();
         assert_eq!(p.surum(), "v1.3.1");
+        let _ = fs::remove_dir_all(&k);
+    }
+
+    #[test]
+    fn launch_ps1_olmadan_resmi_ve_dilih_paketi_taninir() {
+        // 1.2.6-rc: bin\launch.ps1 var; ama yeni paketlerde kalkarsa da BUILD.txt ile tanınmalı
+        let k = gecici("larp-buildsiz");
+        fs::create_dir_all(k.join("bin")).unwrap();
+        fs::write(k.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(k.join("bin").join("BUILD.txt"), "LarpCity v1.2.6-rc.1 - Windows NVIDIA (FULL)\r\n").unwrap();
+        fs::write(k.join("BUILD.txt"), "LarpCity v1.2.6-rc.1 - Windows NVIDIA (FULL)\r\n").unwrap();
+        let p = Paket::ac(&k).expect("bin/BUILD.txt olan larp paketi tanınmalı");
+        assert!(!p.dilih());
+        assert_eq!(p.surum(), "v1.2.6-rc.1");
+        let _ = fs::remove_dir_all(&k);
+
+        // dilih 1.4: dilih-stable.exe + bin\larp.exe + bin\BUILD.txt, launch.ps1 yok
+        let k = gecici("dilih-14");
+        fs::create_dir_all(k.join("bin")).unwrap();
+        fs::write(k.join("bin").join("larp.exe"), b"MZ").unwrap();
+        fs::write(k.join("dilih-stable.exe"), b"MZ").unwrap();
+        fs::write(k.join("bin").join("BUILD.txt"), "dilih-stable 1.4, package dilih-stable-1.4-203502f7f\r\n").unwrap();
+        fs::write(k.join("CHANGELOG.md"), "# larp-dilih changelog\r\n\r\n## 1.4 (unreleased)\r\n").unwrap();
+        let p = Paket::ac(&k).expect("dilih 1.4 tanınmalı");
+        assert!(p.dilih());
+        assert_eq!(p.surum(), "larp-dilih v1.4");
+        if let Some(d) = dilih_kullanici_dir() {
+            assert_eq!(p.data_dir_varsayilan(), d.join("data"));
+        }
         let _ = fs::remove_dir_all(&k);
     }
 
@@ -807,11 +911,25 @@ abc
 }
 
 /// Paket klasörü larp-dilih mi (Rampa'nın sürüm izi, dilih başlatıcısı ya da BUILD.txt'in ilk satırı).
+/// dilih 1.4'ün kullanıcı klasörü (`%LOCALAPPDATA%\dilih-stable`, `DILIH_STABLE_HOME` ile değişir):
+/// data\ ve cache\ burada; launcher\ ayrı.
+pub fn dilih_kullanici_dir() -> Option<PathBuf> {
+    std::env::var_os("DILIH_STABLE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("dilih-stable")))
+}
+
 pub fn dilih_klasoru(dir: &Path) -> bool {
-    dir.join(".rampa-dilih-surum").is_file()
-        || dir.join("larp-launcher.exe").is_file()
-        || fs::read_to_string(dir.join("BUILD.txt"))
+    let build = |p: &Path| {
+        fs::read_to_string(p)
             .ok()
-            .and_then(|b| b.lines().next().map(|l| l.to_ascii_lowercase().contains("larp-dilih")))
-            .unwrap_or(false)
+            .and_then(|b| b.trim_start_matches('\u{feff}').lines().next().map(|l| l.to_ascii_lowercase()))
+            .is_some_and(|l| l.contains("larp-dilih") || l.starts_with("dilih-stable"))
+    };
+    dir.join(".rampa-dilih-surum").is_file()
+        // 1.4: launcher'ın adı dilih-stable.exe, BUILD.txt bin\ altında
+        || dir.join("dilih-stable.exe").is_file()
+        || dir.join("larp-launcher.exe").is_file()
+        || build(&dir.join("BUILD.txt"))
+        || build(&dir.join("bin").join("BUILD.txt"))
 }

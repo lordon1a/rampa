@@ -1,5 +1,5 @@
-//! larp-dilih (`RicerBoy/DropItLikeItsHot`) desteği: dilih'in kendi başlatıcısının (`larp-launcher.exe`) Play'de
-//! yaptığının aynısı. Kaynak: paketteki `larp-launcher.exe` (.NET) ilspycmd ile okundu (`MainForm.Play`,
+//! larp-dilih (`RicerBoy/DropItLikeItsHot`) desteği: dilih'in kendi başlatıcısının (1.4+: `dilih-stable.exe`,
+//! eskiden `larp-launcher.exe`) Play'de yaptığının aynısı. Kaynak: paketteki launcher (.NET) ilspycmd ile okundu (`MainForm.Play`,
 //! `MainForm.Precompile`, `Prepare`, `Settings.Environment_`, `Settings.Options`), `bin\larp.exe`'nin
 //! `precompile` alt komutu ve `%LOCALAPPDATA%\larp-launcher\logs\precompile.log`.
 //!
@@ -10,9 +10,10 @@
 //!   Bitince (çıkış kodu ne olursa olsun) oyun açılır; iptal = süreci öldürmek, sonra oyun açılır; bir sonraki
 //!   Play kaldığı yerden sürer (larp'ın kendi önbelleği, `precompiled.txt`).
 //!   `--if-needed`: settings.ini `prepare_shaders = auto` (F10 ve dilih başlatıcısıyla ortak), `on` = tam kontrol.
-//! - Ortam: dilih başlatıcısının `launcher.ini`'sinden (`%LOCALAPPDATA%\larp-launcher`, `LARP_LAUNCHER_DIR`)
-//!   aynı tablo ile (vignette, FG arka ucu, MFG Unlocker, keskinleştirme, …). Başlatıcı hiç açılmadıysa onun
-//!   varsayılanları: oyuncu Rampa'dan da dilih'in kendi Play'iyle aynı oyunu alır.
+//! - Ortam: dilih başlatıcısının `launcher.ini`'sinden (1.4+: `%LOCALAPPDATA%\dilih-stable\launcher`,
+//!   eskiden `%LOCALAPPDATA%\larp-launcher`, `LARP_LAUNCHER_DIR`) aynı tablo ile (vignette, FG arka ucu,
+//!   MFG Unlocker, keskinleştirme, …). Başlatıcı hiç açılmadıysa onun varsayılanları: oyuncu Rampa'dan da
+//!   dilih'in kendi Play'iyle aynı oyunu alır.
 
 use std::collections::HashMap;
 use std::fs;
@@ -27,16 +28,37 @@ use std::os::windows::process::CommandExt;
 
 use crate::larp::Paket;
 
-/// dilih başlatıcısının ayar klasörü: `LARP_LAUNCHER_DIR` ya da `%LOCALAPPDATA%\larp-launcher` (Store.Dir).
+/// dilih 1.4+ launcher klasörü: `%LOCALAPPDATA%\dilih-stable\launcher` (Store.Home).
+pub fn yeni_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("dilih-stable").join("launcher"))
+}
+
+/// dilih başlatıcısının ayar klasörü: `LARP_LAUNCHER_DIR`, varsa 1.4'ün yeni yolu,
+/// yoksa eski `%LOCALAPPDATA%\larp-launcher` (Store.Dir).
 pub fn baslatici_dir() -> Option<PathBuf> {
     #[cfg(test)]
     {
         return TEST_DIR.with(|d| d.borrow().clone());
     }
     #[allow(unreachable_code)]
-    std::env::var_os("LARP_LAUNCHER_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("larp-launcher")))
+    if let Some(d) = std::env::var_os("LARP_LAUNCHER_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    let yeni = yeni_dir();
+    // 1.4 launcher'ı eski launcher.ini'yi ilk açılışta yeni klasöre kopyalar; ikisi de varsa yenisini oku.
+    if let Some(y) = &yeni {
+        if y.join("launcher.ini").is_file() {
+            return Some(y.clone());
+        }
+    }
+    let eski = std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("larp-launcher"));
+    if eski.as_ref().is_some_and(|e| e.join("launcher.ini").is_file()) {
+        return eski;
+    }
+    if let Some(y) = yeni.filter(|y| y.is_dir()) {
+        return Some(y);
+    }
+    eski
 }
 
 #[cfg(test)]
@@ -204,8 +226,15 @@ pub fn changelog_surum(m: &str) -> Option<String> {
 /// `LARP_VERSION`: dilih başlatıcısı kendi sürümünün ilk üç parçasını verir (F10 → About'ta görünür).
 pub fn larp_version(surum: &str) -> Option<String> {
     let s = surum.rsplit(' ').next()?.trim_start_matches(['v', 'V']);
-    let p: Vec<&str> = s.split('.').take(3).collect();
-    (p.len() == 3 && p.iter().all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit()))).then(|| p.join("."))
+    let mut p: Vec<&str> = s.split('.').take(3).collect();
+    if p.is_empty() || p.iter().any(|x| x.is_empty() || !x.chars().all(|c| c.is_ascii_digit())) {
+        return None;
+    }
+    // dilih 1.4: launcher sürümü "1.4", AssemblyVersion.ToString(3) gibi "1.4.0" verilir.
+    while p.len() < 3 {
+        p.push("0");
+    }
+    Some(p.join("."))
 }
 
 /// `nvprofile` çıktısındaki heap boyutu: "the shader heap setting is set setting=0x001abc0f value=0x40000000" → 1024
@@ -721,6 +750,7 @@ mod test {
         assert_eq!(changelog_surum("# larp-dilih changelog\n\n## 1.2.4.2 (2026-12-08)\n- x\n## 1.2.4.1\n").as_deref(), Some("v1.2.4.2"));
         assert_eq!(changelog_surum("# yok\n## Unreleased\n"), None);
         assert_eq!(larp_version("larp-dilih v1.2.4.2").as_deref(), Some("1.2.4"));
+        assert_eq!(larp_version("larp-dilih v1.4").as_deref(), Some("1.4.0"));
         assert_eq!(larp_version("larp-dilih").as_deref(), None);
     }
 }

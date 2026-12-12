@@ -388,6 +388,7 @@ export component AppWindow inherits Window {
     callback yardim-eylem(string);
     // Port: larp (tam destek) ya da başka bir port (yalnız başlatma)
     in property <bool> port-ozel;
+    in property <bool> vodka-port;
     in-out property <bool> port-menu;
     in property <string> ozel-exe;
     in property <string> ozel-arg;
@@ -1191,7 +1192,7 @@ export component AppWindow inherits Window {
         opacity: sayfa == 1 ? 1 : 0; visible: self.opacity > 0.01; animate opacity { duration: 280ms; }
         gorun: yuklendi && sayfa == 1;
         donanim: donanim; maddeler: maddeler; kontrol-suruyor: kontrol-suruyor; kontrol-ozet: kontrol-ozet; kontrol-renk: kontrol-renk;
-        optimize-suruyor: optimize-suruyor; adimlar: adimlar; larp-port: !port-ozel; oyun-acik: oyun-acik;
+        optimize-suruyor: optimize-suruyor; adimlar: adimlar; larp-port: !port-ozel; vodka-port: vodka-port; oyun-acik: oyun-acik;
         karar-seviye: karar-seviye; karar-baslik: karar-baslik; karar-metin: karar-metin;
         ram-yiyenler: ram-yiyenler; ram-eylem: ram-eylem; ram-ozet: ram-ozet;
         perf-ort: perf-ort; perf-dusuk: perf-dusuk; perf-son: perf-son; perf-alt: perf-alt; perf-etiket: perf-etiket;

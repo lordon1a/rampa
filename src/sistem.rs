@@ -643,11 +643,21 @@ pub fn kontrol(p: Option<&Paket>) -> Sonuc {
         let h = p.shader_heap();
         heap = Some(h.is_some());
         v.push(match h {
-            Some(h) => m(Durum::Tamam, "NVIDIA shader heap", h),
+            // VODKA PC Setup da bunu "NVIDIA shader cache profile" diye anıyor; ayarladığı şey shader heap.
+            // Sınırsız "Shader Cache Size" ayrı bir NVIDIA Denetim Masası ayarı: nerede olduğunu satırda söyle.
+            Some(h) => m(
+                Durum::Tamam,
+                t!("NVIDIA shader cache", "NVIDIA shader cache"),
+                format!(
+                    "{} — {}",
+                    h,
+                    t!("Shader Cache Size: NVIDIA Denetim Masası → Sınırsız", "Shader Cache Size: NVIDIA Control Panel → Unlimited")
+                ),
+            ),
             None => Madde {
                 durum: Durum::Uyari,
-                ad: "NVIDIA shader heap".into(),
-                deger: t!("ayarsız", "not set").into(),
+                ad: t!("NVIDIA shader cache", "NVIDIA shader cache").into(),
+                deger: t!("ayarsız — 0x887A0005 ile kapanabilir", "not set — may close with 0x887A0005").into(),
                 eylem: Some((t!("Ayarla", "Set").into(), "heap".into())),
             },
         });
@@ -1004,7 +1014,11 @@ pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
         let toplam = crate::vodka::RUNTIMELER.iter().filter(|(b, ..)| crate::vodka::gerekli_mi(b, nvidia, &kart)).count();
         let eksik = crate::vodka::eksik_runtimeler_kart(&p.dir, nvidia, &kart);
         if eksik.is_empty() {
-            v.push(m(Durum::Tamam, t!("VODKA runtime'ları", "VODKA runtimes"), t!("{toplam}/{toplam} hazır", "{toplam}/{toplam} ready")));
+            let mut satir = m(Durum::Tamam, t!("VODKA runtime'ları", "VODKA runtimes"), t!("{toplam}/{toplam} hazır", "{toplam}/{toplam} ready"));
+            // VODKA launcher'ının Runtimes sayfasındaki "Install All Missing" gibi: hepsi kurulu olsa da
+            // düğme görünsün (dosya sonradan silinirse tek tıkla tamamlar).
+            satir.eylem = Some((t!("Tümünü kur", "Install all").into(), "vodka_rt".into()));
+            v.push(satir);
         } else {
             let adlar: Vec<&str> = eksik.iter().map(|(_, a)| *a).collect();
             v.push(Madde {
