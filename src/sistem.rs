@@ -1014,11 +1014,8 @@ pub fn runtime_kontrol(p: &Paket, nvidia: bool) -> Vec<Madde> {
         let toplam = crate::vodka::RUNTIMELER.iter().filter(|(b, ..)| crate::vodka::gerekli_mi(b, nvidia, &kart)).count();
         let eksik = crate::vodka::eksik_runtimeler_kart(&p.dir, nvidia, &kart);
         if eksik.is_empty() {
-            let mut satir = m(Durum::Tamam, t!("VODKA runtime'ları", "VODKA runtimes"), t!("{toplam}/{toplam} hazır", "{toplam}/{toplam} ready"));
-            // VODKA launcher'ının Runtimes sayfasındaki "Install All Missing" gibi: hepsi kurulu olsa da
-            // düğme görünsün (dosya sonradan silinirse tek tıkla tamamlar).
-            satir.eylem = Some((t!("Tümünü kur", "Install all").into(), "vodka_rt".into()));
-            v.push(satir);
+            // Hepsi hazırsa düğme gösterme: "Tümünü kur" yanıltıyordu (12.12 Discord).
+            v.push(m(Durum::Tamam, t!("VODKA runtime'ları", "VODKA runtimes"), t!("{toplam}/{toplam} hazır", "{toplam}/{toplam} ready")));
         } else {
             let adlar: Vec<&str> = eksik.iter().map(|(_, a)| *a).collect();
             v.push(Madde {
@@ -1093,6 +1090,29 @@ mod surucu_ve_runtime_test {
         let nv_eski = surucu_sorunu("NVIDIA GeForce RTX 3070 Ti", "551.86", true).expect("eski NVIDIA uyarısı");
         assert_eq!(nv_eski.eylem.as_ref().map(|e| e.1.as_str()), Some("surucu:nvidia"));
         assert!(surucu_sorunu("NVIDIA GeForce RTX 3070 Ti", "576.28", true).is_none());
+    }
+
+    #[test]
+    fn vodka_runtime_hazirsa_dugme_yok() {
+        let d = std::env::temp_dir().join(format!("rampa-vodka-rt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("shader-replace")).unwrap();
+        std::fs::write(d.join("vodka.exe"), b"MZ").unwrap();
+        for (_, _, klasor, isaret) in crate::vodka::RUNTIMELER {
+            let p = d.join(klasor).join(isaret);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"mz").unwrap();
+        }
+        let p = Paket { dir: d.clone() };
+        let hazir = runtime_kontrol(&p, false);
+        let satir = hazir.iter().find(|x| x.ad.contains("VODKA")).expect("VODKA runtime satırı");
+        assert!(satir.eylem.is_none(), "9/9 hazırken 'Tümünü kur' düğmesi görünmemeli");
+        // bir dosya eksilince düğme geri gelir
+        std::fs::remove_file(d.join("D3D12").join("D3D12Core.dll")).unwrap();
+        let eksik = runtime_kontrol(&p, false);
+        let satir = eksik.iter().find(|x| x.ad.contains("VODKA")).expect("VODKA runtime satırı");
+        assert_eq!(satir.eylem.as_ref().map(|e| e.1.as_str()), Some("vodka_rt"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
