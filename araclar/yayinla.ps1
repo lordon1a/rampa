@@ -37,14 +37,29 @@ $kaynak = Join-Path $cikti "rampa-kaynak-$etiket.zip"
 git archive --format=zip --prefix="rampa-$surum/" -o $kaynak $etiket
 if ($LASTEXITCODE -ne 0) { throw 'kaynak zip olmadı' }
 
+# SHA-256: indiren herkesin doğrulayabilmesi için (Defender false positive dahil)
+$exe = Join-Path $cikti 'rampa.exe'
+$sig = Join-Path $cikti 'rampa.exe.sig'
+$hashExe = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+$hashSig = (Get-FileHash $sig -Algorithm SHA256).Hash.ToLower()
+$hashZip = (Get-FileHash $kaynak -Algorithm SHA256).Hash.ToLower()
+$sums = Join-Path $cikti 'SHA256SUMS.txt'
+@(
+    "$hashExe  rampa.exe",
+    "$hashSig  rampa.exe.sig",
+    "$hashZip  rampa-kaynak-$etiket.zip"
+) | Set-Content -Path $sums -Encoding ASCII
+
 # Sürüm notu İngilizce (sürüm sayfası herkese açık). duyuru/notes_<etiket>.md varsa başa eklenir.
 $degisiklik = Join-Path $kok "duyuru/notes_$etiket.md"
 $ust = if (Test-Path $degisiklik) { (Get-Content $degisiklik -Raw -Encoding UTF8).Trim() + "`n`n" } else { '' }
-$notlar = $ust + "Rampa $etiket. Contains no game files. Rampa updates itself from this page (signed).`n`nSource code: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
+$imzali = (Get-AuthenticodeSignature $exe).Status -eq 'Valid'
+$fpNotu = if (-not $imzali) { "`n`nWindows Defender may flag this build (machine-learning false positive, e.g. Trojan:Win32/Bearfoos.B!ml) because it is not Authenticode-signed. Verify the hash and submit a false-positive report: https://www.microsoft.com/en-us/wdsi/filesubmission" } else { '' }
+$notlar = $ust + "Rampa $etiket. Contains no game files. Rampa updates itself from this page (its updates are verified with an Ed25519 signature).`n`nSHA-256 (rampa.exe): $hashExe`n`nSHA256SUMS.txt is attached.$fpNotu`n`nSource code: https://github.com/lordon1a/rampa/tree/$etiket (rampa-kaynak-$etiket.zip)"
 # not dosyadan: PS 5.1 notun içindeki çift tırnağı argümanı bölerek gh'a geçiriyordu (09.12)
 $notDosya = Join-Path $cikti "notlar-$etiket.md"
 [IO.File]::WriteAllText($notDosya, $notlar, (New-Object Text.UTF8Encoding $false))
-$arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'), $kaynak,
+$arg = @('release', 'create', $etiket, '-R', 'lordon1a/rampa-surumler', (Join-Path $cikti 'rampa.exe'), (Join-Path $cikti 'rampa.exe.sig'), $kaynak, $sums,
          '--title', "Rampa $etiket", '--notes-file', $notDosya)
 if ($Taslak) { $arg += '--draft' }
 gh @arg

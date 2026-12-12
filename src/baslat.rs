@@ -702,7 +702,12 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
         return Err(t!("Oyun klasöründe game_scarlett_master.exe yok.", "There's no game_scarlett_master.exe in the game folder."));
     }
     if !crate::vodka::d3d12_var(&p.dir) {
-        crate::vodka::runtime_kur(&p.dir)?;
+        // 12.12: Oyna'ya basınca sessizce PowerShell runtime indirme yok (Defender'ın Bearfoos ML'i bu davranışı
+        // dropper gibi görüyor). Kullanıcı Sistem sayfasından ya da VODKA başlatıcısından kurar.
+        return Err(t!(
+            "VODKA'nın Direct3D 12 runtime'ları eksik. Sistem sayfasındaki \"Eksikleri kur\" ile (ya da VODKA başlatıcısında Runtimes → Install) kur, sonra Oyna'ya bas.",
+            "VODKA's Direct3D 12 runtimes are missing. Install them from the System page (Install missing) or VODKA's launcher (Runtimes → Install), then press Play."
+        ));
     }
     // VODKA'nın kendi başlatıcısının ayarı yanlış oyun/kayıt klasörü gösteriyorsa düzelt (iki başlatıcı aynı yeri görsün)
     crate::vodka::baslatici_ayarini_onar(&p.dir);

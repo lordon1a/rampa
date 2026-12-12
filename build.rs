@@ -14,6 +14,9 @@ fn main() {
         r.set_icon("ui/img/simge.ico");
         r.set("FileDescription", "Rampa");
         r.set("ProductName", "Rampa");
+        r.set("CompanyName", "Rampa");
+        r.set("LegalCopyright", "Copyright (C) 2026 Rampa");
+        r.set("OriginalFilename", "rampa.exe");
         r.compile().expect("simge gömülemedi");
         println!("cargo:rerun-if-changed=ui/img/simge.ico");
         tuslar_dll_hazirla();
