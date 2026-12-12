@@ -6477,8 +6477,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let g = std::env::var("RAMPA_TEST_GORUNUM").unwrap_or_else(|_| ayar.gorunum.clone());
         w.global::<T>().set_sade(g == "sade");
         w.set_ingilizce(arayuz_dili != dil::Dil::Tr);
-        let disa = std::env::var("RAMPA_TEST_PAYLASIM").map(|v| v.eq_ignore_ascii_case("disa")).unwrap_or(false);
-        w.set_mod(if disa { 0 } else { 1 });
+        let test = std::env::var("RAMPA_TEST_PAYLASIM").unwrap_or_default();
+        let disa = test.eq_ignore_ascii_case("disa");
+        let qr = test.eq_ignore_ascii_case("qr");
+        w.set_mod(if disa || qr { 0 } else { 1 });
         w.set_kod("RAMPA2:ornek-profil-kodu".into());
         w.set_ozet("3 grafik · 2 tuş · 1 mod".into());
         w.set_mesaj(t!("Profil: 3050 4GB · port: vodka. Satırları gözden geçir; istemediğini kapat.", "Profile: 3050 4GB · port: vodka. Review the rows and uncheck what you don't want.").into());
@@ -6504,6 +6506,14 @@ fn main() -> Result<(), slint::PlatformError> {
             satir(3, false, "Kerosene", "kurulu değil", "v1.2.3 · Açık", "eksik", true, true),
             satir(3, false, "Menyoo DX12", "v1.2.3 · Açık", "v1.2.4 · Açık", "surum", false, false),
         ]));
+        if qr {
+            let kod = format!("RAMPA2:{}", "A".repeat(1200));
+            w.set_kod(kod.clone().into());
+            if let Some(img) = qr_olustur(&kod) {
+                w.set_qr_resim(img);
+                w.set_qr_var(true);
+            }
+        }
         return w.run();
     }
     let ui = AppWindow::new()?;

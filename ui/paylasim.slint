@@ -69,7 +69,7 @@ export component PaylasimPencere inherits Window {
     in property <bool> kuruluyor;
     in property <string> kur-metin;
     in property <image> qr-resim;
-    in property <bool> qr-var;
+    in-out property <bool> qr-var;
 
     callback kapat();
     callback surukle();
@@ -154,7 +154,7 @@ export component PaylasimPencere inherits Window {
             }
 
             if kod != "": Rectangle {
-                x: 0; y: 342px; width: root.qr-var ? parent.width - 320px : parent.width; height: 300px; border-radius: 10px;
+                x: 0; y: 342px; width: parent.width; height: 150px; border-radius: 10px;
                 background: #080512cc; border-width: 1px; border-color: #ffffff18;
                 Text {
                     x: 14px; y: 12px; width: parent.width - 28px; height: parent.height - 24px;
@@ -162,13 +162,9 @@ export component PaylasimPencere inherits Window {
                 }
             }
             if kod != "": HorizontalLayout {
-                x: 0; y: 650px; height: 34px; spacing: 8px;
+                x: 0; y: 500px; height: 34px; spacing: 8px;
                 Tus { metin: @tr("Panoya kopyala"); dolu: true; renk: T.pembe-acik; tik => { root.kopyala(); } }
                 Tus { metin: @tr("QR göster"); tik => { root.qr-goster(); } }
-            }
-            if qr-var: Image {
-                x: parent.width - 306px; y: 342px; width: 300px; height: 300px;
-                source: root.qr-resim;
             }
         }
 
@@ -226,6 +222,20 @@ export component PaylasimPencere inherits Window {
                 x: 0; y: 500px; width: parent.width; height: 36px; spacing: 8px;
                 Tus { metin: @tr("Eksikleri kur"); simge: "M12 3 L12 15 M7 10 L12 15 L17 10 M5 19 L19 19"; renk: #ffd25e; tik => { root.eksik-kur(); } }
                 Tus { metin: @tr("Seçilenleri uygula"); dolu: true; renk: T.pembe-acik; tik => { root.uygula(); } }
+            }
+        }
+
+        // QR görünümü: kod yoğunsa tam ekran, telefonla okutmak için
+        if qr-var: Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            background: #080512f2;
+            Text { x: 28px; y: 20px; text: @tr("QR — Paylaşım Profili"); color: T.metin; font-family: T.baslik; font-size: 19px; font-weight: 600; }
+            Text { x: 28px; y: 48px; width: parent.width - 56px; text: @tr("Telefon kamerasıyla okut; kodun aynısı. Yoğunsa kodu panoya kopyala."); color: T.soluk; font-size: 12px; overflow: elide; }
+            Image { x: (parent.width - 500px) / 2; y: 82px; width: 500px; height: 500px; source: root.qr-resim; }
+            HorizontalLayout {
+                x: 28px; y: parent.height - 52px; height: 34px; spacing: 8px;
+                Tus { metin: @tr("Kodu kopyala"); dolu: true; renk: T.pembe-acik; tik => { root.kopyala(); } }
+                Tus { metin: @tr("Kapat"); tik => { root.qr-var = false; } }
             }
         }
     }

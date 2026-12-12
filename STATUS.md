@@ -1,5 +1,20 @@
 # Rampa — STATUS
 
+## 12.12 — TrueKeys/VODKA + AMD eziogg düzeltmeleri (v0.6.85'te yayınlandı)
+- **TrueKeys + VODKA:** TrueKeys 0.4.1 VODKA'yı bilmiyor; VODKA için en az 0.4.2 gerekir. Rampa artık VODKA
+  seçiliyken kurucuya `--vodka`, diğer portlarda `--no-vodka` geçiriyor; kurulum öncesi sürüm kapısı var.
+  Kapatma/kaldırmada VODKA'nın `bindings.ini` `Enabled` satırı geri geliyor (yoksa TrueKeys kapanınca klavye/fare
+  tamamen gidiyordu). Port değişiminde (`larp → VODKA`) `truekeys_vodka_ayarla` ayarı tazeliyor. Hata paketi artık
+  `truekeys.log`, son üç `truekeys-run*.log`, `truekeys.ini` ve `bindings.ini` dosyalarını da topluyor. Kart metni
+  VODKA uyarısı + en az v0.4.2 içeriyor.
+- **AMD eziogg XeFG:** VODKA 0.6.3, `LARP_XESS_FG` boşsa `settings.ini` `frame_generator = xess`e düşüyor; Rampa
+  eziogg açıkken bu değişkeni siliyordu, iki XeSS FG birlikte çalışıp ~2 dakikada çöküyordu. Artık larp/dilih/VODKA
+  eziogg ortamında `LARP_XESS_FG=0` açıkça veriliyor (`baslat::eziogg_xess_fg_kapat`). Eziogg yine NVIDIA odaklı;
+  AMD'de standart OptiScaler/HelixSR önerisi kartta duruyor.
+- Test: `cargo test` 225 geçti (TrueKeys VODKA + eziogg XeSS FG testleri dahil).
+- Release: `target\release\rampa.exe`, 25.900.032 bayt, SHA-256 `B8ADA51533D913FF28734244062B31F1F9445D362518CFCD662D5C1B9CD4E0EA` (12.12 20:39).
+  Yayınlanmadı; AMD eziogg testi bekleniyor. Çökme sürerse AMD'de XeFG 2x güvenli profili eklenecek.
+
 ## 11.12 — v0.6.77 hazır (imzalı yayın yayinla.ps1 ile Yiğit'in makinesinde)
 - Discord çökmeleri (VODKA 0.5.5): (1) dstorage zlib isteği hr=0x8007000d → oyun larp-image+0x32cd692'de "write 0x18"
   çöküyordu; Rampa genel 0xC0000005 (VRAM/mod) diyordu. Artık "oyun verisi açılamadı: dosyaları yeniden çıkar / larp dene".
