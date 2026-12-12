@@ -297,6 +297,15 @@ fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool
     // (aynı native-truekeys) ikinci kez açılmasın
     if truekeys {
         v.retain(|(k, _)| k != "LARP_NATIVE_INPUT");
+        // Dilih fare yakalamayı (WM_INPUT) `LARP_MNK_BINDINGS` açıkken yapar; TrueKeys'in ham fare
+        // okuması için şart. Launcher'da bir bindings dosyası seçili değilse paketin bin\bindings.ini'si
+        // verilir (Gimzzy'deki aynı düzeltme). TrueKeys `host_pad = ignore` ile sahte pad'i yok sayar.
+        if !v.iter().any(|(k, _)| k == "LARP_MNK_BINDINGS") {
+            let b = bin.join("bindings.ini");
+            if b.is_file() {
+                koy(&mut v, "LARP_MNK_BINDINGS", b.display().to_string());
+            }
+        }
     }
     let sl_hazir = crate::mfg::streamline_var(&bin);
     if crate::modlar::eziogg_aktif(&bin) {
@@ -1577,6 +1586,38 @@ mod test {
         let o = larp_ortam(&p, &a, &secenekler(&d));
         assert!(o.iter().any(|(k, v)| k == "LARP_MFG_UNLOCKER" && v == "1"));
         assert!(!o.iter().any(|(k, _)| k == "LARP_MFG_UNLOCKER_DLL"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dilih_truekeys_mnk_bindings_ve_native_input() {
+        let (d, p) = paket("dilih-tk");
+        fs::write(d.join("larp-launcher.exe"), b"MZ").unwrap();
+        fs::write(d.join(".rampa-dilih-surum"), "v1.3.2\r\n").unwrap();
+        assert!(p.dilih());
+        fs::write(d.join("bin").join("bindings.ini"), "MoveUp = W\n").unwrap();
+        // Launcher'da bindings seçili değil: Rampa paketin bin\bindings.ini'sini vermeli.
+        let launcher = d.join("launcher");
+        fs::create_dir_all(&launcher).unwrap();
+        fs::write(launcher.join("launcher.ini"), "console=series-s\n").unwrap();
+        crate::dilih::TEST_DIR.with(|t| *t.borrow_mut() = Some(launcher.clone()));
+        let oyun = d.join("oyun");
+        fs::create_dir_all(&oyun).unwrap();
+        fs::write(oyun.join("game_scarlett_master.exe"), b"MZ_GAME").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox.dll"), b"MZ_TK").unwrap();
+        fs::write(oyun.join("amd_fidelityfx_loader_xbox_original.dll"), b"MZ_ORIG").unwrap();
+        fs::write(oyun.join("input_icons_truekeys.gfx"), b"GFX").unwrap();
+        p.oyun_yaz(&oyun).unwrap();
+        let a = Ayar::default();
+        let o = larp_ortam(&p, &a, &secenekler(&d));
+        let bul = |k: &str| o.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+        assert_eq!(
+            bul("LARP_MNK_BINDINGS"),
+            Some(d.join("bin").join("bindings.ini").display().to_string()).as_deref(),
+            "TrueKeys için dilih'in WM_INPUT dosyası verilir"
+        );
+        assert_eq!(bul("LARP_NATIVE_INPUT"), None, "çift native input kapalı");
+        crate::dilih::TEST_DIR.with(|t| *t.borrow_mut() = None);
         let _ = fs::remove_dir_all(&d);
     }
 

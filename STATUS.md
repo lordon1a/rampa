@@ -1,6 +1,6 @@
 # Rampa — STATUS
 
-## 12.12 — TrueKeys/VODKA + AMD eziogg düzeltmeleri (v0.6.85'te yayınlandı)
+## 12.12 — TrueKeys/VODKA + AMD eziogg (v0.6.85) + larp-dilih düzeltmesi (yayın bekliyor)
 - **TrueKeys + VODKA:** TrueKeys 0.4.1 VODKA'yı bilmiyor; VODKA için en az 0.4.2 gerekir. Rampa artık VODKA
   seçiliyken kurucuya `--vodka`, diğer portlarda `--no-vodka` geçiriyor; kurulum öncesi sürüm kapısı var.
   Kapatma/kaldırmada VODKA'nın `bindings.ini` `Enabled` satırı geri geliyor (yoksa TrueKeys kapanınca klavye/fare
@@ -11,9 +11,14 @@
   eziogg açıkken bu değişkeni siliyordu, iki XeSS FG birlikte çalışıp ~2 dakikada çöküyordu. Artık larp/dilih/VODKA
   eziogg ortamında `LARP_XESS_FG=0` açıkça veriliyor (`baslat::eziogg_xess_fg_kapat`). Eziogg yine NVIDIA odaklı;
   AMD'de standart OptiScaler/HelixSR önerisi kartta duruyor.
-- Test: `cargo test` 225 geçti (TrueKeys VODKA + eziogg XeSS FG testleri dahil).
-- Release: `target\release\rampa.exe`, 25.900.032 bayt, SHA-256 `B8ADA51533D913FF28734244062B31F1F9445D362518CFCD662D5C1B9CD4E0EA` (12.12 20:39).
-  Yayınlanmadı; AMD eziogg testi bekleniyor. Çökme sürerse AMD'de XeFG 2x güvenli profili eklenecek.
+- **TrueKeys + larp-dilih (v0.6.85 sonrası, yayınlanmadı):** dilih `LARP_MNK_BINDINGS` yalnız `launcher.ini`de bir
+  bindings dosyası seçiliyse veriliyordu; çoğu kurulumda boş olduğu için TrueKeys ham fareyi (WM_INPUT) alamıyordu.
+  TrueKeys aktifken launcher'da seçim yoksa paketin `bin\bindings.ini`si `LARP_MNK_BINDINGS` olarak veriliyor;
+  `LARP_NATIVE_INPUT` yine kaldırılıyor. Test: `dilih_truekeys_mnk_bindings_ve_native_input`.
+- Test: `cargo test` 226 geçti (TrueKeys VODKA + dilih + eziogg XeSS FG testleri dahil).
+- v0.6.85 yayınlandı (Share Profile + TrueKeys/VODKA + eziogg; SHA-256 `ab99a82e...`). Dilih düzeltmesi bu sürümde
+  yok; sonraki derleme için testler geçti. AMD eziogg testi bekleniyor; çökme sürerse AMD'de XeFG 2x güvenli profili
+  eklenecek.
 
 ## 11.12 — v0.6.77 hazır (imzalı yayın yayinla.ps1 ile Yiğit'in makinesinde)
 - Discord çökmeleri (VODKA 0.5.5): (1) dstorage zlib isteği hr=0x8007000d → oyun larp-image+0x32cd692'de "write 0x18"
