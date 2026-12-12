@@ -14,6 +14,8 @@ import { YardimSayfa, Soru } from "yardim.slint";
 import { ModlarSayfa, ToplulukMod } from "modlar.slint";
 import { HazirlikPencere } from "hazirlik.slint";
 export { HazirlikPencere }
+import { PaylasimPencere } from "paylasim.slint";
+export { PaylasimPencere }
 import { AyarlarSayfa } from "ayarlar.slint";
 export { NedenSatir, OnayarKart, GrafikSatir, GerekceSatir, TusSatir, TkSatir, Bilgi, Adim, OturumSatir, Soru, PortSatir, PwSatir, LogSatir, HaberEk }
 
@@ -389,6 +391,7 @@ export component AppWindow inherits Window {
     // Port: larp (tam destek) ya da başka bir port (yalnız başlatma)
     in property <bool> port-ozel;
     in property <bool> vodka-port;
+    callback paylasim-ac();
     in-out property <bool> port-menu;
     in property <string> ozel-exe;
     in property <string> ozel-arg;
@@ -1333,6 +1336,7 @@ export component AppWindow inherits Window {
         indirme-klasoru-sec => { root.indirme-klasoru-sec(); } indirme-klasoru-sifirla => { root.indirme-klasoru-sifirla(); }
         rampa-surum: rampa-surum;
         klasor-ac(k) => { root.klasor-ac(k); }
+        paylasim-ac => { root.paylasim-ac(); }
     }
 
     // ================= TÜRKÇE sayfası =================

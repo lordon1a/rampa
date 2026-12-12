@@ -45,6 +45,7 @@ export component AyarlarSayfa inherits Rectangle {
     // hakkında
     in property <string> rampa-surum;
     callback klasor-ac(string);
+    callback paylasim-ac();
 
     // Düzen (09.12 Yiğit: "dengesiz, simetrik değil"): üstte başlık, altında iki eşit sütunlu ızgara.
     // 1. sıra Görünüm | Arka planda (aynı boy), 2. sıra Dil | Hakkında (aynı boy). Kenarlar Modlar sayfasıyla aynı.
@@ -181,6 +182,7 @@ export component AyarlarSayfa inherits Rectangle {
             x: 20px; y: parent.height - 50px; height: 30px; spacing: 8px; alignment: start;
             Tus { metin: @tr("Loglar"); simge: "M6 3 L15 3 L19 7 L19 21 L6 21 Z M9 12 L16 12 M9 16 L14 16"; tik => { klasor-ac("log"); } }
             Tus { metin: @tr("Ayar dosyası"); simge: "M3 6 L10 6 L12 8 L21 8 L21 19 L3 19 Z"; tik => { klasor-ac("ayar"); } }
+            Tus { metin: @tr("Paylaşım Profili"); simge: "M8 12 L16 8 M8 12 L16 16 M6 12 A2 2 0 1 0 6 12.1 M18 7 A2 2 0 1 0 18 7.1 M18 17 A2 2 0 1 0 18 17.1"; dolu: true; renk: T.pembe-acik; tik => { paylasim-ac(); } }
         }
     }
 }

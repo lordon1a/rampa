@@ -221,6 +221,10 @@ pub fn larp_ortam(p: &Paket, a: &Ayar, s: &Secenekler) -> Vec<(String, String)> 
         // eziogg paketi: README'nin istediği LARP_MFG_UNLOCKER=1. Unlocker paketin bin\winmm.dll'i; larp onu
         // her açılışta zaten yükler, ayrı bir DLL yolu verilmez (Rampa'nın MFG kartı ikinci kopya olurdu).
         v.push(("LARP_MFG_UNLOCKER".into(), "1".into()));
+        // Portun kendi XeSS FG'si kapalı: larp 1.3+/VODKA 0.6.3 `LARP_XESS_FG` yoksa settings.ini
+        // `frame_generator = xess`e düşüyor; eziogg'un OptiScaler XeFG'siyle ikinci XeSS FG açılıp
+        // 2 dakika sonra çöküyordu. Açıkça 0 ver (boş bırakmak yetmez).
+        eziogg_xess_fg_kapat(&mut v);
         if !sl_hazir {
             v.push(("LARP_FG_BACKEND".into(), "ngx".into()));
         }
@@ -303,6 +307,8 @@ fn dilih_ortam(p: &Paket, a: &Ayar, rampa: Vec<(String, String)>, truekeys: bool
         // Kapalı satır (LARP_MFG_UNLOCKER=0) da paketin unlocker'ını dışarıda bırakırdı: paket açıksa açılır.
         koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
         koy(&mut v, "LARP_MFG_UNLOCKER_DLL", bin.join("winmm.dll").display().to_string());
+        // dilih de `LARP_XESS_FG` yoksa settings.ini'ye düşebilir: eziogg varken portun kendi XeSS FG'si kapalı.
+        koy(&mut v, "LARP_XESS_FG", "0".into());
     } else if crate::modlar::xemfg_aktif(&bin) {
         koy(&mut v, "LARP_MFG_UNLOCKER", "1".into());
         koy(&mut v, "LARP_MFG_UNLOCKER_DLL", crate::mfg::dll_yolu(&bin).display().to_string());
@@ -673,6 +679,14 @@ pub fn truekeys_fare_ayari(ortam: &mut Vec<(String, String)>, truekeys: bool) {
     }
 }
 
+/// eziogg açıkken portun kendi XeSS FG'sini kapat (`LARP_XESS_FG=0`). Boş bırakmak yetmez:
+/// larp 1.3+/VODKA 0.6.3 `LARP_XESS_FG` yoksa settings.ini `frame_generator = xess`e düşüyor;
+/// eziogg'un OptiScaler XeFG'siyle ikinci bir XeSS FG açılıp oyun ~2 dakikada çöküyor.
+fn eziogg_xess_fg_kapat(v: &mut Vec<(String, String)>) {
+    v.retain(|(k, _)| k != "LARP_XESS_FG");
+    v.push(("LARP_XESS_FG".into(), "0".into()));
+}
+
 pub fn vodka_ortam(p: &Paket, a: &Ayar) -> Vec<(String, String)> {
     let mut rampa = crate::secenek::ortam(a);
     // Rampa'nın otomatik derleyici sayısı yalnız açıkça seçildiyse (VODKA başlatıcısı vermez)
@@ -687,9 +701,12 @@ pub fn vodka_ortam(p: &Paket, a: &Ayar) -> Vec<(String, String)> {
     // verdiği mfg\MFGUnlocker.dll ikinci kopya olurdu (dilih'te çökme sebebi, paket README'si: tek unlocker). Aynı
     // dosya verilir, oyun içi kare üretimi kapalı tutulur.
     if crate::modlar::eziogg_aktif(&p.bin()) {
-        // VODKA'nın yerleşik XeSS kare üretimi de verilmez: kare üretimini eziogg'un OptiScaler + XeSS'i yapar
+        // VODKA'nın yerleşik XeSS kare üretimi de verilmez: kare üretimini eziogg'un OptiScaler + XeSS'i yapar.
+        // VODKA 0.6.3: `LARP_XESS_FG` boşsa settings.ini `frame_generator = xess`e düşüyor; açıkça 0 ver,
+        // yoksa iki XeSS FG (VODKA'nınki + OptiScaler'ınki) birlikte çalışıp ~2 dakikada çöküyor.
         ortam.retain(|(k, _)| k != "LARP_MFG_UNLOCKER" && k != "LARP_XESS_FG");
         ortam.push(("LARP_MFG_UNLOCKER".into(), p.bin().join("winmm.dll").display().to_string()));
+        eziogg_xess_fg_kapat(&mut ortam);
     }
     ortam
 }
@@ -713,6 +730,11 @@ fn vodka(p: &Paket, a: &Ayar) -> Result<Oyun, String> {
     crate::vodka::baslatici_ayarini_onar(&p.dir);
     if crate::modlar::truekeys_aktif(&oyun) {
         crate::modlar::truekeys_ini_hazirla(&oyun);
+    }
+    // Port değişiminde (larp → VODKA) TrueKeys'in VODKA ayarını tazele: VODKA'nın kendi klavye/fare
+    // modu açık kalırsa TrueKeys ile çakışır ve tuşlar çalışmaz.
+    if let Some(h) = crate::modlar::hedef_bul(Some(p), a) {
+        crate::modlar::truekeys_vodka_ayarla(&h);
     }
     crate::secenek::kart_uygula(a, &p.larp_exe());
     // VODKA başlatıcısı gibi (process.rs ensure_nvprofile): her Oyna'dan önce NVIDIA sürücüsünün shader heap profili.
@@ -2194,6 +2216,18 @@ mod eziogg_amd_test {
         super::eziogg_kare_uretimi_kart(&ayar, &bin, true);
         assert_eq!(crate::grafik::deger(&ayar, "upscaler"), "dlss");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn eziogg_portun_kendi_xess_fg_kapatir() {
+        let mut o = vec![
+            ("LARP_XESS_FG".to_string(), "4".to_string()),
+            ("LARP_X".to_string(), "1".to_string()),
+        ];
+        super::eziogg_xess_fg_kapat(&mut o);
+        let v: Vec<_> = o.iter().filter(|(k, _)| k == "LARP_XESS_FG").collect();
+        assert_eq!(v.len(), 1, "tek satır kalır");
+        assert_eq!(v[0].1, "0", "portun kendi XeSS FG'si kapanır");
     }
 }
 

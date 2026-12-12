@@ -1,0 +1,232 @@
+// Paylaşım profili: dışa aktarma (kod + QR) ve içe aktarma (diff + eksik mod kurulumu).
+// Ayrı pencere; Rampa'nın koyu temasını kullanır. Kod yalnızca RAMPA2:... metnidir.
+import { T, Tus } from "ortak.slint";
+
+export struct PaylasimSatir {
+    tur: int,
+    baslik: bool,
+    ad: string,
+    mevcut: string,
+    profil: string,
+    durum: string,
+    secili: bool,
+    secilebilir: bool,
+}
+
+component Onay inherits Rectangle {
+    in property <bool> secili;
+    in property <bool> etkin: true;
+    callback tik();
+    width: 20px; height: 20px; border-radius: 5px;
+    background: secili ? T.pembe : #00000000;
+    border-width: 1.5px;
+    border-color: secili ? T.pembe : (etkin ? T.sonuk : #ffffff20);
+    opacity: etkin ? 1 : 0.35;
+    if secili: Path {
+        width: 11px; height: 11px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M4 12.5 L9.5 18 L20 6.5";
+        stroke: white; stroke-width: 3.2px; fill: transparent; stroke-line-cap: round;
+    }
+    TouchArea { mouse-cursor: etkin ? pointer : default; clicked => { if etkin { tik(); } } }
+}
+
+component Secim inherits Rectangle {
+    in-out property <bool> secili: true;
+    in property <string> ad;
+    in property <string> aciklama;
+    callback degisti(bool);
+    height: 44px;
+    Onay { x: 0; y: 12px; secili: root.secili; tik => { root.secili = !root.secili; root.degisti(root.secili); } }
+    Text { x: 30px; y: 4px; width: parent.width - 30px; text: root.ad; color: T.metin; font-size: 13.5px; font-weight: 600; }
+    Text { x: 30px; y: 22px; width: parent.width - 30px; text: root.aciklama; color: T.sonuk; font-size: 11.5px; overflow: elide; }
+    TouchArea {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.secili = !root.secili; root.degisti(root.secili); }
+    }
+}
+
+export component PaylasimPencere inherits Window {
+    title: @tr("Paylaşım Profili — Rampa");
+    icon: @image-url("img/simge.png");
+    no-frame: true;
+    width: 820px; height: 780px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+
+    in property <bool> ingilizce;
+    in property <int> mod: 0;              // 0 dışa aktar, 1 içe aktar
+    in-out property <string> ad;
+    in-out property <string> kod;
+    in-out property <bool> kapsam-grafik: true;
+    in-out property <bool> kapsam-oyun: true;
+    in-out property <bool> kapsam-tus: true;
+    in-out property <bool> kapsam-mod: true;
+    in property <string> ozet;
+    in property <string> hata;
+    in property <string> mesaj;
+    in property <[PaylasimSatir]> satirlar;
+    in property <bool> kuruluyor;
+    in property <string> kur-metin;
+    in property <image> qr-resim;
+    in property <bool> qr-var;
+
+    callback kapat();
+    callback surukle();
+    callback mod-sec(int);
+    callback kod-olustur();
+    callback kopyala();
+    callback qr-goster();
+    callback panodan();
+    callback incele();
+    callback satir-sec(int);
+    callback uygula();
+    callback eksik-kur();
+
+    Rectangle {
+        border-radius: T.sade ? 10px : 18px; clip: true;
+        background: T.sade ? #1c1c1c : @linear-gradient(135deg, #0b1630 0%, #0e0a22 60%, #1a0b26 100%);
+        border-width: 1px; border-color: T.sade ? #3a3a3a : #3fb6ff66;
+
+        TouchArea {
+            x: 0; y: 0; width: parent.width; height: 68px;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.surukle(); }
+            }
+        }
+        if !T.sade: Rectangle { x: 0; y: 0; width: parent.width; height: 2px;
+            background: @linear-gradient(90deg, #1e7cff00 0%, #5fd0ff 50%, #ff2d7500 100%); }
+
+        Text { x: 28px; y: 20px; text: @tr("Paylaşım Profili"); color: T.metin; font-family: T.baslik; font-size: 21px; font-weight: 600; }
+        Text { x: 28px; y: 47px; width: parent.width - 120px; text: @tr("Grafik, oyun tercihleri, tuşlar ve katalog modları tek kodda."); color: T.soluk; font-size: 12px; overflow: elide; }
+        Rectangle {
+            x: parent.width - 48px; y: 18px; width: 30px; height: 30px; border-radius: T.sade ? 6px : 15px;
+            background: kx.has-hover ? #ffffff1a : transparent;
+            Path { width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                commands: "M 1 1 L 11 11 M 11 1 L 1 11"; stroke: kx.has-hover ? T.metin : T.soluk; stroke-width: 1.6px; fill: transparent; }
+            kx := TouchArea { mouse-cursor: pointer; clicked => { root.kapat(); } }
+        }
+
+        Rectangle {
+            x: 28px; y: 74px; width: 300px; height: 34px; border-radius: 9px;
+            background: #ffffff0a;
+            for m[i] in [@tr("Dışa aktar"), @tr("İçe aktar")]: Rectangle {
+                x: i * 150px; width: 150px; height: 34px; border-radius: 9px;
+                background: root.mod == i ? #ffffff18 : transparent;
+                Text { width: parent.width; height: parent.height; text: m; color: root.mod == i ? T.metin : T.sonuk; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.mod-sec(i); } }
+            }
+        }
+
+        if hata != "": Text { x: 28px; y: 116px; width: parent.width - 56px; text: hata; color: T.kirmizi; font-size: 12px; wrap: word-wrap; }
+        if mesaj != "": Text { x: 28px; y: 116px; width: parent.width - 56px; text: mesaj; color: T.yesil; font-size: 12px; wrap: word-wrap; }
+
+        if mod == 0: Rectangle {
+            x: 28px; y: 150px; width: parent.width - 56px; height: 560px;
+
+            Text { x: 0; y: 0; text: @tr("Profil adı (isteğe bağlı)"); color: T.metin2; font-size: 12.5px; }
+            Rectangle {
+                x: 0; y: 22px; width: 360px; height: 36px; border-radius: 8px;
+                background: #0d0817cc; border-width: 1px; border-color: #ffffff1f;
+                TextInput {
+                    x: 10px; y: 7px; width: parent.width - 20px; height: 22px;
+                    text <=> root.ad;
+                    color: T.metin; font-size: 13px;
+                    single-line: true;
+                }
+                if root.ad == "": Text { x: 12px; y: 12px; text: @tr("ör. 3050 4GB - Performans"); color: T.sonuk; font-size: 12px; }
+            }
+
+            Text { x: 0; y: 76px; text: @tr("Neler paylaşılsın?"); color: T.metin2; font-size: 12.5px; }
+            Secim { x: 0; y: 98px; width: 360px; ad: @tr("Grafik ayarları"); aciklama: @tr("settings.ini'deki oyun ayarları"); secili <=> root.kapsam-grafik; }
+            Secim { x: 0; y: 142px; width: 360px; ad: @tr("Oyun tercihleri"); aciklama: @tr("kontrol, tuş simgeleri, intro, konsol"); secili <=> root.kapsam-oyun; }
+            Secim { x: 0; y: 186px; width: 360px; ad: @tr("Tuşlar"); aciklama: @tr("controls.ini / bindings.ini"); secili <=> root.kapsam-tus; }
+            Secim { x: 0; y: 230px; width: 360px; ad: @tr("Katalog modları"); aciklama: @tr("kurulu modların kimliği, sürümü, açık/kapalı"); secili <=> root.kapsam-mod; }
+
+            Text { x: 400px; y: 100px; width: parent.width - 400px; text: ozet; color: T.metin2; font-size: 12.5px; wrap: word-wrap; }
+            Text { x: 400px; y: 130px; width: parent.width - 400px; text: @tr("Kodda yol, kayıt, token ya da donanıma özel ekran ayarı yok."); color: T.sonuk; font-size: 11px; wrap: word-wrap; }
+
+            Rectangle {
+                x: 0; y: 288px; width: 170px; height: 38px; border-radius: 9px;
+                background: ko.has-hover ? #ff5a8f : T.pembe;
+                Text { width: parent.width; height: parent.height; text: @tr("Kod oluştur"); color: white; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                ko := TouchArea { mouse-cursor: pointer; clicked => { root.kod-olustur(); } }
+            }
+
+            if kod != "": Rectangle {
+                x: 0; y: 342px; width: root.qr-var ? parent.width - 320px : parent.width; height: 300px; border-radius: 10px;
+                background: #080512cc; border-width: 1px; border-color: #ffffff18;
+                Text {
+                    x: 14px; y: 12px; width: parent.width - 28px; height: parent.height - 24px;
+                    text: root.kod; color: #bfe6ff; font-family: "Consolas"; font-size: 10.5px; wrap: word-wrap;
+                }
+            }
+            if kod != "": HorizontalLayout {
+                x: 0; y: 650px; height: 34px; spacing: 8px;
+                Tus { metin: @tr("Panoya kopyala"); dolu: true; renk: T.pembe-acik; tik => { root.kopyala(); } }
+                Tus { metin: @tr("QR göster"); tik => { root.qr-goster(); } }
+            }
+            if qr-var: Image {
+                x: parent.width - 306px; y: 342px; width: 300px; height: 300px;
+                source: root.qr-resim;
+            }
+        }
+
+        if mod == 1: Rectangle {
+            x: 28px; y: 150px; width: parent.width - 56px; height: 560px;
+
+            Text { x: 0; y: 0; text: @tr("Kodu yapıştır"); color: T.metin2; font-size: 12.5px; }
+            Rectangle {
+                x: 0; y: 22px; width: parent.width - 190px; height: 86px; border-radius: 8px;
+                background: #0d0817cc; border-width: 1px; border-color: #ffffff1f;
+                TextInput {
+                    x: 10px; y: 7px; width: parent.width - 20px; height: parent.height - 14px;
+                    text <=> root.kod; wrap: word-wrap;
+                    color: T.metin; font-family: "Consolas"; font-size: 10.5px;
+                }
+                if root.kod == "": Text { x: 14px; y: 12px; text: @tr("RAMPA2:... kodunu buraya yapıştır"); color: T.sonuk; font-size: 11px; }
+            }
+            VerticalLayout {
+                x: parent.width - 178px; y: 22px; width: 178px; height: 86px; spacing: 8px;
+                Tus { metin: @tr("Panodan yapıştır"); tik => { root.panodan(); } }
+                Tus { metin: @tr("İncele"); dolu: true; renk: T.pembe-acik; tik => { root.incele(); } }
+            }
+            Text { x: 0; y: 116px; width: parent.width; text: ozet; color: T.metin2; font-size: 12px; overflow: elide; }
+
+            Rectangle {
+                x: 0; y: 142px; width: parent.width; height: 350px; border-radius: 10px;
+                background: #08051299; border-width: 1px; border-color: #ffffff14;
+                Flickable {
+                    x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px;
+                    content-width: parent.width - 24px;
+                    content-height: max(parent.height, root.satirlar.length * 38px);
+                    for s[i] in root.satirlar: Rectangle {
+                        x: 0; y: i * 38px; width: parent.width; height: 36px;
+                        if s.baslik: Text {
+                            x: 2px; y: 0; width: parent.width - 4px; height: 36px;
+                            text: s.ad; color: T.pembe-acik; font-size: 11.5px; font-weight: 800;
+                            vertical-alignment: center;
+                        }
+                        if !s.baslik: Rectangle {
+                            x: 0; y: 2px; width: parent.width; height: 32px; border-radius: 7px;
+                            background: s.durum == "eksik" ? #ffd25e0d : s.durum == "uyumsuz" || s.durum == "bilinmeyen" ? #ff5d6c0d : transparent;
+                            Onay { x: 8px; y: 7px; secili: s.secili; etkin: s.secilebilir; tik => { root.satir-sec(i); } }
+                            Text { x: 36px; y: 0; width: 240px; height: 32px; text: s.ad; color: s.secilebilir ? T.metin : T.sonuk; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                            Text { x: 282px; y: 0; width: 150px; height: 32px; text: s.mevcut; color: T.sonuk; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+                            Text { x: 436px; y: 0; width: 22px; height: 32px; text: "→"; color: T.soluk; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { x: 462px; y: 0; width: 150px; height: 32px; text: s.profil; color: T.metin2; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+                            Text { x: 618px; y: 0; width: 120px; height: 32px; text: s.durum; color: s.durum == "eksik" ? T.amber : s.durum == "uyumsuz" || s.durum == "bilinmeyen" ? T.kirmizi : s.durum == "surum" || s.durum == "durum+surum" ? T.amber : T.yesil; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+            }
+
+            if kuruluyor: Text { x: 0; y: 500px; width: parent.width; text: kur-metin; color: T.amber; font-size: 12px; overflow: elide; }
+            if !kuruluyor: HorizontalLayout {
+                x: 0; y: 500px; width: parent.width; height: 36px; spacing: 8px;
+                Tus { metin: @tr("Eksikleri kur"); simge: "M12 3 L12 15 M7 10 L12 15 L17 10 M5 19 L19 19"; renk: #ffd25e; tik => { root.eksik-kur(); } }
+                Tus { metin: @tr("Seçilenleri uygula"); dolu: true; renk: T.pembe-acik; tik => { root.uygula(); } }
+            }
+        }
+    }
+}

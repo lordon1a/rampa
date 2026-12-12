@@ -121,6 +121,15 @@ pub fn oyun_dir(dir: &Path) -> Option<PathBuf> {
         .or_else(|| yol_al(&ayar(dir), "gameDir"))
 }
 
+/// VODKA'nın gerçekten kullandığı `bindings.ini`: launcher'da seçilen dosya, yoksa oyun klasöründeki,
+/// yoksa paket kökündeki. Hiçbiri yoksa `None` (çağıran, oyun klasöründe yeni bir tane oluşturabilir).
+pub fn bindings_yolu(dir: &Path) -> Option<PathBuf> {
+    let cfg = ayar(dir);
+    yol_al(&cfg, "bindings")
+        .or_else(|| oyun_dir(dir).map(|g| g.join("bindings.ini")).filter(|b| b.is_file()))
+        .or_else(|| Some(dir.join("bindings.ini")).filter(|b| b.is_file()))
+}
+
 pub fn oyun_yaz(dir: &Path, oyun: &Path) -> std::io::Result<()> {
     let f = rampa_oyun_dosyasi(dir).ok_or_else(|| std::io::Error::other("APPDATA yok"))?;
     if let Some(d) = f.parent() {

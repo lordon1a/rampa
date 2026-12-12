@@ -801,7 +801,7 @@ const PAYLASIM_ONEK: &str = "RAMPA1:";
 const PAYLASIM_MAX_BAYT: usize = 65_536;
 const PAYLASIM_EK_IZIN: &[&str] = &["ek_ekran", "ek_cozunurluk", "ek_hdr", "ek_bekleme", "ek_isin", "ek_ultra"];
 
-fn b64_kodla(girdi: &[u8]) -> String {
+pub(crate) fn b64_kodla(girdi: &[u8]) -> String {
     // 63. karakter '.': '_' Discord'da italik işaretidir; kod ters tırnaksız paylaşılınca alt çizgiler kopyalanan
     // metinden düşüyor, kod bozuluyordu (Discord 09.12 "ayar kodunu yapıştır diyom çalışmıyo"). Çözücü üçünü de okur.
     const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.";
@@ -823,7 +823,7 @@ fn b64_kodla(girdi: &[u8]) -> String {
     out
 }
 
-fn b64_coz(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn b64_coz(s: &str) -> Option<Vec<u8>> {
     let val = |c: u8| -> Option<u32> {
         match c {
             b'A'..=b'Z' => Some((c - b'A') as u32),

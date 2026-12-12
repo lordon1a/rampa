@@ -338,8 +338,8 @@ pub const KATALOG: &[ModTanim] = &[
         yer: Yer::OyunDir,
         aciklama_tr: "Sahte kol öykünmesi olmadan gerçek doğal klavye ve fare: 1:1 fare kamerası, araç/uçak, harita, silah çarkı, mini oyunlar ve tuş ataması.",
         aciklama_en: "Native keyboard and mouse straight into the game's controls (no fake controller): mouse camera, driving, planes, map, weapon wheel, minigames and key rebinding.",
-        uyari_tr: "Oyun klasörüne kurulur (resmi larp'ta Shift+F10, Gimzzy V4'te Rampa anahtarıyla aç/kapa). Rampa çift simge koruması, Gimzzy fare kamerası, yaya G (PUSH) ve motor ön kaldırma (Sol Ctrl / Sol Shift) düzeltmelerini otomatik uygular.",
-        uyari_en: "Installs into the game folder (Shift+F10 on official larp, Rampa toggle on Gimzzy V4). Rampa auto-applies double-prompt guard, Gimzzy mouse camera, on-foot G (PUSH) and motorbike wheelie (LCtrl / LShift) fixes.",
+        uyari_tr: "Oyun klasörüne kurulur (resmi larp'ta Shift+F10, Gimzzy V4'te Rampa anahtarıyla aç/kapa). VODKA'da VODKA'nın kendi klavye/fare modunu kapatır; ikisi aynı anda açık olamaz, kapatınca VODKA'nın modu geri açılır. En az v0.4.2 gerekir. Rampa çift simge koruması, Gimzzy fare kamerası, yaya G (PUSH) ve motor ön kaldırma (Sol Ctrl / Sol Shift) düzeltmelerini otomatik uygular.",
+        uyari_en: "Installs into the game folder (Shift+F10 on official larp, Rampa toggle on Gimzzy V4). On VODKA it turns VODKA's own keyboard/mouse mode off; the two cannot be on together, and disabling TrueKeys puts VODKA's mode back. Needs v0.4.2 or newer. Rampa auto-applies double-prompt guard, Gimzzy mouse camera, on-foot G (PUSH) and motorbike wheelie (LCtrl / LShift) fixes.",
     },
     ModTanim {
         id: "xemfg",
@@ -1289,11 +1289,20 @@ pub fn durum(t: &ModTanim, h: &ModHedef) -> ModDurum {
         let iz = iz_yolu(t, h);
         if let Ok(m) = fs::read_to_string(&iz) {
             if let Ok(k) = serde_json::from_str::<Iz>(&m) {
+                let cakisma = if h.port_ad == "VODKA" && !truekeys_vodka_kurulu_destek(h, &k.surum) {
+                    t!(
+                        "VODKA'da TrueKeys için en az v0.4.2 gerekir (kurulu: {}). Modlar'da Güncelle'ye bas.",
+                        "TrueKeys needs v0.4.2 or newer for VODKA (installed: {}). Press Update in Mods.",
+                        k.surum
+                    )
+                } else {
+                    String::new()
+                };
                 return ModDurum {
                     kurulu: true,
                     pasif: k.pasif,
                     surum: k.surum,
-                    cakisma: String::new(),
+                    cakisma,
                     ayar_dosyasi: ayar_dosyasi(t, h),
                     paketin: false,
                 };
@@ -1532,6 +1541,18 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
                 dosyalar: vec!["amd_fidelityfx_loader_xbox.dll".into(), "input_icons_truekeys.gfx".into()],
                 pasif: kapali.is_file(),
             });
+        let vodka_destek = truekeys_vodka_kurulu_destek(h, &iz.surum);
+        if acik && h.port_ad == "VODKA" && !vodka_destek {
+            return Err(t!(
+                "VODKA'da TrueKeys için en az v0.4.2 gerekir (kurulu: {}). Modlar'da Güncelle'ye bas.",
+                "TrueKeys needs v0.4.2 or newer for VODKA (installed: {}). Press Update in Mods.",
+                iz.surum
+            ));
+        }
+        // Kapatırken VODKA'nın kendi klavye/fare modunu geri aç: yoksa ikisi de kapalı kalır.
+        if !acik {
+            truekeys_vodka_geri_al(h);
+        }
         if acik && (iz.pasif || kapali.is_file()) {
             if !kapali.is_file() {
                 return Err(t!("TrueKeys pasif kopyası bulunamadı; kaldırıp yeniden kur.", "Disabled TrueKeys copy missing; remove and reinstall."));
@@ -1548,6 +1569,9 @@ pub fn ac_kapa(t: &ModTanim, h: &ModHedef, acik: bool) -> Result<(), String> {
                 .map_err(|e| t!("Kapatılamadı (oyun açık olabilir): {e}", "Could not disable (game may be running): {e}"))?;
             fs::copy(&orig, &dll)
                 .map_err(|e| t!("Orijinal DLL geri yazılamadı: {e}", "Could not restore original DLL: {e}"))?;
+        }
+        if acik && h.port_ad == "VODKA" && vodka_destek {
+            truekeys_vodka_hazirla(h)?;
         }
         iz.pasif = !acik;
         let json = serde_json::to_string_pretty(&iz).map_err(|e| e.to_string())?;
@@ -2316,6 +2340,274 @@ pub fn truekeys_ini_hazirla(oyun_dir: &Path) {
     }
 }
 
+// ---- TrueKeys + VODKA ------------------------------------------------------
+//
+// TrueKeys, VODKA portunun yerleşik klavye/fare moduyla aynı oyun girdisini yazar; ikisi aynı anda
+// açık olamaz. TrueKeys 0.4.2+ kurucusu `--vodka` ile VODKA'nın `bindings.ini` dosyasına
+// `Enabled = 0  # truekeys; before: ...` yazar ve `truekeys.ini`ye `vodka = on` koyar. 0.4.1 ve
+// öncesi VODKA'yı bilmez. Rampa bu yüzden: VODKA seçiliyse `--vodka`, değilse `--no-vodka` geçer;
+// kapatma/kaldırmada VODKA'nın satırını geri koyar. Aşağıdaki satır biçimi TrueKeys'in kendi
+// `installer/src/vodka.rs` ve `crates/controls/src/vodka.rs` dosyalarıyla birebir aynıdır.
+
+const TK_VODKA_NOTE: &str = "# truekeys; before: ";
+const TK_VODKA_UNSET: &str = "not set";
+
+/// TrueKeys sürümü VODKA seçeneğini biliyor mu? (v0.4.2+)
+pub fn truekeys_vodka_destekler(surum: &str) -> bool {
+    let s = surum.trim().trim_start_matches(['v', 'V']);
+    let mut it = s.split(|c: char| !c.is_ascii_digit());
+    let a = it.next().and_then(|x| x.parse::<u32>().ok());
+    let b = it.next().and_then(|x| x.parse::<u32>().ok());
+    let c = it.next().and_then(|x| x.parse::<u32>().ok()).unwrap_or(0);
+    match (a, b) {
+        (Some(a), Some(b)) => (a, b, c) >= (0, 4, 2),
+        _ => false,
+    }
+}
+
+fn tk_flag(deger: &str) -> Option<bool> {
+    match deger.trim().to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => None,
+    }
+}
+
+/// VODKA `bindings.ini` içindeki son `Enabled` satırı (VODKA sonuncuyu okur).
+fn tk_enabled_satiri(satirlar: &[&str]) -> Option<(usize, String)> {
+    satirlar.iter().enumerate().rev().find_map(|(i, l)| {
+        let kod = l.split('#').next().unwrap_or("").trim();
+        let (k, v) = kod.split_once('=')?;
+        k.trim().eq_ignore_ascii_case("Enabled").then(|| (i, v.trim().to_string()))
+    })
+}
+
+/// VODKA'nın kendi klavye/fare modu açık mı (satır yoksa varsayılan açık).
+fn tk_vodka_modu_acik(metin: &str) -> bool {
+    let satirlar: Vec<&str> = metin.trim_start_matches('\u{FEFF}').lines().collect();
+    tk_enabled_satiri(&satirlar).is_none_or(|(_, v)| tk_flag(&v) != Some(false))
+}
+
+fn tk_split(metin: &str) -> (&str, &str, &str) {
+    let bom = if metin.starts_with('\u{FEFF}') { "\u{FEFF}" } else { "" };
+    let eol = if metin.contains("\r\n") { "\r\n" } else { "\n" };
+    (bom, eol, &metin[bom.len()..])
+}
+
+/// `bindings.ini` metninde VODKA'nın modunu kapatır; zaten kapalıysa `None`.
+fn tk_vodka_kapat(metin: &str) -> Option<String> {
+    if !tk_vodka_modu_acik(metin) {
+        return None;
+    }
+    let (bom, eol, govde) = tk_split(metin);
+    let mut satirlar: Vec<String> = govde.lines().map(String::from).collect();
+    let refs: Vec<&str> = satirlar.iter().map(String::as_str).collect();
+    match tk_enabled_satiri(&refs) {
+        Some((i, _)) => satirlar[i] = format!("Enabled = 0  {TK_VODKA_NOTE}{}", satirlar[i].trim_end()),
+        None => satirlar.insert(0, format!("Enabled = 0  {TK_VODKA_NOTE}{TK_VODKA_UNSET}")),
+    }
+    let mut out = bom.to_string();
+    for l in satirlar {
+        out.push_str(&l);
+        out.push_str(eol);
+    }
+    Some(out)
+}
+
+/// TrueKeys'in yazdığı `Enabled` satırını geri koyar; dosyada izi yoksa `None`.
+fn tk_vodka_geri_al(metin: &str) -> Option<String> {
+    if !metin.contains(TK_VODKA_NOTE) {
+        return None;
+    }
+    let (bom, eol, govde) = tk_split(metin);
+    let mut out = bom.to_string();
+    for l in govde.lines() {
+        match l.split_once(TK_VODKA_NOTE) {
+            Some((_, before)) if before.trim() == TK_VODKA_UNSET => {}
+            Some((_, before)) => {
+                out.push_str(before);
+                out.push_str(eol);
+            }
+            None => {
+                out.push_str(l);
+                out.push_str(eol);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `truekeys.ini [options]` içinde `vodka` satırı var mı (0.4.2+ göstergesi).
+fn truekeys_vodka_ini_var(metin: &str) -> bool {
+    let mut options = false;
+    for l in metin.lines() {
+        let kod = l.split('#').next().unwrap_or("").trim();
+        if kod.starts_with('[') {
+            options = kod
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("options");
+        } else if options && kod.split_once('=').is_some_and(|(k, _)| k.trim() == "vodka") {
+            return true;
+        }
+    }
+    false
+}
+
+/// `truekeys.ini [options]` içine `vodka = on/off` yazar (satır varsa değiştirir, yoksa ekler).
+fn truekeys_vodka_ini_yaz(metin: &str, acik: bool) -> String {
+    let istenen = format!("vodka = {}", if acik { "on" } else { "off" });
+    let (bom, eol, govde) = tk_split(metin);
+    let mut satirlar: Vec<String> = govde.lines().map(String::from).collect();
+    let mut options = false;
+    let mut header = None;
+    let mut at = None;
+    for (i, l) in satirlar.iter().enumerate() {
+        let kod = l.split('#').next().unwrap_or("").trim();
+        if kod.starts_with('[') {
+            options = kod
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("options");
+            if options && header.is_none() {
+                header = Some(i);
+            }
+        } else if options && kod.split_once('=').is_some_and(|(k, _)| k.trim() == "vodka") {
+            at = Some(i);
+        }
+    }
+    match (at, header) {
+        (Some(i), _) => satirlar[i] = istenen,
+        (None, Some(h)) => satirlar.insert(h + 1, istenen),
+        (None, None) => {
+            satirlar.insert(0, istenen);
+            satirlar.insert(0, "[options]".into());
+        }
+    }
+    let mut out = bom.to_string();
+    for l in satirlar {
+        out.push_str(&l);
+        out.push_str(eol);
+    }
+    out
+}
+
+/// TrueKeys'in VODKA için dokunduğu `bindings.ini` adayları.
+fn truekeys_vodka_bindings_yollari(h: &ModHedef) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(o) = &h.oyun_dir {
+        v.push(o.join("bindings.ini"));
+    }
+    if h.port_ad == "VODKA" {
+        v.push(h.bin_dir.join("bindings.ini"));
+        if let Some(b) = crate::vodka::bindings_yolu(&h.bin_dir) {
+            v.push(b);
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Kurulu TrueKeys VODKA'yı destekliyor mu: sürüm 0.4.2+ ya da `truekeys.ini`de `vodka` satırı.
+fn truekeys_vodka_kurulu_destek(h: &ModHedef, surum: &str) -> bool {
+    truekeys_vodka_destekler(surum)
+        || h.oyun_dir
+            .as_ref()
+            .and_then(|o| fs::read_to_string(o.join("truekeys.ini")).ok())
+            .is_some_and(|m| truekeys_vodka_ini_var(&m))
+}
+
+/// VODKA seçiliyken TrueKeys'i VODKA'nın kendi klavye/fare modunu kapatacak şekilde ayarlar.
+pub fn truekeys_vodka_hazirla(h: &ModHedef) -> Result<(), String> {
+    if h.port_ad != "VODKA" {
+        return Ok(());
+    }
+    let Some(oyun) = h.oyun_dir.as_ref() else { return Ok(()) };
+    let ini = oyun.join("truekeys.ini");
+    if let Ok(mevcut) = fs::read_to_string(&ini) {
+        let yeni = truekeys_vodka_ini_yaz(&mevcut, true);
+        if yeni != mevcut {
+            fs::write(&ini, yeni).map_err(|e| {
+                t!("truekeys.ini yazılamadı: {e}", "Could not write truekeys.ini: {e}")
+            })?;
+        }
+    }
+    let yol = crate::vodka::bindings_yolu(&h.bin_dir).unwrap_or_else(|| oyun.join("bindings.ini"));
+    let mevcut = fs::read_to_string(&yol).unwrap_or_default();
+    if let Some(yeni) = tk_vodka_kapat(&mevcut) {
+        if let Some(ust) = yol.parent() {
+            let _ = fs::create_dir_all(ust);
+        }
+        fs::write(&yol, yeni).map_err(|e| {
+            t!(
+                "VODKA'nın bindings.ini dosyası yazılamadı: {e}",
+                "Could not write VODKA's bindings.ini: {e}"
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// TrueKeys kapatılırken/kaldırılırken VODKA'nın kendi klavye/fare modunu geri açar.
+pub fn truekeys_vodka_geri_al(h: &ModHedef) {
+    if let Some(oyun) = &h.oyun_dir {
+        let ini = oyun.join("truekeys.ini");
+        if let Ok(mevcut) = fs::read_to_string(&ini) {
+            // 0.4.1 ve öncesinde `vodka` satırı yok: dosyaya yeni anahtar ekleme.
+            if truekeys_vodka_ini_var(&mevcut) {
+                let yeni = truekeys_vodka_ini_yaz(&mevcut, false);
+                if yeni != mevcut {
+                    let _ = fs::write(&ini, yeni);
+                }
+            }
+        }
+    }
+    for yol in truekeys_vodka_bindings_yollari(h) {
+        let Ok(mevcut) = fs::read_to_string(&yol) else { continue };
+        if let Some(yeni) = tk_vodka_geri_al(&mevcut) {
+            if yeni.trim_start_matches('\u{FEFF}').trim().is_empty() {
+                let _ = fs::remove_file(&yol);
+            } else {
+                let _ = fs::write(&yol, yeni);
+            }
+        }
+    }
+}
+
+/// VODKA portu seçiliyken, kurulu TrueKeys VODKA'yı destekliyorsa ayarı tazeler (port değişiminde).
+pub fn truekeys_vodka_ayarla(h: &ModHedef) {
+    if h.port_ad != "VODKA" {
+        return;
+    }
+    let Some(t) = KATALOG.iter().find(|t| t.id == "truekeys") else { return };
+    let surum = fs::read_to_string(iz_yolu(t, h))
+        .ok()
+        .and_then(|m| serde_json::from_str::<Iz>(&m).ok())
+        .map(|i| i.surum)
+        .unwrap_or_default();
+    if truekeys_vodka_kurulu_destek(h, &surum) {
+        let _ = truekeys_vodka_hazirla(h);
+    }
+}
+
+/// TrueKeys kurucusunun argümanları: VODKA'da `--vodka`, diğer portlarda `--no-vodka`.
+fn truekeys_kur_argumanlari(port_ad: &str, oyun_dir: &Path, surum: &str) -> Vec<std::ffi::OsString> {
+    let mut v: Vec<std::ffi::OsString> = vec!["--install".into(), oyun_dir.as_os_str().to_owned()];
+    if truekeys_vodka_destekler(surum) {
+        v.push(if port_ad == "VODKA" { "--vodka" } else { "--no-vodka" }.into());
+    }
+    v
+}
+
 fn optiscaler_ini_duzenle(metin: &str) -> String {
     let nl = if metin.contains("\r\n") { "\r\n" } else { "\n" };
     let mut satir: Vec<String> = metin.lines().map(str::to_string).collect();
@@ -2706,7 +2998,14 @@ fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(
         if let Some(ust) = kurucu_exe.parent() {
             cmd.current_dir(ust);
         }
-        cmd.arg("--install").arg(oyun_dir);
+        let vodka = h.port_ad == "VODKA";
+        if vodka && !truekeys_vodka_destekler(surum) {
+            return Err(t!(
+                "VODKA'da TrueKeys için en az v0.4.2 gerekir (kurulacak sürüm: {surum}). Modlar'da TrueKeys'i güncelle, sonra tekrar dene.",
+                "TrueKeys needs v0.4.2 or newer for VODKA (installing: {surum}). Update TrueKeys in Mods and try again."
+            ));
+        }
+        cmd.args(truekeys_kur_argumanlari(&h.port_ad, oyun_dir, surum));
         #[cfg(windows)]
         cmd.creation_flags(crate::larp::CREATE_NO_WINDOW);
         let out = cmd.output();
@@ -2745,6 +3044,13 @@ fn kur_ic(t: &ModTanim, arsiv_yol: &Path, h: &ModHedef, surum: &str) -> Result<(
             ));
         }
         truekeys_ini_hazirla(oyun_dir);
+        if truekeys_vodka_destekler(surum) {
+            if vodka {
+                truekeys_vodka_hazirla(h)?;
+            } else {
+                truekeys_vodka_geri_al(h);
+            }
+        }
         let iz = Iz {
             surum: surum.to_string(),
             dosyalar: vec!["amd_fidelityfx_loader_xbox.dll".into(), "input_icons_truekeys.gfx".into()],
@@ -3380,6 +3686,8 @@ pub fn kaldir(t: &ModTanim, h: &ModHedef) -> Result<(), String> {
         let Some(oyun_dir) = h.oyun_dir.as_ref() else {
             return Err(t!("Oyun klasörü seçilmemiş.", "Game folder is not set."));
         };
+        // Kaldırmadan önce VODKA'nın kendi klavye/fare modunu geri aç.
+        truekeys_vodka_geri_al(h);
         let dll = oyun_dir.join("amd_fidelityfx_loader_xbox.dll");
         let orig = oyun_dir.join("amd_fidelityfx_loader_xbox_original.dll");
         let kapali = pasif_yol(&dll);
@@ -4846,5 +5154,56 @@ mod doktor_test {
         assert!(!iz.dosyalar.iter().any(|d| d.eq_ignore_ascii_case("dxgi.dll")));
         assert!(!menyoo_versiona_tasi(&h), "ikinci kez dokunmaz");
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod truekeys_vodka_test {
+    use super::*;
+
+    #[test]
+    fn surum_kapisi() {
+        assert!(!truekeys_vodka_destekler("v0.4.1"));
+        assert!(truekeys_vodka_destekler("v0.4.2"));
+        assert!(truekeys_vodka_destekler("0.4.3"));
+        assert!(!truekeys_vodka_destekler("elle"));
+    }
+
+    #[test]
+    fn bindings_kapat_geri_al() {
+        let on = "Sensitivity = 0.135\r\nEnabled = 1 # mine\r\nMoveUp = W\r\n";
+        let off = tk_vodka_kapat(on).unwrap();
+        assert!(off.contains("Enabled = 0  # truekeys; before: Enabled = 1 # mine\r\n"));
+        assert!(!tk_vodka_modu_acik(&off));
+        assert_eq!(tk_vodka_geri_al(&off).unwrap(), on);
+        // Satır yoksa VODKA'nın varsayılanı açık: en üste eklenir.
+        let off = tk_vodka_kapat("MoveUp = W\n").unwrap();
+        assert!(off.starts_with("Enabled = 0  # truekeys; before: not set\n"));
+        assert!(tk_vodka_geri_al("MoveUp = W\n").is_none());
+        assert!(tk_vodka_kapat("").unwrap().starts_with("Enabled = 0  # truekeys; before: not set"));
+    }
+
+    #[test]
+    fn ini_vodka_satiri() {
+        let ini = "[options]\naim_key = Mouse2\n\n[foot]\nW = MOVE_UD*-1\n";
+        let on = truekeys_vodka_ini_yaz(ini, true);
+        assert!(on.contains("[options]\nvodka = on\n"));
+        assert!(truekeys_vodka_ini_var(&on));
+        let off = truekeys_vodka_ini_yaz(&on, false);
+        assert!(off.contains("vodka = off"));
+        assert!(truekeys_vodka_ini_var(&off));
+        let yok = truekeys_vodka_ini_yaz("[foot]\nW = MOVE_UD*-1\n", true);
+        assert!(yok.starts_with("[options]\nvodka = on\n"));
+    }
+
+    #[test]
+    fn kurulum_argumanlari() {
+        let d = Path::new("C:/game");
+        let a = truekeys_kur_argumanlari("VODKA", d, "v0.4.3");
+        assert_eq!(a.last().unwrap().to_string_lossy(), "--vodka");
+        let b = truekeys_kur_argumanlari("larp", d, "v0.4.3");
+        assert_eq!(b.last().unwrap().to_string_lossy(), "--no-vodka");
+        let c = truekeys_kur_argumanlari("VODKA", d, "v0.4.1");
+        assert_eq!(c.len(), 2, "0.4.1 bayrağı bilmez");
     }
 }

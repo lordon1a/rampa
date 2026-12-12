@@ -309,7 +309,7 @@ pub fn eski_kurulum_sil(yol: &Path, aktif: Option<&Path>) -> Result<u64, String>
 /// larp'ın `zip-logs`'u yoksa (Gimzzy gibi eski tabanlar) ya da başarısızsa hata paketini Rampa yapar:
 /// loglar (`.log`, `.err`; büyükse son 2 MB), options.ini, controls.ini, settings.ini; kullanıcı adı ve yollar
 /// maskelenir. Zip paketin `logs` klasörüne yazılır, yolu döner.
-pub fn hata_paketi(paket_dir: &Path, log_dir: &Path, ayar_dosyasi: &Path) -> Result<PathBuf, String> {
+pub fn hata_paketi(paket_dir: &Path, log_dir: &Path, ayar_dosyasi: &Path, oyun_dir: Option<&Path>) -> Result<PathBuf, String> {
     use std::io::Write;
     const SINIR: usize = 2 << 20;
     let mut dosyalar: Vec<(String, PathBuf)> = Vec::new();
@@ -325,6 +325,36 @@ pub fn hata_paketi(paket_dir: &Path, log_dir: &Path, ayar_dosyasi: &Path) -> Res
         dosyalar.push((ad.to_string(), paket_dir.join(ad)));
     }
     dosyalar.push(("data/7952987A/settings.ini".to_string(), ayar_dosyasi.to_path_buf()));
+    // TrueKeys + VODKA teşhisi: tuş sorunlarında `truekeys.ini`, `truekeys.log`, son üç
+    // `truekeys-run*.log` ve VODKA'nın `bindings.ini` dosyası olmadan kök neden görünmüyor.
+    if let Some(o) = oyun_dir {
+        for ad in ["truekeys.ini", "truekeys.log"] {
+            dosyalar.push((format!("truekeys/{ad}"), o.join(ad)));
+        }
+        let p = o.join("bindings.ini");
+        if p.is_file() {
+            dosyalar.push(("truekeys/bindings.ini".to_string(), p));
+        }
+        let mut run: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(o)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                n.starts_with("truekeys-run") && n.ends_with(".log")
+            })
+            .filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok()).map(|t| (t, e.path())))
+            .collect();
+        run.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, p) in run.into_iter().take(3) {
+            let ad = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            dosyalar.push((format!("truekeys/{ad}"), p));
+        }
+    }
+    let p = paket_dir.join("bindings.ini");
+    if p.is_file() {
+        dosyalar.push(("vodka/bindings.ini".to_string(), p));
+    }
     dosyalar.retain(|(_, p)| p.is_file());
     if dosyalar.is_empty() {
         return Err(t!("Pakete koyacak log bulunamadı: oyunu bir kez aç.", "No logs to pack: start the game once."));
@@ -638,7 +668,7 @@ mod test {
         fs::write(d.join("controls.ini"), "sensitivity = 3.00\n").unwrap();
         let ayar = d.join("data").join("7952987A").join("settings.ini");
         fs::write(&ayar, "[picture]\nupscaler = dlss\n").unwrap();
-        let z = hata_paketi(&d, &d.join("logs"), &ayar).unwrap();
+        let z = hata_paketi(&d, &d.join("logs"), &ayar, None).unwrap();
         let mut a = zip::ZipArchive::new(fs::File::open(&z).unwrap()).unwrap();
         let adlar: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
         assert!(adlar.contains(&"logs/play.log".to_string()) && adlar.contains(&"controls.ini".to_string()));
@@ -646,6 +676,34 @@ mod test {
         let mut log = String::new();
         std::io::Read::read_to_string(&mut a.by_name("logs/play.log").unwrap(), &mut log).unwrap();
         assert!(!log.contains(&up), "kullanıcı yolu maskelenir");
+    }
+
+    #[test]
+    fn hata_paketi_truekeys_ve_vodka_bindings_dosyalarini_toplar() {
+        let d = std::env::temp_dir().join(format!("rampa-hata-paketi-tk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("logs")).unwrap();
+        fs::create_dir_all(d.join("data").join("7952987A")).unwrap();
+        let oyun = d.join("oyun");
+        fs::create_dir_all(&oyun).unwrap();
+        fs::write(d.join("logs").join("play.log"), "acildi\n").unwrap();
+        let ayar = d.join("data").join("7952987A").join("settings.ini");
+        fs::write(&ayar, "[picture]\nupscaler = dlss\n").unwrap();
+        fs::write(oyun.join("truekeys.ini"), "[options]\nvodka = on\n").unwrap();
+        fs::write(oyun.join("truekeys.log"), "truekeys-runtime 0.4.3 started\n").unwrap();
+        fs::write(oyun.join("truekeys-run7.log"), "VODKA: its own keyboard mode is off\n").unwrap();
+        fs::write(oyun.join("bindings.ini"), "Enabled = 0  # truekeys; before: Enabled = 1\n").unwrap();
+        let z = hata_paketi(&d, &d.join("logs"), &ayar, Some(&oyun)).unwrap();
+        let mut a = zip::ZipArchive::new(fs::File::open(&z).unwrap()).unwrap();
+        let adlar: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
+        for beklenen in [
+            "truekeys/truekeys.ini",
+            "truekeys/truekeys.log",
+            "truekeys/truekeys-run7.log",
+            "truekeys/bindings.ini",
+        ] {
+            assert!(adlar.iter().any(|x| x == beklenen), "{beklenen} yok: {adlar:?}");
+        }
     }
 
     #[test]

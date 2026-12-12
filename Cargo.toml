@@ -1,6 +1,6 @@
 [package]
 name = "rampa"
-version = "0.6.84"
+version = "0.6.85"
 edition = "2021"
 description = "larp için Türkçe başlatıcı (oyun dosyası içermez)"
 
@@ -19,6 +19,7 @@ sha1 = "0.10"
 # +18 yamaları (yetiskin.rs): zlib açma/sıkıştırma; zopfli Mandy kataloğunu eski yerine sığdırır
 flate2 = "1"
 zopfli = "0.8"
+qrcodegen = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"] }
 # güncelleme imzası (yalnız doğrulama; imzalama araclar/imza.rs'te)

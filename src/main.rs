@@ -28,6 +28,7 @@ mod mfg;
 mod portwatch;
 mod modlar;
 mod pencere;
+mod paylasim;
 mod profil;
 mod rapor;
 mod secenek;
@@ -261,6 +262,11 @@ struct Durum {
     son_denetim: Instant,
     /// larp-dilih: Oyna'dan önce süren shader ön derlemesi (bitince ya da iptal edilince oyun açılır)
     on_derleme: Option<dilih::OnDerleme>,
+    /// Paylaşım profili: çözülen kod, diff satırları ve eksik mod kuyruğu.
+    paylasim_profil: Option<paylasim::Profil>,
+    paylasim_fark: Vec<paylasim::Fark>,
+    paylasim_kuyruk: Vec<String>,
+    paylasim_kuruluyor: bool,
 }
 
 thread_local! {
@@ -268,6 +274,8 @@ thread_local! {
 }
 
 thread_local! {
+    /// Paylaşım profili penceresi (dışa/içe aktarma, diff).
+    static PAYLASIM: RefCell<Option<PaylasimPencere>> = const { RefCell::new(None) };
     /// larp-dilih ön derlemesinin ayrı penceresi (dilih başlatıcısının "Preparing shaders" penceresi gibi)
     static HAZIRLIK: RefCell<Option<HazirlikPencere>> = const { RefCell::new(None) };
     /// hazırlığın başlangıcı: pencerede geçen süre (ilerleme durgun görünse de çalıştığı anlaşılsın)
@@ -330,6 +338,409 @@ fn hazirlik_kapat() {
     if let Some(w) = w {
         let _ = w.hide();
     }
+}
+
+// ---------------------------------------------------------------- paylaşım profili
+
+fn paylasim_weak() -> Option<slint::Weak<PaylasimPencere>> {
+    PAYLASIM.with(|p| p.borrow().as_ref().map(|w| w.as_weak()))
+}
+
+fn paylasim_penceresi_kur(ui: &AppWindow) {
+    let Ok(w) = PaylasimPencere::new() else { return };
+    w.global::<T>().set_sade(ui.global::<T>().get_sade());
+    w.set_ingilizce(ui.get_ingilizce());
+    // pencereyi ana pencerenin ortasına koy
+    let ana_konum = ui.window().position();
+    let ana_boyut = ui.window().size();
+    let olcek = ui.window().scale_factor();
+    let (gw, gy) = ((820.0 * olcek) as i32, (780.0 * olcek) as i32);
+    w.window().set_position(slint::PhysicalPosition::new(
+        ana_konum.x + (ana_boyut.width as i32 - gw) / 2,
+        ana_konum.y + (ana_boyut.height as i32 - gy) / 2,
+    ));
+
+    let zw = w.as_weak();
+    w.on_kapat(move || {
+        if let Some(w) = zw.upgrade() {
+            let _ = w.hide();
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_surukle(move || {
+        if let Some(w) = zw.upgrade() {
+            use slint::winit_030::WinitWindowAccessor;
+            w.window().with_winit_window(|ww| {
+                let _ = ww.drag_window();
+            });
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_mod_sec(move |i| {
+        if let Some(w) = zw.upgrade() {
+            w.set_mod(i);
+            w.set_hata("".into());
+            w.set_mesaj("".into());
+            w.set_qr_var(false);
+        }
+    });
+
+    let ui_z = ui.as_weak();
+    let zw = w.as_weak();
+    w.on_kod_olustur(move || {
+        let (Some(_ui), Some(w)) = (ui_z.upgrade(), zw.upgrade()) else { return };
+        let d = durum();
+        let dd = d.borrow();
+        let Some(p) = dd.paket.as_ref() else {
+            w.set_hata(t!("Önce Oyna sayfasından bir port seç.", "Choose a port on the Play page first.").into());
+            return;
+        };
+        let kapsam = paylasim::Kapsam {
+            grafik: w.get_kapsam_grafik(),
+            oyun: w.get_kapsam_oyun(),
+            tus: w.get_kapsam_tus(),
+            modlar: w.get_kapsam_mod(),
+        };
+        match paylasim::topla(p, &dd.ayar, w.get_ad().as_str(), kapsam).and_then(|pr| paylasim::kod_yaz(&pr).map(|k| (pr, k))) {
+            Ok((pr, kod)) => {
+                w.set_kod(kod.into());
+                w.set_ozet(paylasim::ozet(&pr).into());
+                w.set_hata("".into());
+                w.set_mesaj(t!("Kod hazır. Panoya kopyalayabilir ya da QR gösterebilirsin.", "Code ready. Copy it or show the QR.").into());
+                w.set_qr_var(false);
+            }
+            Err(e) => {
+                w.set_hata(e.into());
+                w.set_mesaj("".into());
+            }
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_kopyala(move || {
+        let Some(w) = zw.upgrade() else { return };
+        match bakim::panoya_kopyala(w.get_kod().as_str()) {
+            Ok(()) => w.set_mesaj(t!("Kod panoya kopyalandı.", "Code copied to the clipboard.").into()),
+            Err(e) => w.set_hata(e.into()),
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_qr_goster(move || {
+        let Some(w) = zw.upgrade() else { return };
+        match qr_olustur(w.get_kod().as_str()) {
+            Some(img) => {
+                w.set_qr_resim(img);
+                w.set_qr_var(true);
+                w.set_mesaj(t!("QR hazır. Telefonla okutabilirsin.", "QR ready. Scan it with your phone.").into());
+            }
+            None => {
+                w.set_qr_var(false);
+                w.set_hata(t!("Kod QR için çok uzun; panoya kopyala ya da dosya olarak paylaş.", "The code is too long for a QR; copy it or share it as a file.").into());
+            }
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_panodan(move || {
+        let Some(w) = zw.upgrade() else { return };
+        match bakim::panodan_oku() {
+            Ok(m) => {
+                w.set_kod(m.into());
+                w.set_mesaj(t!("Panodan alındı; İncele'ye bas.", "Pasted; press Inspect.").into());
+                w.set_hata("".into());
+            }
+            Err(e) => w.set_hata(e.into()),
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_incele(move || {
+        let Some(w) = zw.upgrade() else { return };
+        let profil = match paylasim::kod_oku(w.get_kod().as_str()) {
+            Ok(p) => p,
+            Err(e) => {
+                w.set_hata(e.into());
+                w.set_mesaj("".into());
+                w.set_satirlar(model(Vec::<PaylasimSatir>::new()));
+                return;
+            }
+        };
+        let d = durum();
+        let (fark, mevcut_port) = {
+            let dd = d.borrow();
+            let Some(p) = dd.paket.as_ref() else {
+                w.set_hata(t!("Önce Oyna sayfasından bir port seç.", "Choose a port on the Play page first.").into());
+                return;
+            };
+            (paylasim::diff(&profil, p, &dd.ayar), paylasim::port_turu(p, &dd.ayar).to_string())
+        };
+        {
+            let mut dd = d.borrow_mut();
+            dd.paylasim_profil = Some(profil.clone());
+            dd.paylasim_fark = fark.clone();
+        }
+        paylasim_satirlar_yaz(&w, &fark);
+        w.set_ozet(paylasim::ozet(&profil).into());
+        w.set_hata("".into());
+        let port = if profil.meta.port.is_empty() { "?" } else { profil.meta.port.as_str() };
+        let port_uyari = if !profil.meta.port.is_empty() && profil.meta.port != mevcut_port {
+            t!(
+                "Dikkat: bu profil {} için, şu an {}. Grafik/tuşlar uygulanır; modlar uyumluluğa göre filtrelenir. ",
+                "Warning: this profile is for {}, you are on {}. Graphics/keys apply; mods are filtered by compatibility. ",
+                port,
+                mevcut_port
+            )
+        } else {
+            String::new()
+        };
+        if fark.is_empty() {
+            w.set_mesaj(t!("Her şey zaten aynı; uygulanacak fark yok.", "Everything is already the same; nothing to apply.").into());
+        } else {
+            w.set_mesaj(format!(
+                "{}{}",
+                port_uyari,
+                t!("Profil: {} · port: {}. Satırları gözden geçir; istemediğini kapat.", "Profile: {} · port: {}. Review the rows and uncheck what you don't want.", profil.meta.ad, port)
+            ).into());
+        }
+    });
+
+    let zw = w.as_weak();
+    w.on_satir_sec(move |i| {
+        let Some(w) = zw.upgrade() else { return };
+        let fark = {
+            let d = durum();
+            let mut dd = d.borrow_mut();
+            if let Some(f) = dd.paylasim_fark.get_mut(i as usize) {
+                if f.secilebilir {
+                    f.secili = !f.secili;
+                }
+            }
+            dd.paylasim_fark.clone()
+        };
+        paylasim_satirlar_yaz(&w, &fark);
+    });
+
+    let ui_z = ui.as_weak();
+    let zw = w.as_weak();
+    w.on_uygula(move || {
+        let (Some(ui), Some(w)) = (ui_z.upgrade(), zw.upgrade()) else { return };
+        if larp_acik() {
+            w.set_hata(t!("Önce oyunu kapat.", "Close the game first.").into());
+            return;
+        }
+        let d = durum();
+        let (profil, fark, dir) = {
+            let dd = d.borrow();
+            let Some(pr) = dd.paylasim_profil.clone() else {
+                w.set_hata(t!("Önce bir kod incele.", "Inspect a code first.").into());
+                return;
+            };
+            let Some(dir) = dd.paket.as_ref().map(|p| p.dir.clone()) else {
+                w.set_hata(t!("Önce bir port seç.", "Choose a port first.").into());
+                return;
+            };
+            (pr, dd.paylasim_fark.clone(), dir)
+        };
+        let Some(p) = Paket::ac(&dir) else {
+            w.set_hata(t!("Port klasörü okunamadı.", "Could not read the port folder.").into());
+            return;
+        };
+        let mut dd = d.borrow_mut();
+        let mut ayar = dd.ayar.clone();
+        let sonuc = paylasim::uygula(&profil, &fark, &p, &mut ayar);
+        match sonuc {
+            Ok(u) => {
+                dd.ayar = ayar;
+                dd.ayar.yaz();
+                dd.tus = tus::oku(&p.dir);
+                let yeni = paylasim::diff(&profil, &p, &dd.ayar);
+                dd.paylasim_fark = yeni.clone();
+                paket_yaz(&ui, &dd);
+                grafik_yaz(&ui, &dd);
+                modlar_yaz(&ui, &dd);
+                drop(dd);
+                paylasim_satirlar_yaz(&w, &yeni);
+                w.set_mesaj(t!(
+                    "Uygulandı: {} grafik, {} oyun tercihi, {} tuş, {} mod.",
+                    "Applied: {} graphics, {} gameplay, {} keys, {} mods.",
+                    u.grafik, u.oyun, u.tus, u.mods
+                ).into());
+                w.set_hata("".into());
+            }
+            Err(e) => w.set_hata(e.into()),
+        }
+    });
+
+    let ui_z = ui.as_weak();
+    let zw = w.as_weak();
+    w.on_eksik_kur(move || {
+        let (Some(ui), Some(w)) = (ui_z.upgrade(), zw.upgrade()) else { return };
+        let ids = {
+            let d = durum();
+            let dd = d.borrow();
+            paylasim::eksikler(&dd.paylasim_fark)
+        };
+        if ids.is_empty() {
+            w.set_mesaj(t!("Seçili eksik mod yok. Mod satırlarını işaretle.", "No selected missing mods. Check the mod rows.").into());
+            return;
+        }
+        {
+            let d = durum();
+            let mut dd = d.borrow_mut();
+            dd.paylasim_kuyruk = ids;
+            dd.paylasim_kuruluyor = true;
+        }
+        w.set_kuruluyor(true);
+        w.set_kur_metin(t!("Eksik modlar hazırlanıyor…", "Preparing missing mods…").into());
+        paylasim_kuyruk_baslat(&ui);
+    });
+
+    PAYLASIM.with(|p| *p.borrow_mut() = Some(w));
+}
+
+fn paylasim_satirlar_yaz(w: &PaylasimPencere, fark: &[paylasim::Fark]) {
+    let v: Vec<PaylasimSatir> = fark
+        .iter()
+        .map(|f| PaylasimSatir {
+            tur: f.tur,
+            baslik: f.baslik,
+            ad: f.ad.clone().into(),
+            mevcut: f.mevcut.clone().into(),
+            profil: f.profil.clone().into(),
+            durum: f.durum.clone().into(),
+            secili: f.secili,
+            secilebilir: f.secilebilir,
+        })
+        .collect();
+    w.set_satirlar(model(v));
+}
+
+fn paylasim_ac(ui: &AppWindow, mod_: i32) {
+    if !PAYLASIM.with(|p| p.borrow().is_some()) {
+        paylasim_penceresi_kur(ui);
+    }
+    let Some(w) = paylasim_weak().and_then(|w| w.upgrade()) else { return };
+    w.global::<T>().set_sade(ui.global::<T>().get_sade());
+    w.set_ingilizce(ui.get_ingilizce());
+    w.set_mod(mod_);
+    w.set_ad("".into());
+    w.set_kod("".into());
+    w.set_ozet("".into());
+    w.set_hata("".into());
+    w.set_mesaj("".into());
+    w.set_satirlar(model(Vec::<PaylasimSatir>::new()));
+    w.set_kuruluyor(false);
+    w.set_kur_metin("".into());
+    w.set_qr_var(false);
+    w.set_kapsam_grafik(true);
+    w.set_kapsam_oyun(true);
+    w.set_kapsam_tus(true);
+    w.set_kapsam_mod(true);
+    let _ = w.show();
+}
+
+fn paylasim_diff_yenile(ui: &AppWindow) {
+    let Some(w) = paylasim_weak().and_then(|w| w.upgrade()) else { return };
+    let d = durum();
+    let dd = d.borrow();
+    let Some(profil) = dd.paylasim_profil.clone() else { return };
+    let Some(p) = dd.paket.as_ref() else { return };
+    let fark = paylasim::diff(&profil, p, &dd.ayar);
+    drop(dd);
+    {
+        let mut dd = d.borrow_mut();
+        dd.paylasim_fark = fark.clone();
+    }
+    paylasim_satirlar_yaz(&w, &fark);
+    w.set_ozet(paylasim::ozet(&profil).into());
+    let _ = ui;
+}
+
+fn paylasim_kuyruk_baslat(ui: &AppWindow) {
+    let id = {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        if dd.paylasim_kuyruk.is_empty() {
+            dd.paylasim_kuruluyor = false;
+            return;
+        }
+        dd.paylasim_kuyruk.remove(0)
+    };
+    if let Some(w) = paylasim_weak().and_then(|w| w.upgrade()) {
+        let ad = modlar::bul(&id).map(|t| t.ad.to_string()).unwrap_or_else(|| id.clone());
+        w.set_kuruluyor(true);
+        w.set_kur_metin(t!("{} kuruluyor…", "Installing {}…", ad).into());
+    }
+    topluluk_mod_kur(ui, id.clone());
+    let z = ui.as_weak();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        ana(&z, move |ui| paylasim_kuyruk_kontrol(&ui, id));
+    });
+}
+
+fn paylasim_kuyruk_kontrol(ui: &AppWindow, id: String) {
+    let kosuyor = {
+        let d = durum();
+        let dd = d.borrow();
+        dd.mod_suruyor.contains_key(&id)
+    };
+    if kosuyor {
+        let z = ui.as_weak();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(450));
+            ana(&z, move |ui| paylasim_kuyruk_kontrol(&ui, id));
+        });
+        return;
+    }
+    let bitti = {
+        let d = durum();
+        let mut dd = d.borrow_mut();
+        if dd.paylasim_kuyruk.is_empty() {
+            dd.paylasim_kuruluyor = false;
+            true
+        } else {
+            false
+        }
+    };
+    if bitti {
+        if let Some(w) = paylasim_weak().and_then(|w| w.upgrade()) {
+            w.set_kuruluyor(false);
+            w.set_kur_metin("".into());
+            w.set_mesaj(t!("Eksik modlar tamamlandı.", "Missing mods finished.").into());
+        }
+        paylasim_diff_yenile(ui);
+    } else {
+        paylasim_kuyruk_baslat(ui);
+    }
+}
+
+/// Aynı `RAMPA2:` kodundan QR görüntüsü. Kod çok uzunsa `None`.
+fn qr_olustur(kod: &str) -> Option<slint::Image> {
+    let qr = qrcodegen::QrCode::encode_text(kod, qrcodegen::QrCodeEcc::Low).ok()?;
+    let n = qr.size() as usize;
+    let scale = 5usize;
+    let border = 4usize;
+    let w = (n + border * 2) * scale;
+    let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w as u32, w as u32);
+    {
+        let data = buf.make_mut_slice();
+        for y in 0..w {
+            for x in 0..w {
+                let black = if x >= border * scale && y >= border * scale && x < (border + n) * scale && y < (border + n) * scale {
+                    qr.get_module(((x / scale) - border) as i32, ((y / scale) - border) as i32)
+                } else {
+                    false
+                };
+                let c = if black { 0 } else { 255 };
+                data[y * w + x] = slint::Rgba8Pixel { r: c, g: c, b: c, a: 255 };
+            }
+        }
+    }
+    Some(slint::Image::from_rgba8(buf))
 }
 
 /// Olay döngüsündeki (ana iş parçacığı) durum. İş parçacıklarından gelen sonuçlar
@@ -5824,9 +6235,9 @@ fn eski_kurulum_yenile(ui: &AppWindow, ac_pencere: bool) {
 
 fn paket_hazirla(ui: &AppWindow) {
     let d = durum();
-    let Some((dir, loglar, ortam, ayar_dosyasi, vodka)) = d.borrow().paket.as_ref().map(|p| {
+    let Some((dir, loglar, ortam, ayar_dosyasi, vodka, oyun_dir)) = d.borrow().paket.as_ref().map(|p| {
         let o = vec![("LARP_DATA_DIR", p.data_dir()), ("LARP_CACHE_DIR", p.cache_dir())];
-        (p.dir.clone(), p.log_dir(), o, p.ayar_dosyasi(), p.vodka())
+        (p.dir.clone(), p.log_dir(), o, p.ayar_dosyasi(), p.vodka(), p.oyun_dir())
     }) else { return };
     let basla = std::time::SystemTime::now();
     ui.set_paket_hazirlaniyor(true);
@@ -5835,7 +6246,7 @@ fn paket_hazirla(ui: &AppWindow) {
     std::thread::spawn(move || {
         // VODKA'da zip-logs yok ve klasörüne Rampa dosyası konmaz: paketi Rampa yapar
         if vodka {
-            let sonuc = bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi);
+            let sonuc = bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi, oyun_dir.as_deref());
             ana(&z, move |ui| {
                 ui.set_paket_hazirlaniyor(false);
                 match sonuc {
@@ -5876,7 +6287,7 @@ fn paket_hazirla(ui: &AppWindow) {
         // larp'ın zip-logs'u yoksa (Gimzzy gibi eski taban) ya da olmadıysa paketi Rampa yapar
         let sonuc = match larp_zip {
             Some(z) if ok => Ok(z),
-            _ => bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi),
+            _ => bakim::hata_paketi(&dir, &loglar, &ayar_dosyasi, oyun_dir.as_deref()),
         };
         ana(&z, move |ui| {
             ui.set_paket_hazirlaniyor(false);
@@ -6059,6 +6470,42 @@ fn main() -> Result<(), slint::PlatformError> {
         w.set_nabiz(true);
         return w.run();
     }
+    // ekran görüntüsü: paylaşım profili penceresi tek başına, örnek diff ile (RAMPA_TEST_PAYLASIM=1)
+    if std::env::var_os("RAMPA_TEST_PAYLASIM").is_some() {
+        let w = PaylasimPencere::new()?;
+        dil::ayarla(arayuz_dili);
+        let g = std::env::var("RAMPA_TEST_GORUNUM").unwrap_or_else(|_| ayar.gorunum.clone());
+        w.global::<T>().set_sade(g == "sade");
+        w.set_ingilizce(arayuz_dili != dil::Dil::Tr);
+        let disa = std::env::var("RAMPA_TEST_PAYLASIM").map(|v| v.eq_ignore_ascii_case("disa")).unwrap_or(false);
+        w.set_mod(if disa { 0 } else { 1 });
+        w.set_kod("RAMPA2:ornek-profil-kodu".into());
+        w.set_ozet("3 grafik · 2 tuş · 1 mod".into());
+        w.set_mesaj(t!("Profil: 3050 4GB · port: vodka. Satırları gözden geçir; istemediğini kapat.", "Profile: 3050 4GB · port: vodka. Review the rows and uncheck what you don't want.").into());
+        let satir = |tur, baslik, ad: &str, mevcut: &str, profil: &str, durum: &str, secili, secilebilir| PaylasimSatir {
+            tur,
+            baslik,
+            ad: ad.into(),
+            mevcut: mevcut.into(),
+            profil: profil.into(),
+            durum: durum.into(),
+            secili,
+            secilebilir,
+        };
+        w.set_satirlar(model(vec![
+            satir(4, true, "GRAFİK", "", "", "", false, false),
+            satir(0, false, "Yumuşak gölgeler", "Ultra", "Low", "", true, true),
+            satir(0, false, "Doku kalitesi", "Yüksek", "Orta", "", true, true),
+            satir(0, false, "Işın izlemeli güneş gölgesi", "Açık", "Kapalı", "", true, true),
+            satir(4, true, "TUŞLAR", "", "", "", false, false),
+            satir(2, false, "İleri", "W", "U", "", true, true),
+            satir(2, false, "Sprint", "SHIFT", "CTRL", "", true, true),
+            satir(4, true, "MODLAR", "", "", "", false, false),
+            satir(3, false, "Kerosene", "kurulu değil", "v1.2.3 · Açık", "eksik", true, true),
+            satir(3, false, "Menyoo DX12", "v1.2.3 · Açık", "v1.2.4 · Açık", "surum", false, false),
+        ]));
+        return w.run();
+    }
     let ui = AppWindow::new()?;
     if let Some(alan) = ekran_alani {
         pencere::ortala(ui.window(), alan);
@@ -6127,6 +6574,10 @@ fn main() -> Result<(), slint::PlatformError> {
         on_derleme: None,
         tus_bekliyor: false,
         son_denetim: Instant::now(),
+        paylasim_profil: None,
+        paylasim_fark: Vec::new(),
+        paylasim_kuyruk: Vec::new(),
+        paylasim_kuruluyor: false,
     }));
     DURUM.with(|x| *x.borrow_mut() = Some(d.clone()));
 
@@ -6195,6 +6646,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---------- Oyna ve kurulum
     bagla!(on_oyna, |ui| { oyna(&ui); });
+    bagla!(on_paylasim_ac, |ui| { paylasim_ac(&ui, 0); });
     // larp-dilih "Cancel and play": yalnız oyuncu açıkça basınca (arayüz bağlanmadıkça hiç çağrılmaz). Süreç
     // durdurulur, `dilih_hazirlik_bitti` oyunu açar; sonraki Oyna kaldığı yerden sürer.
     bagla!(on_shader_hazirlik_iptal, |ui| {
@@ -8043,4 +8495,12 @@ fn yama_bagla(ui: &AppWindow, d: &Rc<RefCell<Durum>>) {
     ui.on_yama_github(|| {
         let _ = Command::new("explorer").arg(format!("https://github.com/{}", yama::REPO)).spawn();
     });
+}
+
+#[cfg(test)]
+mod paylasim_qr_test {
+    #[test]
+    fn qr_uret() {
+        assert!(super::qr_olustur("RAMPA2:test").is_some());
+    }
 }
