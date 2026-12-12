@@ -17,8 +17,9 @@ pub const REPO: &str = "skuza-oss/vodka";
 pub const EXE: &str = "vodka.exe";
 /// Başlatıcının Windows'taki ayar klasörü (`tauri.conf.json` identifier → %APPDATA%\app.skuza.vodka)
 const KIMLIK: &str = "app.skuza.vodka";
-/// VODKA'nın kendi runtime indiricisinin varsayılan bileşenleri (README "Command line")
-pub const BILESENLER: &str = "D3D12,DLSS,Streamline,MFG,FSR,SDL3";
+/// VODKA'nın kendi runtime indiricisinin varsayılan bileşenleri (README "Command line", 0.6.3: D3D12, DLSS,
+/// Streamline, MFG, FSR, XeSS, SDL3; DLSSRR ve DLSSINT8 ayrıca istenir).
+pub const BILESENLER: &str = "D3D12,DLSS,Streamline,MFG,FSR,XeSS,SDL3";
 
 /// Klasör VODKA paketi mi: kökte vodka.exe (PE) ve yanında shader-replace\.
 pub fn klasoru(dir: &Path) -> bool {
@@ -54,6 +55,10 @@ pub fn surum(dir: &Path) -> String {
 pub fn baslatici_kok(dir: &Path) -> PathBuf {
     if let Some(e) = std::env::var_os("RAMPA_VODKA_EV") {
         return PathBuf::from(e);
+    }
+    // 0.6.2+: `vodka-portable.txt` varsa ayarlar launcher'ın yanında (paket kökünde) tutulur
+    if dir.join("vodka-portable.txt").is_file() {
+        return dir.to_path_buf();
     }
     if dir.join("launcher-config.json").is_file() {
         return dir.to_path_buf();
@@ -510,6 +515,48 @@ fn tema(cfg: &serde_json::Value) -> String {
     v.join(";")
 }
 
+/// VODKA başlatıcısının `prepare_command`'i (0.6.3) MFG Unlocker açıkken `RTX40MFG-UI.ini`'ye
+/// `[Overlay] FirstLaunchMenuShown=1` yazar: Unlocker ilk açılışta menüsünü oyunun üstünde açmaz,
+/// kullanıcı kendi kısayoluyla açar. Rampa doğrudan `vodka.exe` açtığı için bunu kendisi yapar.
+fn mfg_ilk_menu_kapat(dir: &Path) {
+    let yol = dir.join("RTX40MFG-UI.ini");
+    let metin = fs::read_to_string(&yol).unwrap_or_default();
+    let mut satirlar: Vec<String> = metin.lines().map(str::to_owned).collect();
+    let mut bolum = String::new();
+    let mut ekle = None;
+    for (i, s) in satirlar.iter().enumerate() {
+        let t = s.trim();
+        if t.starts_with('[') {
+            bolum = t.to_ascii_lowercase();
+            continue;
+        }
+        if bolum == "[overlay]" {
+            if let Some((k, v)) = t.split_once('=') {
+                if k.trim().eq_ignore_ascii_case("FirstLaunchMenuShown") {
+                    if v.trim() == "1" {
+                        return;
+                    }
+                    satirlar[i] = "FirstLaunchMenuShown=1".into();
+                    let _ = fs::write(&yol, satirlar.join("\r\n") + "\r\n");
+                    return;
+                }
+            }
+            ekle = Some(i + 1);
+        }
+    }
+    match ekle {
+        Some(i) => satirlar.insert(i, "FirstLaunchMenuShown=1".into()),
+        None => {
+            if satirlar.last().is_some_and(|s| !s.trim().is_empty()) {
+                satirlar.push(String::new());
+            }
+            satirlar.push("[Overlay]".into());
+            satirlar.push("FirstLaunchMenuShown=1".into());
+        }
+    }
+    let _ = fs::write(&yol, satirlar.join("\r\n") + "\r\n");
+}
+
 /// VODKA başlatıcısının Play'de verdiği ortam (`prepare_command`, v0.5.1 ile satır satır karşılaştırıldı 10.12).
 pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, String)> {
     let yol = |q: &Path| q.display().to_string();
@@ -565,6 +612,8 @@ pub fn baslatici_ortami(dir: &Path, cfg: &serde_json::Value) -> Vec<(String, Str
         });
         if let Some(m) = mfg {
             v.push(("LARP_MFG_UNLOCKER".into(), yol(&m)));
+            // VODKA 0.6.3 launcher'ı gibi: Unlocker ilk açılış menüsünü oyunun üstünde açmasın
+            mfg_ilk_menu_kapat(dir);
         }
     }
     let res = metin(cfg, "resolution", "default");
@@ -736,10 +785,32 @@ mod test {
 
     #[test]
     fn changelog_surumu() {
-        assert_eq!(changelog_surum("# Changelog\n\n## 0.4.6 — Live Mid-Game KBM\n\n## 0.4.5 — x").as_deref(), Some("v0.4.6"));
+        assert_eq!(changelog_surum("# Changelog\n\n## 0.4.6 – Live Mid-Game KBM\n\n## 0.4.5 – x").as_deref(), Some("v0.4.6"));
         assert_eq!(changelog_surum("## v0.5.0-rc1 (12.12)").as_deref(), Some("v0.5.0-rc1"));
         assert_eq!(changelog_surum("## Unreleased\n## 0.3.0").as_deref(), Some("v0.3.0"));
         assert_eq!(changelog_surum("yok"), None);
+    }
+
+    #[test]
+    fn mfg_ilk_menu_kapat_ekler_ve_korur() {
+        let d = std::env::temp_dir().join(format!("rampa-vodka-mfg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let yol = d.join("RTX40MFG-UI.ini");
+        mfg_ilk_menu_kapat(&d);
+        let m = fs::read_to_string(&yol).unwrap();
+        assert!(m.contains("[Overlay]") && m.contains("FirstLaunchMenuShown=1"), "{m}");
+        fs::write(&yol, "[Overlay]\r\nLayoutScale=2\r\n[Diagnostics]\r\nLogging=0\r\n").unwrap();
+        mfg_ilk_menu_kapat(&d);
+        let m = fs::read_to_string(&yol).unwrap();
+        assert!(
+            m.contains("LayoutScale=2") && m.contains("FirstLaunchMenuShown=1") && m.contains("[Diagnostics]") && m.contains("Logging=0"),
+            "{m}"
+        );
+        let once = m.clone();
+        mfg_ilk_menu_kapat(&d);
+        assert_eq!(fs::read_to_string(&yol).unwrap(), once, "zaten işaretliyse dokunmaz");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

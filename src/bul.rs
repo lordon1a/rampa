@@ -14,6 +14,14 @@ fn kullanici_klasorleri() -> Vec<PathBuf> {
         .iter()
         .map(|a| ev.join(a))
         .collect();
+    // VODKA-Setup.exe (0.6.0+) %LOCALAPPDATA%\VODKA'ya kurar; portatif olmayan kurulum da bulunsun
+    if let Some(la) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        for p in [la.join("VODKA"), la.join("Programs").join("VODKA")] {
+            if !v.contains(&p) {
+                v.push(p);
+            }
+        }
+    }
     v.retain(|p| p.is_dir());
     // Ayarlar'da seçilen indirme klasörü de taranır (oraya inen portlar kendiliğinden bulunsun)
     if let Some(s) = crate::larp_indir::secilen_ust() {

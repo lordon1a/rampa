@@ -542,10 +542,11 @@ pub fn tus_simgesi_dll_hazirla(p: &Paket, ortam: &[(String, String)]) -> bool {
         xinput_dll_yerlestir_veya_sil(&bin, false);
         return false;
     }
-    // VODKA: tuş simgelerini kendisi çizer (klavye/PS/Xbox canlı), mod yükleyicisi yok. Rampa'nın DLL'i yalnız oyuncu
-    // Modlar'dan yükleyici isteyen bir mod kurduysa konur (VISE eklentileri, mods\ DLL'leri); değilse silinir
+    // VODKA 0.5+ (0.6.3'te de) mods\ içindeki .dll/.asi'leri kendi yükler; Rampa'nın xinput proxy'si
+    // yalnız kökteki VISE çekirdeği (vise_core.dll) için gerekir. Diğer modları ikinci kez yüklemeyiz.
     if p.vodka() {
-        xinput_dll_yerlestir_veya_sil(&bin, mod_gerekli);
+        let vise = bin.join("vise_core.dll").is_file();
+        xinput_dll_yerlestir_veya_sil(&bin, vise);
         return false;
     }
     xinput_dll_yerlestir_veya_sil(&bin, tus_gerekli || mod_gerekli);
